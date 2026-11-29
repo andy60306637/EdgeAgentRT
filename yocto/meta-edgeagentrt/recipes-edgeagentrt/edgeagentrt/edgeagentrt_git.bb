@@ -1,0 +1,66 @@
+SUMMARY = "EdgeAgentRT: event-driven embedded AI agent runtime"
+HOMEPAGE = "https://github.com/andy60306637/EdgeAgentRT"
+LICENSE = "Apache-2.0"
+LIC_FILES_CHKSUM = "file://LICENSE;md5=89aea4e17d99a7cacdbeed46a0096b10"
+
+# Development builds use externalsrc (yocto/kas/dev.yml), so no fetch happens.
+# Release builds must override SRCREV with the tagged commit (no AUTOREV:
+# reproducibility NFR). The all-zero placeholder only satisfies the parser and
+# makes a non-externalsrc fetch fail loudly.
+SRC_URI = "git://github.com/andy60306637/EdgeAgentRT.git;protocol=https;branch=main"
+SRCREV ?= "0000000000000000000000000000000000000000"
+PV = "0.0.1+git"
+
+S = "${WORKDIR}/git"
+
+inherit cmake systemd useradd python3-dir
+
+EXTRA_OECMAKE = " \
+    -DEDGEAGENT_BUILD_TESTS=OFF \
+    -DEDGEAGENT_SYSTEMD_UNITDIR=${systemd_system_unitdir} \
+"
+
+do_install:append() {
+    install -d ${D}${PYTHON_SITEPACKAGES_DIR}
+    cp -R --no-preserve=ownership ${S}/ai_worker ${D}${PYTHON_SITEPACKAGES_DIR}/
+    find ${D}${PYTHON_SITEPACKAGES_DIR} -name '__pycache__' -prune -exec rm -rf {} +
+
+    # Policy is root-owned and only group-readable: agentd can read it, never rewrite it.
+    install -d -m 0750 ${D}${sysconfdir}/edgeagentrt
+    install -m 0640 ${S}/configs/policy.example.json ${D}${sysconfdir}/edgeagentrt/policy.json
+    chown -R root:edgeagent ${D}${sysconfdir}/edgeagentrt
+}
+
+# Separate service accounts (plan §6.2): agentd, ai-worker, llama-server.
+# The privileged action-helper account is added with the helper itself (T05).
+USERADD_PACKAGES = "${PN}"
+GROUPADD_PARAM:${PN} = "--system edgeagent"
+USERADD_PARAM:${PN} = " \
+    --system --home-dir /var/lib/edgeagent --no-create-home --shell /sbin/nologin \
+        --gid edgeagent edgeagent; \
+    --system --no-create-home --shell /sbin/nologin --user-group edgeagent-ai; \
+    --system --no-create-home --shell /sbin/nologin --user-group edgeagent-llm \
+"
+# TODO(M1): edgeagent-llm needs access to the Tegra GPU device nodes
+# (/dev/nvmap, /dev/nvhost-*, /dev/nvgpu/*). Check their group on the target and add it.
+
+PACKAGES =+ "${PN}-ai-worker"
+
+FILES:${PN} += " \
+    ${systemd_system_unitdir}/agentd.service \
+    ${datadir}/edgeagentrt \
+"
+CONFFILES:${PN} = "${sysconfdir}/edgeagentrt/policy.json"
+
+FILES:${PN}-ai-worker = "${PYTHON_SITEPACKAGES_DIR}/ai_worker"
+RDEPENDS:${PN}-ai-worker = " \
+    python3-core \
+    python3-json \
+    python3-logging \
+    python3-netclient \
+    python3-asyncio \
+"
+
+SYSTEMD_SERVICE:${PN} = "agentd.service"
+# Disabled until agentd implements sd_notify/watchdog (M5).
+SYSTEMD_AUTO_ENABLE:${PN} = "disable"

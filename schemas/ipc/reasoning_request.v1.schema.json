@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "edgeagentrt/ipc/reasoning_request.v1",
+  "title": "agentd -> ai-worker reasoning request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "type", "task_id", "step", "budget", "context"],
+  "properties": {
+    "version": { "const": 1 },
+    "type": { "const": "reasoning_request" },
+    "task_id": { "type": "string", "maxLength": 64 },
+    "step": { "type": "integer", "minimum": 1, "maximum": 8 },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["remaining_tool_calls", "deadline_ms"],
+      "properties": {
+        "remaining_tool_calls": { "type": "integer", "minimum": 0 },
+        "deadline_ms": { "type": "integer", "minimum": 0, "description": "remaining duration" }
+      }
+    },
+    "context": { "type": "object" }
+  }
+}

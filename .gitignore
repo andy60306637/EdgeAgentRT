@@ -1,0 +1,36 @@
+# Build outputs
+/build/
+/build-*/
+/out/
+compile_commands.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+
+# Yocto / kas work tree (layers are fetched here, never committed)
+/yocto/work/
+
+# Model weights: never commit; fetched by recipe / script with sha256
+*.gguf
+/models/
+
+# Benchmark raw outputs (keep directory, publish curated results only)
+/benchmarks/results/*
+!/benchmarks/results/.gitkeep
+
+# Private planning notes (career / company details; not for the public repo)
+/private/
+*開發計畫書*.md
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# externalsrc helper symlinks created by bitbake in the source tree
+/oe-workdir
+/oe-logs

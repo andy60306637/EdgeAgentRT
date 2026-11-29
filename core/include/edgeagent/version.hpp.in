@@ -1,0 +1,10 @@
+#pragma once
+
+namespace edgeagent {
+
+inline constexpr const char* kVersion = "@PROJECT_VERSION@";
+inline constexpr int kIpcProtocolVersion = 1;
+
+const char* version();
+
+}  // namespace edgeagent

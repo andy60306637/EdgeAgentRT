@@ -1,0 +1,18 @@
+configure_file(include/edgeagent/version.hpp.in
+               ${CMAKE_CURRENT_BINARY_DIR}/generated/edgeagent/version.hpp @ONLY)
+
+# Core library: modules (event/, scheduler/, ipc/, ...) are added here as they are implemented.
+add_library(edgeagent_core
+    src/version.cpp)
+target_include_directories(edgeagent_core
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_BINARY_DIR}/generated)
+target_link_libraries(edgeagent_core PUBLIC Threads::Threads)
+edgeagent_set_warnings(edgeagent_core)
+
+add_executable(agentd agentd/main.cpp)
+target_link_libraries(agentd PRIVATE edgeagent_core)
+edgeagent_set_warnings(agentd)
+
+install(TARGETS agentd RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime)

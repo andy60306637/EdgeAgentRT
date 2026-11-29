@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "edgeagentrt/ipc/action_proposal.v1",
+  "title": "ai-worker -> agentd action proposal (a proposal only; agentd validates policy)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "type", "task_id", "step", "tool", "arguments"],
+  "properties": {
+    "version": { "const": 1 },
+    "type": { "const": "action_proposal" },
+    "task_id": { "type": "string", "maxLength": 64 },
+    "step": { "type": "integer", "minimum": 1 },
+    "tool": { "enum": ["get_system_snapshot", "get_process_stats", "get_memory_pressure",
+                       "get_recent_logs", "get_service_status", "get_jetson_metrics",
+                       "get_storage_status", "check_network", "query_incident_history",
+                       "verify_health", "restart_service"] },
+    "arguments": { "type": "object" }
+  }
+}

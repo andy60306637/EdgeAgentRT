@@ -1,0 +1,44 @@
+# Draft unit. Hardening values must be verified on the Jetson image (plan §6.2);
+# never "fix" a sandbox failure by switching to root.
+[Unit]
+Description=EdgeAgentRT control plane (agentd)
+After=network.target systemd-journald.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+# TODO(M5): switch to Type=notify + WatchdogSec once sd_notify/health monitor exists.
+Type=simple
+ExecStart=/usr/bin/agentd
+User=edgeagent
+Group=edgeagent
+Restart=on-failure
+RestartSec=5s
+
+RuntimeDirectory=edgeagent
+RuntimeDirectoryMode=0750
+StateDirectory=edgeagent
+StateDirectoryMode=0750
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+# Read access to the journal for event monitoring.
+SupplementaryGroups=systemd-journal
+
+MemoryMax=96M
+CPUQuota=50%
+
+[Install]
+WantedBy=multi-user.target

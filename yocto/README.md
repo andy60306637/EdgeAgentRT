@@ -1,0 +1,32 @@
+# Yocto integration
+
+`meta-edgeagentrt` builds a **headless** image for Jetson Orin Nano 4GB
+(no X11/Wayland/Weston) on top of OE4T `meta-tegra` (L4T R36.4.4 / JetPack 6.2.1, scarthgap).
+Rationale: [ADR-20](../docs/adr/ADR-20-yocto-headless-platform.md).
+
+| Path | Content |
+| --- | --- |
+| `kas/edgeagentrt.yml` | base/release config, pinned layer revisions |
+| `kas/dev.yml` | dev overlay: externalsrc from this tree, debug tools, debug-tweaks |
+| `meta-edgeagentrt/conf/distro/edgeagentrt-headless.conf` | headless systemd distro |
+| `meta-edgeagentrt/recipes-core/images/edgeagentrt-image.bb` | the image |
+| `meta-edgeagentrt/recipes-ai/llama-cpp` | llama.cpp with CUDA sm_87 (pinned tag) |
+| `meta-edgeagentrt/recipes-edgeagentrt` | agentd + ai-worker + service accounts |
+| `meta-edgeagentrt/recipes-kernel/linux` | kernel fragment enabling `CONFIG_PSI` |
+
+## Build
+
+```bash
+pip install --user kas            # kas >= 2.6
+yocto/scripts/kas-build.sh dev    # first build: hours; reuse DL_DIR/SSTATE_DIR if you have them
+```
+
+Outputs: `yocto/work/build/tmp-glibc/deploy/images/p3768-0000-p3767-0004/`
+(`edgeagentrt-image-*.tegraflash.tar.gz`). Flash with the bundled `doflash.sh`
+in recovery mode, as with any meta-tegra image.
+
+## Status
+
+None of these recipes has been built yet. Expected first-build issues are noted
+inline in `llama-cpp_git.bb`. Weights are never packaged from git: a model
+recipe with `SRC_URI` + `sha256sum` will be added in M1 (S03).

@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "edgeagentrt-ai-worker"
+version = "0.0.1"
+description = "EdgeAgentRT Python AI worker: context building, model adapter, structured output parsing"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+# Runtime dependencies are intentionally empty: the target is a Yocto image
+# without pip. The worker uses only the standard library (http.client, json);
+# the authoritative schema validation lives in agentd (C++).
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+bench = ["pytest>=7", "pyyaml", "pandas", "matplotlib"]
+
+[project.scripts]
+edgeagent-ai-worker = "ai_worker.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["ai_worker*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit/python"]

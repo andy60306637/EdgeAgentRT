@@ -1,0 +1,10 @@
+EdgeAgentRT
+Copyright 2026 The EdgeAgentRT Authors
+
+This product includes software developed by the EdgeAgentRT project,
+licensed under the Apache License, Version 2.0.
+
+Third-party components (llama.cpp, model weights, NVIDIA L4T/CUDA, Yocto
+layers) are NOT distributed in this repository. They are fetched at build
+time under their own licenses; see docs/security/third-party-licenses.md
+(to be completed before public release).

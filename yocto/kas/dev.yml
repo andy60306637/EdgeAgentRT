@@ -1,0 +1,13 @@
+# Development overlay: builds agentd from this working tree (externalsrc),
+# adds debug tools and debug-tweaks. Never use for security tests or the demo.
+header:
+  version: 11
+  includes:
+    - yocto/kas/edgeagentrt.yml
+
+local_conf_header:
+  edgeagentrt-dev: |
+    INHERIT += "externalsrc"
+    EXTERNALSRC:pn-edgeagentrt = "${EDGEAGENTRT_LAYERDIR}/../.."
+    EXTRA_IMAGE_FEATURES += "debug-tweaks"
+    CORE_IMAGE_EXTRA_INSTALL += "packagegroup-edgeagentrt-devtools"

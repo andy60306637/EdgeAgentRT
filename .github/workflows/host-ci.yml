@@ -1,0 +1,27 @@
+name: host-ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: ["", "address", "thread"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lower ASLR entropy for TSan (kernel >= 6.6 breaks TSan otherwise)
+        if: matrix.sanitizer == 'thread'
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - name: Configure
+        run: cmake -S . -B build -DEDGEAGENT_WARNINGS_AS_ERRORS=ON -DEDGEAGENT_SANITIZER=${{ matrix.sanitizer }}
+      - name: Build
+        run: cmake --build build -j
+      - name: C++ tests
+        run: ctest --test-dir build --output-on-failure
+      - name: Python tests
+        run: python3 -m unittest discover -s tests/unit/python

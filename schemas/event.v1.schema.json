@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "edgeagentrt/event.v1",
+  "title": "System event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "event_id", "type", "source", "severity", "resource_id",
+               "observed_at", "monotonic_ms", "correlation_id", "data"],
+  "properties": {
+    "version": { "const": 1 },
+    "event_id": { "type": "string", "maxLength": 64 },
+    "type": { "enum": ["cpu_runaway", "memory_pressure", "cgroup_oom", "service_failed",
+                       "disk_low", "network_failure", "gpu_contention", "thermal", "heartbeat"] },
+    "source": { "enum": ["system_monitor", "event_monitor", "health_monitor", "benchmark"] },
+    "severity": { "enum": ["info", "warning", "critical"] },
+    "resource_id": { "type": "string", "maxLength": 128 },
+    "observed_at": { "type": "string", "description": "UTC wall-clock time, for reporting only" },
+    "monotonic_ms": { "type": "integer", "minimum": 0,
+                      "description": "CLOCK_MONOTONIC; all deadlines and coalescing use this" },
+    "correlation_id": { "type": "string", "maxLength": 64 },
+    "data": { "type": "object" }
+  }
+}

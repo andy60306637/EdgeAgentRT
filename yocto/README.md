@@ -13,6 +13,7 @@ Rationale: [ADR-20](../docs/adr/ADR-20-yocto-headless-platform.md).
 | `meta-edgeagentrt/recipes-ai/llama-cpp` | llama.cpp with CUDA sm_87 (pinned tag) |
 | `meta-edgeagentrt/recipes-edgeagentrt` | agentd + ai-worker + service accounts |
 | `meta-edgeagentrt/recipes-kernel/linux` | kernel fragment enabling `CONFIG_PSI` |
+| `patches/meta-tegra/` | local fixes to upstream meta-tegra, applied by kas on checkout (`initrd-flash` unmount fix) |
 
 ## Build
 
@@ -22,8 +23,10 @@ yocto/scripts/kas-build.sh dev    # first build: hours; reuse DL_DIR/SSTATE_DIR 
 ```
 
 Outputs: `yocto/work/build/tmp-glibc/deploy/images/p3768-0000-p3767-0004/`
-(`edgeagentrt-image-*.tegraflash.tar.gz`). Flash with the bundled `doflash.sh`
-in recovery mode, as with any meta-tegra image.
+(`edgeagentrt-image-*.tegraflash.tar.gz`). Unpack it and, with the board in
+recovery mode, run `./initrd-flash` (NVMe rootfs), as with any meta-tegra image.
+On a desktop host, close file-manager windows: the board's partitions get
+auto-mounted during flashing; the bundled meta-tegra patch unmounts them.
 
 ## Status
 

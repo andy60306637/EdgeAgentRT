@@ -1,0 +1,36 @@
+initrd-flash: unmount partitions with udisksctl before mounting
+
+Local fix to OE4T meta-tegra (MIT) at dd3e9f679fb63bbc531e5ee0977ed9e78561d9cd,
+not upstream. On a desktop host the Jetson's exported partitions get
+auto-mounted during initrd flashing and the original umount loop failed;
+unmount every partition with "udisksctl unmount --force" instead.
+Proven on this board with tegra-demo-distro (same patch there).
+
+diff --git a/recipes-bsp/tegra-binaries/tegra-helper-scripts/initrd-flash.sh b/recipes-bsp/tegra-binaries/tegra-helper-scripts/initrd-flash.sh
+index 98b2f54e..becfdacf 100644
+--- a/recipes-bsp/tegra-binaries/tegra-helper-scripts/initrd-flash.sh
++++ b/recipes-bsp/tegra-binaries/tegra-helper-scripts/initrd-flash.sh
+@@ -219,16 +219,14 @@ run_rcm_boot() {
+ 
+ mount_partition() {
+     local dev="$1"
+-    local mnt=$(cat /proc/mounts | grep "^$dev" | cut -d' ' -f2)
+-    local i=$(echo $mnt|awk -F' ' '{print NF}')
+-    while [ $i -ne 0 ]; do
+-        local mnt=$(echo ${mnt} | cut -d' ' -f$i)
+-		if ! umount "${mnt}" > /dev/null 2>&1; then
+-            echo "ERR: unmount ${mnt} on device $dev failed" >&2
+-            return 1
+-        fi
+-        i=$(expr $i - 1)
++
++    # Unmount the device and any of its partitions using udisksctl. This is
++    # more robust for auto-mounted devices in desktop environments. We
++    # ignore errors as they may not be mounted.
++    for part in $(lsblk -nrpo NAME "$dev" 2>/dev/null || echo "$dev"); do
++        udisksctl unmount -b "$part" --force >/dev/null 2>&1
+     done
++
+     if udisksctl mount -b "$dev" > /dev/null; then
+ 	cat /proc/mounts | grep "^$dev" | cut -d' ' -f2
+ 	return 0

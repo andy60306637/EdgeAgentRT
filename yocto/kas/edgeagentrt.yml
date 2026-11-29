@@ -32,6 +32,11 @@ repos:
     refspec: dd3e9f679fb63bbc531e5ee0977ed9e78561d9cd
     layers:
       .:
+    patches:
+      # Flashing fix carried from tegra-demo-distro; kas applies it on checkout.
+      initrd-flash-udisksctl:
+        repo: edgeagentrt
+        path: yocto/patches/meta-tegra/0001-initrd-flash-unmount-partitions-with-udisksctl.patch
 
   # meta-tegra-community (DeepStream) is added later, only for the E4
   # coexistence benchmark that runs VisionRT as the primary workload.

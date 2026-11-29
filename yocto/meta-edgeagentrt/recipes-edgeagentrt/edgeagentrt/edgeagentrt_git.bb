@@ -39,10 +39,11 @@ USERADD_PARAM:${PN} = " \
     --system --home-dir /var/lib/edgeagent --no-create-home --shell /sbin/nologin \
         --gid edgeagent edgeagent; \
     --system --no-create-home --shell /sbin/nologin --user-group edgeagent-ai; \
-    --system --no-create-home --shell /sbin/nologin --user-group edgeagent-llm \
+    --system --no-create-home --shell /sbin/nologin --user-group --groups video edgeagent-llm \
 "
-# TODO(M1): edgeagent-llm needs access to the Tegra GPU device nodes
-# (/dev/nvmap, /dev/nvhost-*, /dev/nvgpu/*). Check their group on the target and add it.
+# edgeagent-llm joins "video" for CUDA: /dev/nvmap, /dev/nvhost-*-gpu and /dev/nvgpu/igpu0/*
+# are root:video 0660 (verified on device 2026-11-29, docs/platform/environment.md).
+# Profiler/debug nodes stay root-only, which is what we want.
 
 PACKAGES =+ "${PN}-ai-worker"
 

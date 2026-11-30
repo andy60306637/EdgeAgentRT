@@ -46,6 +46,9 @@ add_test(NAME event.queue COMMAND test_event_queue)
 edgeagent_unit_test(test_cancel test_cancel.cpp)
 add_test(NAME ipc.cancel COMMAND test_cancel)
 
+edgeagent_unit_test(test_runtime test_runtime.cpp)
+add_test(NAME runtime.detectors_health COMMAND test_runtime)
+
 edgeagent_unit_test(test_task_runner test_task_runner.cpp)
 add_test(NAME scheduler.task_runner COMMAND test_task_runner)
 
@@ -86,4 +89,13 @@ if(EDGEAGENT_PYTHON3)
                          s06.fake_evidence s06.worker_crash s06.worker_hang s06.stale_reply s06.service_binding
                          grounding.vague_diagnosis grounding.contradicted_diagnosis
                          PROPERTIES ENVIRONMENT "PYTHONPATH=${PROJECT_SOURCE_DIR}" TIMEOUT 120)
+
+    # M2-3: the threaded daemon (storm, stop mid-task, real CPU monitor, FIFO safety, idle health).
+    set(_daemon ${EDGEAGENT_PYTHON3} ${PROJECT_SOURCE_DIR}/tests/integration/daemon_check.py $<TARGET_FILE:agentd>)
+    foreach(_scenario storm shutdown cpu_monitor fifo_safety idle)
+        add_test(NAME daemon.${_scenario} COMMAND ${_daemon} ${_scenario})
+        set_tests_properties(daemon.${_scenario} PROPERTIES ENVIRONMENT "PYTHONPATH=${PROJECT_SOURCE_DIR}" TIMEOUT 120)
+    endforeach()
+    # The CPU-monitor test loads every core; do not overlap it with timing-sensitive tests.
+    set_tests_properties(daemon.cpu_monitor PROPERTIES RUN_SERIAL TRUE)
 endif()

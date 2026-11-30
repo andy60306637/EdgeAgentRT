@@ -1,0 +1,75 @@
+#pragma once
+
+// Pieces shared by agentd's one-shot and daemon modes: a thread-safe trace and report
+// output, event normalisation, and Agent, which runs one task per event.
+
+#include <cstdio>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "edgeagent/ipc/cancel.hpp"
+#include "edgeagent/json.hpp"
+#include "edgeagent/scheduler/task_runner.hpp"
+#include "edgeagent/tools/registry.hpp"
+
+namespace edgeagent::runtime {
+
+// JSONL trace. Every record gets "mono_ms" (absolute CLOCK_MONOTONIC). Writes are
+// serialised by one mutex. This is the only lock held across disk I/O, and no other
+// lock is held while tracing (ADR-08 lock discipline).
+class Tracer {
+public:
+    Tracer() = default;
+    ~Tracer();
+    Tracer(const Tracer&) = delete;
+    Tracer& operator=(const Tracer&) = delete;
+    bool open(const std::string& path);  // "" = stderr
+    void write(const Json& record);
+
+private:
+    std::mutex mu_;
+    FILE* file_ = nullptr;
+};
+
+// One report per line on stdout, serialised.
+class ReportOutput {
+public:
+    explicit ReportOutput(std::string reportDir) : reportDir_(std::move(reportDir)) {}
+    void emit(const std::string& taskId, const Json& report);
+
+private:
+    std::mutex mu_;
+    std::string reportDir_;
+};
+
+std::string isoNow();
+std::vector<std::string> splitArgs(const std::string& cmd);
+
+// Fills the fields agentd owns (ids, clocks) and checks the ones it relies on.
+bool normaliseEvent(Json& event, uint64_t seq, std::string& error);
+
+struct AgentConfig {
+    std::string procRoot = "/proc";
+    std::string worker;  // "" = rule-only
+    scheduler::TaskConfig task;
+};
+
+// Runs one task per event: per-task lazy worker, shared tools, all on one CancelToken.
+// Not thread-safe; the scheduler thread is its only user.
+class Agent {
+public:
+    Agent(AgentConfig config, Tracer& tracer, const ipc::CancelToken* cancel);
+    Json runTask(const Json& event);
+
+private:
+    AgentConfig config_;
+    Tracer& tracer_;
+    const ipc::CancelToken* cancel_;
+    tools::SystemctlQuery services_;
+    tools::ToolExecutor tools_;
+    uint64_t taskSeq_ = 0;
+};
+
+}  // namespace edgeagent::runtime

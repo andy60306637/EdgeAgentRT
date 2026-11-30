@@ -15,6 +15,10 @@ add_library(edgeagent_core
     policy/src/proposal_policy.cpp
     policy/src/grounding.cpp
     scheduler/src/task_runner.cpp
+    runtime/src/detectors.cpp
+    runtime/src/health.cpp
+    runtime/src/agent.cpp
+    runtime/src/daemon.cpp
     ${PROJECT_SOURCE_DIR}/tools/registry/src/registry.cpp)
 target_include_directories(edgeagent_core
     PUBLIC
@@ -24,6 +28,7 @@ target_include_directories(edgeagent_core
         ${CMAKE_CURRENT_SOURCE_DIR}/ipc/include
         ${CMAKE_CURRENT_SOURCE_DIR}/policy/include
         ${CMAKE_CURRENT_SOURCE_DIR}/scheduler/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/runtime/include
         ${PROJECT_SOURCE_DIR}/tools/registry/include
         ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(edgeagent_core PUBLIC Threads::Threads)

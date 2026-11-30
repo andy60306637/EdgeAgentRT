@@ -1,6 +1,6 @@
 # ADR-08: Thread-per-module with bounded queues and single-owner state
 
-- Status: Accepted (design); implementation T01–T03 (M2). The M1 slice is single-threaded.
+- Status: Accepted; implemented in M2-1..M2-3 (2026-12-01). `agentd --daemon` is thread-per-module.
 - Date: 2026-11-30 (decision 2026-11-25; text S07)
 
 ## Context
@@ -77,4 +77,26 @@ freezing monitoring. The developer is fluent with threads and condition variable
   already gathered. `tests/unit/test_cancel.cpp` cancels each wait after 100 ms and requires a return within
   600 ms. The un-cancelled waits are 1–30 s: a silent worker with a 10 s deadline, a 1 s process sample, and a
   systemctl that hangs for 30 s. Clean under ASan, UBSan and TSan.
-- **Stop/join under load, and TSan on the threaded agentd:** pending (M2-3).
+- **M2-3 threaded daemon (2026-12-01).** `core/runtime`: monitor, intake and scheduler threads, and the main thread
+  for signals and health (`docs/architecture/task-and-ipc.md`). The Health Monitor and System Monitor are merged as
+  the plan allows: health runs on the main thread, and one monitor thread covers CPU and memory.
+  `tests/integration/daemon_check.py` runs the real binary:
+  - **storm:** 504 events plus 3 malformed lines into an 8-slot queue.
+    - High-water is 8; 99 repeats coalesced and 392 low events were dropped.
+    - The 3 critical events are served right after the in-flight one.
+    - Every push and every queued event is accounted for exactly once, and every overflow is traced.
+  - **shutdown:** SIGTERM while the task waits on a hung worker. agentd exits in 0.32 s (`shutdown_ms` 317) with a
+    `cancelled` report that keeps its evidence.
+  - **cpu_monitor:** with real load on every core, the monitor raises `cpu_runaway`. The task names the burner and
+    `--max-tasks` stops the daemon.
+  - **fifo_safety:** a regular file, a world-writable FIFO and a symlink are all refused.
+  - **idle:** periodic health records come from all three threads.
+
+  30/30 tests pass under the plain, ASan, UBSan and **TSan** builds. TSan instruments the threaded agentd, and a
+  report would make agentd exit 66, which fails the test. The daemon, queue and cancel tests also passed 5
+  repeated TSan runs.
+- **Lock discipline as built.**
+  - The queue mutex is never held across I/O.
+  - The trace writer's mutex is the only lock held across a write, and no other lock is held while tracing.
+  - `Health` is a short critical section.
+  - Task state has a single writer: the scheduler thread's `TaskRunner`.

@@ -1,4 +1,4 @@
-# Task, IPC and state ownership (M1 slice, S06)
+# Task, IPC, state ownership and the daemon runtime (M1 slice S06, M2)
 
 This describes what is implemented now. It is the single-threaded slice that the thread-per-module runtime
 (T01–T03) builds on.
@@ -94,12 +94,48 @@ Each record carries `kind`, `task_id`, `correlation_id`, `t_ms` (ms since task s
 
 The task report (`type: task_report`) repeats the observations and policy notes and adds counters.
 
-## Not in this slice
+## Daemon runtime (M2-3, ADR-08)
 
-- **Threads and queue.** Thread-per-module and the bounded event queue (T01).
-- **Worker and model lifecycle.** The worker is spawned per task (on demand, plan §3.2). A long-lived worker
-  and the model lifecycle come in T06 and T07.
-- **Recovery tools.** The action-helper and L2 tools (T05). The slice is read-only end to end.
-- **Monitors.** Memory and service monitors (T04). Only the CPU monitor (`agentd --watch-cpu`) exists.
-- **Grounding beyond keywords.** Grounding uses English keyword and number checks over the current tools.
-  Measuring diagnosis accuracy (F01–F03 ground truth, held-out) is next.
+`agentd --daemon` runs the thread-per-module layout around one bounded `EventQueue` (`core/runtime`, `core/event`).
+
+```
+ monitor thread ──┐  (CPU busy %, MemAvailable % → ThresholdDetector → event)
+                  ├──► EventQueue (bounded, coalescing, priority) ──► scheduler thread ──► Agent::runTask
+ intake thread  ──┘  (--event-fifo, JSON lines)                         (sole task owner)    (TaskRunner, tools,
+                                                                                               lazy ai-worker)
+ main thread: SIGTERM/SIGINT (sigtimedwait), health records, ordered stop
+```
+
+| Thread | Produces or consumes | Beats (health budget) |
+|---|---|---|
+| monitor | One sample per `--sample-interval-ms`. Raises `cpu_runaway` and `memory_pressure` after N consecutive breaches, once per episode, and re-raises every `--cooldown-s` while the breach lasts | every sample (3 × interval + 2 s) |
+| intake | Reads the FIFO, 0600 and owned by agentd (symlinks and non-FIFOs are refused). Lines must be ≤ 64 KiB and JSON objects; rejects are traced | every wake-up (5 s) |
+| scheduler | Pops the most urgent, oldest event, runs one task, emits the report | idle 5 s; busy: task deadline + 15 s |
+| main | Consumes signals, writes a `health` record every `--health-interval-s`, stops the daemon | — |
+
+- **Queue.**
+  - `push` never blocks.
+  - An event coalesces with a queued one that has the same `type|resource_id`. The task then sees
+    `coalesced.count` and `span_ms`.
+  - Overflow never lets a less urgent event displace a more urgent one.
+  - Every outcome is counted and every overflow is traced (`queue_overflow`).
+- **Stop order.**
+  1. `CancelToken::cancel()`. This interrupts monitor sleeps, intake polls and an in-flight task: its tools, the
+     worker exchange and systemctl. The task ends with outcome `cancelled`.
+  2. `queue.close()`.
+  3. Join the producers (intake, monitor), then the scheduler.
+  4. `drain()` and count the remaining events.
+  5. Write `agentd_stopping` (`shutdown_ms`) and `agentd_stopped` (final health and queue accounting).
+- **Trace records added:** `agentd_started`, `event_dequeued` (priority, `queued_ms`, coalesced),
+  `event_rejected`, `queue_overflow`, `health`, `agentd_stopping`, `agentd_stopped`, and `worker_started` (pid).
+
+## Not done yet
+
+- **systemd watchdog and restart limits (T09).** Health already marks a stalled thread. Feeding `WATCHDOG=1`
+  only while no thread is stalled is the next step.
+- **Worker and model lifecycle.** The worker is spawned per task, on demand (plan §3.2). A long-lived worker and
+  the model lifecycle come in T06 and T07.
+- **Recovery tools.** The action-helper and L2 tools (T05). Everything is read-only end to end.
+- **Service monitor (T04).** `service_failed` events currently come through the intake FIFO. A watcher of
+  allow-listed units is not built yet.
+- **Grounding beyond keywords.** See `docs/experiments/2026-12-01-e2-p0-heldout.md` for its measured limits.

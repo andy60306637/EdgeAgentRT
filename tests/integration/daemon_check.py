@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""M2-3 integration checks of `agentd --daemon` (thread-per-module runtime).
+
+  daemon_check.py AGENTD storm         event storm through the FIFO into a small queue
+  daemon_check.py AGENTD shutdown      SIGTERM while a task waits on a hung worker
+  daemon_check.py AGENTD cpu_monitor   the CPU monitor detects real load and runs a task
+  daemon_check.py AGENTD fifo_safety   a non-FIFO or shared path is refused
+  daemon_check.py AGENTD idle          no events: health records only, clean stop
+
+Each scenario prints what failed and exits non-zero on any failure.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+PY = sys.executable
+MOCK = f"{PY} -m ai_worker serve --fd 3 --mock --mock-behavior"
+errors: list[str] = []
+
+
+def expect(cond: bool, what: str) -> None:
+    if not cond:
+        errors.append(what)
+
+
+def read_trace(path: str) -> list[dict]:
+    if not os.path.exists(path):
+        return []
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                out.append(json.loads(line))
+    return out
+
+
+def wait_for(pred, timeout: float, step: float = 0.05) -> bool:
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if pred():
+            return True
+        time.sleep(step)
+    return False
+
+
+def start(agentd: str, tmp: str, extra: list[str]) -> tuple[subprocess.Popen, str, str]:
+    trace = os.path.join(tmp, "trace.jsonl")
+    fifo = os.path.join(tmp, "events.fifo")
+    cmd = [agentd, "--daemon", "--trace", trace, "--event-fifo", fifo, "--health-interval-s", "1"] + extra
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if not wait_for(lambda: os.path.exists(fifo), 5):
+        proc.kill()
+        raise SystemExit("agentd did not create the FIFO")
+    return proc, trace, fifo
+
+
+def stop(proc: subprocess.Popen, limit_s: float) -> tuple[int, str, str, float]:
+    t0 = time.monotonic()
+    proc.send_signal(signal.SIGTERM)
+    try:
+        out, err = proc.communicate(timeout=limit_s + 10)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        out, err = proc.communicate()
+        errors.append("agentd did not exit after SIGTERM")
+    elapsed = time.monotonic() - t0
+    expect(elapsed < limit_s, f"stop took {elapsed:.2f} s (limit {limit_s} s)")
+    return proc.returncode, out, err, elapsed
+
+
+def common_checks(records: list[dict], out: str, rc: int) -> dict:
+    expect(rc == 0, f"exit code {rc}")
+    kinds = [r["kind"] for r in records]
+    expect(kinds[:1] == ["agentd_started"], "trace starts with agentd_started")
+    stopped = [r for r in records if r["kind"] == "agentd_stopped"]
+    expect(len(stopped) == 1, "exactly one agentd_stopped record")
+    if not stopped:
+        return {}
+    st = stopped[0]
+    q = st["queue"]
+    stopping = next((r for r in records if r["kind"] == "agentd_stopping"), {})
+    discarded = stopping.get("discarded_on_stop", 0)
+    # Every push is accounted for exactly once, and every queued event too.
+    expect(q["pushed"] == q["queued"] + q["coalesced"] + q["dropped_new"] + (q["dropped_closed"] - discarded),
+           f"push accounting {q}")
+    expect(q["queued"] == q["popped"] + q["evicted"] + discarded, f"queue accounting {q} discarded={discarded}")
+    expect(q["high_water"] <= q["capacity"], f"high water {q['high_water']} > capacity {q['capacity']}")
+    expect(q["depth"] == 0, "queue drained on stop")
+    for name, t in st["threads"].items():
+        expect(t["state"] == "finished", f"thread {name} not finished: {t['state']}")
+    for r in records:
+        if r["kind"] == "health":
+            expect(r["status"] == "ok", f"health degraded: {r['threads']}")
+    reports = [json.loads(line) for line in out.splitlines() if line.strip()]
+    expect(len(reports) == st["tasks_run"], f"{len(reports)} reports for {st['tasks_run']} tasks")
+    for rep in reports:
+        expect(rep.get("type") == "task_report" and rep.get("outcome"), "every report is a complete task_report")
+    st["_reports"] = reports
+    st["_discarded"] = discarded
+    return st
+
+
+def storm(agentd: str) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        proc, trace, fifo = start(agentd, tmp, ["--monitors", "none", "--queue-capacity", "8"])
+        lines = [json.dumps({"type": "cpu_runaway", "source": "test", "severity": "warning", "resource_id": "first"})]
+        lines += [json.dumps({"type": f"storm_{i}", "source": "test", "severity": "info"}) for i in range(400)]
+        lines += [json.dumps({"type": "hot", "source": "test", "severity": "warning"}) for _ in range(100)]
+        lines += ["not json", "[1,2]", "x" * 70000]
+        lines += [json.dumps({"type": f"urgent_{i}", "source": "test", "severity": "critical"}) for i in range(3)]
+        with open(fifo, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+        # Wait until the first task and the three critical ones have run.
+        wait_for(lambda: sum(r["kind"] == "task_finished" for r in read_trace(trace)) >= 4, 30)
+        rc, out, _, _ = stop(proc, 3.0)
+        records = read_trace(trace)
+        st = common_checks(records, out, rc)
+        if not st:
+            return
+        q = st["queue"]
+        expect(q["capacity"] == 8, "capacity 8")
+        expect(q["high_water"] == 8, f"storm filled the queue (high water {q['high_water']})")
+        expect(q["coalesced"] >= 90, f"repeats coalesced ({q['coalesced']})")
+        expect(q["evicted"] >= 3, f"critical events evicted lower ones ({q['evicted']})")
+        expect(q["dropped_new"] > 300, f"overflow dropped new low events ({q['dropped_new']})")
+        expect(st["intake_rejected"] == 3, f"3 malformed lines rejected ({st['intake_rejected']})")
+        expect(st["intake_accepted"] == 504, f"504 events accepted ({st['intake_accepted']})")
+        deq = [r for r in records if r["kind"] == "event_dequeued"]
+        # The first event was taken at once; the next three must be the critical ones.
+        prios = [r["priority"] for r in deq[1:4]]
+        expect(prios == ["critical"] * 3, f"critical events served first after the storm: {prios}")
+        overflow = [r for r in records if r["kind"] == "queue_overflow"]
+        expect(len(overflow) == q["dropped_new"] + q["evicted"], "every overflow is traced")
+
+
+def shutdown(agentd: str) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        proc, trace, fifo = start(agentd, tmp, ["--monitors", "none", "--worker", f"{MOCK} sleep"])
+        with open(fifo, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"type": "cpu_runaway", "source": "test", "severity": "warning"}) + "\n")
+        # The worker is spawned after the rule evidence (~1 s) and then hangs for an hour.
+        ok = wait_for(lambda: any(r["kind"] == "request" for r in read_trace(trace)), 15)
+        expect(ok, "task reached the model exchange")
+        time.sleep(0.3)
+        rc, out, _, elapsed = stop(proc, 3.0)
+        records = read_trace(trace)
+        st = common_checks(records, out, rc)
+        if not st:
+            return
+        reps = st["_reports"]
+        expect(len(reps) == 1 and reps[0]["outcome"] == "cancelled", f"in-flight task cancelled: {[r['outcome'] for r in reps]}")
+        if reps:
+            expect(reps[0].get("diagnosis_source") == "rule", "cancelled report has a rule diagnosis")
+            expect(len(reps[0].get("observations", [])) >= 1, "cancelled report keeps its evidence")
+        stopped = [r for r in records if r["kind"] == "worker_stopped"]
+        expect(len(stopped) == 1, "worker stopped and traced")
+        stopping = next((r for r in records if r["kind"] == "agentd_stopping"), {})
+        expect(stopping.get("shutdown_ms", 99999) < 2500, f"shutdown_ms {stopping.get('shutdown_ms')}")
+        print(f"shutdown: SIGTERM to exit {elapsed:.2f} s, agentd shutdown_ms={stopping.get('shutdown_ms')}")
+
+
+def cpu_monitor(agentd: str) -> None:
+    ncpu = os.cpu_count() or 1
+    burners = [subprocess.Popen(["yes"], stdout=subprocess.DEVNULL) for _ in range(ncpu)]
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            trace = os.path.join(tmp, "trace.jsonl")
+            cmd = [agentd, "--daemon", "--trace", trace, "--monitors", "cpu", "--cpu-threshold", "50",
+                   "--cpu-samples", "2", "--sample-interval-ms", "500", "--max-tasks", "1"]
+            try:
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            except subprocess.TimeoutExpired:
+                errors.append("agentd did not stop by itself after --max-tasks 1")
+                return
+            records = read_trace(trace)
+            st = common_checks(records, proc.stdout, proc.returncode)
+            if not st:
+                return
+            stopping = next((r for r in records if r["kind"] == "agentd_stopping"), {})
+            expect(stopping.get("reason") == "max_tasks", f"stopped by max_tasks ({stopping.get('reason')})")
+            reps = st["_reports"]
+            expect(len(reps) == 1, "one task")
+            if reps:
+                r = reps[0]
+                expect(r.get("event_type") == "cpu_runaway", f"monitor raised cpu_runaway ({r.get('event_type')})")
+                cause = (r.get("hypotheses") or [{}])[0].get("cause", "")
+                expect("'yes'" in cause, f"rule diagnosis names the burner: {cause}")
+            expect(st["monitor_events"] >= 1, "monitor_events counted")
+    finally:
+        for b in burners:
+            b.kill()
+            b.wait()
+
+
+def fifo_safety(agentd: str) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        regular = os.path.join(tmp, "regular")
+        open(regular, "w").close()
+        p = subprocess.run([agentd, "--daemon", "--monitors", "none", "--event-fifo", regular],
+                           capture_output=True, text=True, timeout=10)
+        expect(p.returncode == 2, f"regular file refused (rc {p.returncode})")
+        shared = os.path.join(tmp, "shared.fifo")
+        os.mkfifo(shared, 0o666)
+        os.chmod(shared, 0o666)
+        p = subprocess.run([agentd, "--daemon", "--monitors", "none", "--event-fifo", shared],
+                           capture_output=True, text=True, timeout=10)
+        expect(p.returncode == 2, f"world-writable FIFO refused (rc {p.returncode})")
+        link = os.path.join(tmp, "link.fifo")
+        target = os.path.join(tmp, "target.fifo")
+        os.mkfifo(target, 0o600)
+        os.symlink(target, link)
+        p = subprocess.run([agentd, "--daemon", "--monitors", "none", "--event-fifo", link],
+                           capture_output=True, text=True, timeout=10)
+        expect(p.returncode == 2, f"symlink refused (rc {p.returncode})")
+
+
+def idle(agentd: str) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        proc, trace, _ = start(agentd, tmp, ["--monitors", "cpu,memory", "--cpu-threshold", "100",
+                                             "--mem-available-pct", "1", "--sample-interval-ms", "200"])
+        wait_for(lambda: sum(r["kind"] == "health" for r in read_trace(trace)) >= 2, 10)
+        rc, out, _, _ = stop(proc, 2.0)
+        records = read_trace(trace)
+        st = common_checks(records, out, rc)
+        if st:
+            expect(st["tasks_run"] == 0, "no tasks without events")
+            health = [r for r in records if r["kind"] == "health"]
+            expect(len(health) >= 2, "periodic health records")
+            if health:
+                expect(set(health[-1]["threads"]) == {"monitor", "intake", "scheduler"}, "all threads report health")
+
+
+def main() -> int:
+    if len(sys.argv) != 3:
+        print(__doc__, file=sys.stderr)
+        return 2
+    agentd, scenario = sys.argv[1], sys.argv[2]
+    {"storm": storm, "shutdown": shutdown, "cpu_monitor": cpu_monitor, "fifo_safety": fifo_safety,
+     "idle": idle}[scenario](agentd)
+    for e in errors:
+        print("FAIL:", e, file=sys.stderr)
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

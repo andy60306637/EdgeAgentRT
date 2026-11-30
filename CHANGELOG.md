@@ -45,6 +45,12 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
 - M2-2: `ipc::CancelToken`, a one-shot eventfd that interrupts every blocking wait: worker IPC
   (`IoStatus::kCancelled`), tool sampling and systemctl (tool status `cancelled`). `TaskRunner` ends a
   cancelled task with outcome `cancelled` and a rule diagnosis of the evidence it has.
+- M2-3: `agentd --daemon`, a thread-per-module runtime (`core/runtime`).
+  - Threads: a CPU and memory monitor with episode detectors, a FIFO event intake, and a scheduler that is the
+    sole task owner.
+  - The main thread handles signals and health, and stops the daemon in a fixed order.
+  - New options: `--monitors`, `--mem-available-pct`, `--event-fifo`, `--queue-capacity` and `--health-interval-s`.
+  - `--watch-cpu` is now an alias for `--daemon --monitors cpu`.
 
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

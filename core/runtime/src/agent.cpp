@@ -1,0 +1,135 @@
+#include "edgeagent/runtime/agent.hpp"
+
+#include <time.h>
+
+#include <fstream>
+#include <sstream>
+
+#include "edgeagent/ipc/frame.hpp"
+#include "edgeagent/ipc/worker.hpp"
+
+namespace edgeagent::runtime {
+
+Tracer::~Tracer() {
+    if (file_) std::fclose(file_);
+}
+
+bool Tracer::open(const std::string& path) {
+    if (path.empty()) return true;
+    file_ = std::fopen(path.c_str(), "ae");  // close-on-exec: never leaked to the worker
+    return file_ != nullptr;
+}
+
+void Tracer::write(const Json& record) {
+    Json r = record;
+    r.set("mono_ms", Json::integer(ipc::monotonicMs()));
+    const std::string line = r.dump();
+    std::lock_guard<std::mutex> lock(mu_);
+    FILE* f = file_ ? file_ : stderr;
+    std::fwrite(line.data(), 1, line.size(), f);
+    std::fputc('\n', f);
+    std::fflush(f);
+}
+
+void ReportOutput::emit(const std::string& taskId, const Json& report) {
+    const std::string line = report.dump();
+    std::lock_guard<std::mutex> lock(mu_);
+    std::fwrite(line.data(), 1, line.size(), stdout);
+    std::fputc('\n', stdout);
+    std::fflush(stdout);
+    if (!reportDir_.empty()) {
+        std::ofstream f(reportDir_ + "/" + taskId + ".json");
+        f << line << '\n';
+    }
+}
+
+std::string isoNow() {
+    timespec ts{};
+    clock_gettime(CLOCK_REALTIME, &ts);
+    tm t{};
+    gmtime_r(&ts.tv_sec, &t);
+    char buf[40];
+    std::snprintf(buf, sizeof(buf), "%04d-%02d-%02dT%02d:%02d:%02d.%03ldZ", t.tm_year + 1900, t.tm_mon + 1,
+                  t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec, ts.tv_nsec / 1000000);
+    return buf;
+}
+
+std::vector<std::string> splitArgs(const std::string& cmd) {
+    std::vector<std::string> out;
+    std::istringstream in(cmd);
+    std::string word;
+    while (in >> word) out.push_back(word);
+    return out;
+}
+
+bool normaliseEvent(Json& event, uint64_t seq, std::string& error) {
+    if (!event.isObject()) {
+        error = "event must be a JSON object";
+        return false;
+    }
+    for (const char* k : {"type", "source", "severity"}) {
+        if (!event.findString(k)) {
+            error = std::string("event field '") + k + "' must be a string";
+            return false;
+        }
+    }
+    const std::string stamp = std::to_string(ipc::monotonicMs());
+    if (!event.find("version")) event.set("version", Json::integer(1));
+    if (!event.findString("event_id")) event.set("event_id", Json::string("ev-" + stamp + "-" + std::to_string(seq)));
+    if (!event.findString("correlation_id")) {
+        event.set("correlation_id", Json::string("corr-" + stamp + "-" + std::to_string(seq)));
+    }
+    if (!event.findString("resource_id")) event.set("resource_id", Json::string("system"));
+    if (!event.findString("observed_at")) event.set("observed_at", Json::string(isoNow()));
+    if (!event.find("monotonic_ms")) event.set("monotonic_ms", Json::integer(ipc::monotonicMs()));
+    if (!event.find("data")) event.set("data", Json::object());
+    return true;
+}
+
+Agent::Agent(AgentConfig config, Tracer& tracer, const ipc::CancelToken* cancel)
+    : config_(std::move(config)),
+      tracer_(tracer),
+      cancel_(cancel),
+      services_("systemctl", cancel),
+      tools_(config_.procRoot, &services_, cancel) {}
+
+Json Agent::runTask(const Json& event) {
+    const std::string taskId = "task-" + std::to_string(++taskSeq_);
+    const std::string* corrPtr = event.findString("correlation_id");
+    const std::string corr = corrPtr ? *corrPtr : taskId;
+    std::unique_ptr<ipc::SpawningChannel> channel;
+    if (!config_.worker.empty()) {
+        // On-demand worker per task (plan §3.2), started lazily at the first model
+        // exchange, i.e. after rule-first evidence. Lifecycle management comes in T06/T07.
+        channel = std::make_unique<ipc::SpawningChannel>(
+            splitArgs(config_.worker),
+            [this, taskId, corr](bool ok, pid_t pid, const std::string& err) {
+                Json t = Json::object();
+                t.set("kind", Json::string(ok ? "worker_started" : "worker_start_failed"))
+                    .set("task_id", Json::string(taskId))
+                    .set("correlation_id", Json::string(corr));
+                if (ok) {
+                    t.set("pid", Json::integer(pid));
+                } else {
+                    t.set("error", Json::string(err));
+                }
+                tracer_.write(t);
+            },
+            cancel_);
+    }
+    scheduler::TaskRunner runner(config_.task, channel.get(), tools_, [this](const Json& r) { tracer_.write(r); },
+                                 cancel_);
+    Json report = runner.run(event, taskId);
+    if (channel && channel->started()) {
+        // Shutting down: a short grace (the worker sees EOF), then SIGTERM/SIGKILL.
+        const int64_t grace = (cancel_ && cancel_->cancelled()) ? 300 : 2000;
+        Json t = Json::object();
+        t.set("kind", Json::string("worker_stopped")).set("task_id", Json::string(taskId));
+        t.set("correlation_id", Json::string(corr));
+        t.set("how", Json::string(channel->stop(grace)));
+        tracer_.write(t);
+    }
+    return report;
+}
+
+}  // namespace edgeagent::runtime

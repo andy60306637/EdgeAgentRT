@@ -13,6 +13,7 @@ RDEPENDS:${PN} = " \
     llama-cpp \
     tegra-tools-tegrastats \
     tegra-nvpmodel \
+    edgeagentrt-cpufreq-cap \
     procps \
     util-linux \
     sqlite3 \

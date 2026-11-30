@@ -1,0 +1,5 @@
+# CPU frequency cap applied at boot by edgeagentrt-cpufreq-cap.service.
+# 1497600 kHz = the 10W mode CPU limit; the 25W GPU/EMC limits stay in force.
+# Running `nvpmodel -m <mode>` later resets the cap; restart the service after it.
+# Set to "off" to disable (not recommended on Orin Nano 4GB in 25W mode).
+CPU_MAX_KHZ=1497600

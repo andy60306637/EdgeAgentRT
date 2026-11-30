@@ -1,6 +1,7 @@
-SUMMARY = "Boot-time CPU frequency cap for Jetson Orin Nano 4GB stability"
-DESCRIPTION = "Caps the CPU clusters below the 25W top bin (1.728 GHz), where \
-sustained SIMD-heavy load hard-hangs the module (BPMP watchdog reset)."
+SUMMARY = "Optional boot-time CPU frequency cap for Jetson Orin Nano 4GB"
+DESCRIPTION = "Off by default. When CPU_MAX_KHZ is set, caps the CPU clusters \
+below the 25W top bin; a fallback for weaker power supplies, which hard-hang \
+the board under sustained SIMD-heavy load at 1.728 GHz."
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
 

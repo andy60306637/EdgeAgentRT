@@ -1,5 +1,5 @@
 [Unit]
-Description=EdgeAgentRT: cap CPU frequency (Orin Nano 25W stability limit)
+Description=EdgeAgentRT: optional CPU frequency cap (off by default)
 Documentation=file:///etc/default/edgeagentrt-cpufreq-cap
 # nvpmodel programs the power mode's clock limits at boot; cap after it.
 After=nvpmodel.service nvpower.service

@@ -1,5 +1,7 @@
-# CPU frequency cap applied at boot by edgeagentrt-cpufreq-cap.service.
-# 1497600 kHz = the 10W mode CPU limit; the 25W GPU/EMC limits stay in force.
-# Running `nvpmodel -m <mode>` later resets the cap; restart the service after it.
-# Set to "off" to disable (not recommended on Orin Nano 4GB in 25W mode).
-CPU_MAX_KHZ=1497600
+# Optional CPU frequency cap applied at boot by edgeagentrt-cpufreq-cap.service.
+# Default: off. With the original Orin Nano Super devkit power supply the board
+# is stable at the 25W top CPU bin (1.728 GHz) under sustained llama.cpp load.
+# Set e.g. CPU_MAX_KHZ=1497600 (the 10W mode CPU limit) only as a fallback when
+# running from a weaker supply, which hard-hangs the board under heavy SIMD load.
+# Running `nvpmodel -m <mode>` later resets a cap; restart the service after it.
+CPU_MAX_KHZ=off

@@ -16,7 +16,7 @@ flashing `edgeagentrt-image`. Raw output: `docs/experiments/S01-device-inventory
 | BSP | L4T R36.4.4 / JetPack 6.2.1, meta-tegra scarthgap | ✅ tegra-* packages 36.4.4 |
 | Kernel | 5.15.148-l4t-r36.4.4 | ✅ `5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e`, SMP PREEMPT |
 | DTB / power | `tegra234-p3768-0000+p3767-0004-nv-super.dtb`, nvpmodel `p3767_0004_super` | ✅ extlinux FDT matches; `nvpmodel -q` = 25W (mode 1) |
-| CPU | 6× Cortex-A78AE; capped at 1497.6 MHz by `edgeagentrt-cpufreq-cap.service` | ✅ cpus 0-5 online, max 1728 MHz in 25W. ⚠ **Stability limit:** sustained llama.cpp SIMD load at 1728 MHz hard-hangs the board (reset_reason `BPMPWDT`); the same load at 1497.6 MHz runs clean. See `docs/experiments/2026-11-30-cpu-hang-bisection.md`. ⟳ verify the cap is active after flashing |
+| CPU | 6× Cortex-A78AE, max 1728 MHz in 25W; optional cap `edgeagentrt-cpufreq-cap` is off by default | ✅ cpus 0-5 online, max 1728 MHz. ✅ Stable under sustained llama.cpp CPU/GPU load at 1728 MHz with the **original devkit PSU** (2026-11-30 soak). ⚠ A non-original adapter hard-hung the board under that load (reset_reason `BPMPWDT`). Always use the original supply. See `docs/experiments/2026-11-30-cpu-hang-bisection.md` |
 | RAM visible to Linux | ~3603 MB | ✅ 3602 MB (`free`), tegrastats 3603 MB |
 | Swap / zram | none configured | ✅ none; `CONFIG_ZRAM=m` (module available, not loaded) |
 | cgroup | systemd 255 (expect cgroup v2 unified) | ✅ cgroup2 at `/sys/fs/cgroup` (nsdelegate, memory_recursiveprot); controllers cpuset cpu io memory hugetlb pids; Default{CPU,Memory}Accounting=yes |

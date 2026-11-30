@@ -1,0 +1,119 @@
+=== cpu max: 1728000 1728000  nvpmodel=NV Power Mode: 25W
+=== F_nocuda_t6_1728 start up=66.49 env=[CUDA_VISIBLE_DEVICES=] args: -ngl 0 -t 6 -p 256 -n 64 -r 3
+ggml_cuda_init: failed to initialize CUDA: no CUDA-capable device is detected
+| model                          |       size |     params | backend    | ngl |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --------------: | -------------------: |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |           pp256 |        177.31 ± 1.61 |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |            tg64 |         33.03 ± 2.07 |
+
+build: 918fe468db (12843)
+=== F_nocuda_t6_1728 end rc=0 up=79.45
+=== D_cuda_ngl0_t6_1728 start up=94.46 env=[X=1] args: -ngl 0 -t 6 -p 256 -n 64 -r 3
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 3602 MiB):
+  Device 0: Orin, compute capability 8.7, VMM: yes, VRAM: 3602 MiB
+| model                          |       size |     params | backend    | ngl |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --------------: | -------------------: |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |           pp256 |      618.16 ± 140.82 |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |            tg64 |         29.42 ± 1.29 |
+
+build: 918fe468db (12843)
+=== D_cuda_ngl0_t6_1728 end rc=0 up=104.22
+=== ALL DONE
+=== SOAK cpu max: 1728000 1728000 
+=== S1_cpu_q06 start up=155.41 model=Qwen3-0.6B-Q8_0.gguf env=[CUDA_VISIBLE_DEVICES=] args: -ngl 0 -t 6 -p 512 -n 128 -r 5
+ggml_cuda_init: failed to initialize CUDA: no CUDA-capable device is detected
+| model                          |       size |     params | backend    | ngl |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --------------: | -------------------: |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |           pp512 |        155.85 ± 0.63 |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |           tg128 |         33.05 ± 1.45 |
+
+build: 918fe468db (12843)
+=== S1_cpu_q06 end rc=0 up=195.82
+=== S1_gpu_q06 start up=200.83 model=Qwen3-0.6B-Q8_0.gguf env=[X=1] args: -ngl 99 -t 6 -p 512 -n 128 -r 5
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 3602 MiB):
+  Device 0: Orin, compute capability 8.7, VMM: yes, VRAM: 3602 MiB
+| model                          |       size |     params | backend    | ngl |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --------------: | -------------------: |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |  99 |           pp512 |     2344.23 ± 126.72 |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |  99 |           tg128 |         56.72 ± 0.06 |
+
+build: 918fe468db (12843)
+=== S1_gpu_q06 end rc=0 up=214.84
+=== S1_mix_q06 start up=219.85 model=Qwen3-0.6B-Q8_0.gguf env=[X=1] args: -ngl 0 -t 6 -p 512 -n 128 -r 3
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 3602 MiB):
+  Device 0: Orin, compute capability 8.7, VMM: yes, VRAM: 3602 MiB
+| model                          |       size |     params | backend    | ngl |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --------------: | -------------------: |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |           pp512 |     1155.84 ± 250.96 |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |           tg128 |         30.83 ± 0.41 |
+
+build: 918fe468db (12843)
+=== S1_mix_q06 end rc=0 up=235.81
+=== S1_gpu_q15 start up=240.83 model=qwen2.5-1.5b-instruct-q4_k_m.gguf env=[X=1] args: -ngl 99 -t 6 -p 512 -n 128 -r 5
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 3602 MiB):
+  Device 0: Orin, compute capability 8.7, VMM: yes, VRAM: 3602 MiB
+| model                          |       size |     params | backend    | ngl |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --------------: | -------------------: |
+| qwen2 1.5B Q4_K - Medium       |   1.04 GiB |     1.78 B | CUDA       |  99 |           pp512 |        975.79 ± 6.30 |
+| qwen2 1.5B Q4_K - Medium       |   1.04 GiB |     1.78 B | CUDA       |  99 |           tg128 |         25.14 ± 0.01 |
+
+build: 918fe468db (12843)
+=== S1_gpu_q15 end rc=0 up=271.23
+=== S1_cpu_q15 start up=276.24 model=qwen2.5-1.5b-instruct-q4_k_m.gguf env=[CUDA_VISIBLE_DEVICES=] args: -ngl 0 -t 6 -p 512 -n 128 -r 3
+ggml_cuda_init: failed to initialize CUDA: no CUDA-capable device is detected
+| model                          |       size |     params | backend    | ngl |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --------------: | -------------------: |
+| qwen2 1.5B Q4_K - Medium       |   1.04 GiB |     1.78 B | CUDA       |   0 |           pp512 |         72.40 ± 0.37 |
+| qwen2 1.5B Q4_K - Medium       |   1.04 GiB |     1.78 B | CUDA       |   0 |           tg128 |         17.48 ± 0.55 |
+
+build: 918fe468db (12843)
+=== S1_cpu_q15 end rc=0 up=329.29
+=== S2_cpu_q06 start up=334.30 model=Qwen3-0.6B-Q8_0.gguf env=[CUDA_VISIBLE_DEVICES=] args: -ngl 0 -t 6 -p 512 -n 128 -r 5
+ggml_cuda_init: failed to initialize CUDA: no CUDA-capable device is detected
+| model                          |       size |     params | backend    | ngl |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --------------: | -------------------: |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |           pp512 |        156.19 ± 0.63 |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |           tg128 |         32.21 ± 0.81 |
+
+build: 918fe468db (12843)
+=== S2_cpu_q06 end rc=0 up=375.24
+=== S2_gpu_q06 start up=380.25 model=Qwen3-0.6B-Q8_0.gguf env=[X=1] args: -ngl 99 -t 6 -p 512 -n 128 -r 5
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 3602 MiB):
+  Device 0: Orin, compute capability 8.7, VMM: yes, VRAM: 3602 MiB
+| model                          |       size |     params | backend    | ngl |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --------------: | -------------------: |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |  99 |           pp512 |     2365.47 ± 125.77 |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |  99 |           tg128 |         56.72 ± 0.12 |
+
+build: 918fe468db (12843)
+=== S2_gpu_q06 end rc=0 up=394.27
+=== S2_mix_q06 start up=399.28 model=Qwen3-0.6B-Q8_0.gguf env=[X=1] args: -ngl 0 -t 6 -p 512 -n 128 -r 3
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 3602 MiB):
+  Device 0: Orin, compute capability 8.7, VMM: yes, VRAM: 3602 MiB
+| model                          |       size |     params | backend    | ngl |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --------------: | -------------------: |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |           pp512 |     1153.03 ± 253.93 |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |           tg128 |         29.22 ± 1.87 |
+
+build: 918fe468db (12843)
+=== S2_mix_q06 end rc=0 up=415.81
+=== S2_gpu_q15 start up=420.82 model=qwen2.5-1.5b-instruct-q4_k_m.gguf env=[X=1] args: -ngl 99 -t 6 -p 512 -n 128 -r 5
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 3602 MiB):
+  Device 0: Orin, compute capability 8.7, VMM: yes, VRAM: 3602 MiB
+| model                          |       size |     params | backend    | ngl |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --------------: | -------------------: |
+| qwen2 1.5B Q4_K - Medium       |   1.04 GiB |     1.78 B | CUDA       |  99 |           pp512 |        976.01 ± 6.06 |
+| qwen2 1.5B Q4_K - Medium       |   1.04 GiB |     1.78 B | CUDA       |  99 |           tg128 |         25.14 ± 0.01 |
+
+build: 918fe468db (12843)
+=== S2_gpu_q15 end rc=0 up=451.21
+=== S2_cpu_q15 start up=456.22 model=qwen2.5-1.5b-instruct-q4_k_m.gguf env=[CUDA_VISIBLE_DEVICES=] args: -ngl 0 -t 6 -p 512 -n 128 -r 3
+ggml_cuda_init: failed to initialize CUDA: no CUDA-capable device is detected
+| model                          |       size |     params | backend    | ngl |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --------------: | -------------------: |
+| qwen2 1.5B Q4_K - Medium       |   1.04 GiB |     1.78 B | CUDA       |   0 |           pp512 |         72.75 ± 0.30 |
+| qwen2 1.5B Q4_K - Medium       |   1.04 GiB |     1.78 B | CUDA       |   0 |           tg128 |         17.90 ± 0.14 |
+
+build: 918fe468db (12843)
+=== S2_cpu_q15 end rc=0 up=508.58
+=== ALL DONE

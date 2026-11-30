@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "edgeagentrt/evidence/system_snapshot.v1",
+  "title": "System snapshot evidence (get_system_snapshot)",
+  "description": "Produced by core/resource (edgeagent-snapshot). Every section carries a status; a non-ok section has no other fields, so unsupported/unreadable/stale data can never be mistaken for zero. CPU percentages come from counter deltas over interval_ms.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "kind", "observed_at", "monotonic_ms", "interval_ms",
+               "cpu", "memory", "load", "uptime", "pressure", "processes"],
+  "properties": {
+    "version": { "const": 1 },
+    "kind": { "const": "system_snapshot" },
+    "observed_at": { "type": "string", "description": "UTC wall clock of the later sample, reporting only" },
+    "monotonic_ms": { "type": "integer", "minimum": 0, "description": "CLOCK_MONOTONIC of the later sample" },
+    "interval_ms": { "type": "integer", "minimum": 0 },
+    "cpu": {
+      "oneOf": [
+        { "$ref": "#/$defs/notOk" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "online", "busy_pct", "iowait_pct", "per_cpu"],
+          "properties": {
+            "status": { "const": "ok" },
+            "online": { "type": "integer", "minimum": 1 },
+            "busy_pct": { "$ref": "#/$defs/pct", "description": "% of all online CPUs" },
+            "iowait_pct": { "$ref": "#/$defs/pct" },
+            "per_cpu": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["cpu", "busy_pct", "iowait_pct"],
+                "properties": {
+                  "cpu": { "type": "integer", "minimum": 0 },
+                  "busy_pct": { "$ref": "#/$defs/pct", "description": "% of this one CPU" },
+                  "iowait_pct": { "$ref": "#/$defs/pct" }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "memory": {
+      "oneOf": [
+        { "$ref": "#/$defs/notOk" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "total_kb", "available_kb", "used_kb", "free_kb", "buffers_kb",
+                       "cached_kb", "shmem_kb", "swap_total_kb", "swap_free_kb"],
+          "properties": {
+            "status": { "const": "ok" },
+            "total_kb": { "type": "integer", "minimum": 0 },
+            "available_kb": { "$ref": "#/$defs/kbOrNull", "description": "MemAvailable; null on kernels without it" },
+            "used_kb": { "$ref": "#/$defs/kbOrNull", "description": "MemTotal - MemAvailable; null if MemAvailable is unknown" },
+            "free_kb": { "$ref": "#/$defs/kbOrNull" },
+            "buffers_kb": { "$ref": "#/$defs/kbOrNull" },
+            "cached_kb": { "$ref": "#/$defs/kbOrNull" },
+            "shmem_kb": { "$ref": "#/$defs/kbOrNull" },
+            "swap_total_kb": { "$ref": "#/$defs/kbOrNull" },
+            "swap_free_kb": { "$ref": "#/$defs/kbOrNull" }
+          }
+        }
+      ]
+    },
+    "load": {
+      "oneOf": [
+        { "$ref": "#/$defs/notOk" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "load1", "load5", "load15", "runnable", "entities"],
+          "properties": {
+            "status": { "const": "ok" },
+            "load1": { "type": "number", "minimum": 0 },
+            "load5": { "type": "number", "minimum": 0 },
+            "load15": { "type": "number", "minimum": 0 },
+            "runnable": { "type": "integer", "minimum": 0 },
+            "entities": { "type": "integer", "minimum": 0 }
+          }
+        }
+      ]
+    },
+    "uptime": {
+      "oneOf": [
+        { "$ref": "#/$defs/notOk" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "seconds"],
+          "properties": {
+            "status": { "const": "ok" },
+            "seconds": { "type": "number", "minimum": 0 }
+          }
+        }
+      ]
+    },
+    "pressure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cpu", "memory", "io"],
+      "properties": {
+        "cpu": { "$ref": "#/$defs/pressure" },
+        "memory": { "$ref": "#/$defs/pressure" },
+        "io": { "$ref": "#/$defs/pressure" }
+      }
+    },
+    "processes": {
+      "oneOf": [
+        { "$ref": "#/$defs/notOk" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "count", "new", "vanished", "top"],
+          "properties": {
+            "status": { "const": "ok" },
+            "count": { "type": "integer", "minimum": 0 },
+            "new": { "type": "integer", "minimum": 0, "description": "started or pid reused during the interval; no CPU delta" },
+            "vanished": { "type": "integer", "minimum": 0 },
+            "top": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["pid", "comm", "state", "cpu_pct_core", "cpu_pct_system", "rss_kb", "threads"],
+                "properties": {
+                  "pid": { "type": "integer", "minimum": 1 },
+                  "comm": { "type": "string", "maxLength": 128 },
+                  "state": { "type": "string", "minLength": 1, "maxLength": 1 },
+                  "cpu_pct_core": { "type": "number", "minimum": 0, "description": "% of one CPU; may exceed 100" },
+                  "cpu_pct_system": { "type": "number", "minimum": 0 },
+                  "rss_kb": { "type": "integer", "minimum": 0 },
+                  "threads": { "type": "integer", "minimum": 0 }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "notOk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["unsupported", "permission_denied", "parse_error", "io_error", "stale"] }
+      }
+    },
+    "pct": { "type": "number", "minimum": 0, "maximum": 100 },
+    "kbOrNull": { "type": ["integer", "null"], "minimum": 0 },
+    "pressureLine": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["avg10", "avg60", "avg300", "total_us"],
+      "properties": {
+        "avg10": { "type": "number", "minimum": 0 },
+        "avg60": { "type": "number", "minimum": 0 },
+        "avg300": { "type": "number", "minimum": 0 },
+        "total_us": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "pressure": {
+      "oneOf": [
+        { "$ref": "#/$defs/notOk" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "some", "full"],
+          "properties": {
+            "status": { "const": "ok" },
+            "some": { "$ref": "#/$defs/pressureLine" },
+            "full": { "$ref": "#/$defs/pressureLine", "description": "null when the kernel has no 'full' line" }
+          }
+        }
+      ]
+    }
+  }
+}

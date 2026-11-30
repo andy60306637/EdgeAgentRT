@@ -22,6 +22,7 @@ include(GNUInstallDirs)
 find_package(Threads REQUIRED)
 
 add_subdirectory(core)
+add_subdirectory(tools)
 
 if(EDGEAGENT_BUILD_TESTS)
     enable_testing()

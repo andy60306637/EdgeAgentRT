@@ -3,10 +3,14 @@ configure_file(include/edgeagent/version.hpp.in
 
 # Core library: modules (event/, scheduler/, ipc/, ...) are added here as they are implemented.
 add_library(edgeagent_core
-    src/version.cpp)
+    src/version.cpp
+    src/json_writer.cpp
+    resource/src/procfs.cpp
+    resource/src/snapshot.cpp)
 target_include_directories(edgeagent_core
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/resource/include
         ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(edgeagent_core PUBLIC Threads::Threads)
 edgeagent_set_warnings(edgeagent_core)

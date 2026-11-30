@@ -95,6 +95,12 @@ freezing monitoring. The developer is fluent with threads and condition variable
   30/30 tests pass under the plain, ASan, UBSan and **TSan** builds. TSan instruments the threaded agentd, and a
   report would make agentd exit 66, which fails the test. The daemon, queue and cancel tests also passed 5
   repeated TSan runs.
+- **M2-4 on the device (2026-12-01).** `docs/experiments/2026-12-01-m2-daemon-on-device.md`.
+  - Idle agentd: 0.67 % of one core and 1.6 MiB RSS (5.7 MiB HWM after 9 tasks), with 4 threads. KPIs ≤ 3 % and
+    ≤ 64 MiB.
+  - Monitor-driven F01 and F02, and F03 through the intake: 9/9 diagnosed, exactly one task per fault.
+  - SIGTERM during a live model exchange under a 1004-event storm: exit in 338 ms. Queue high-water 32/32, and the
+    accounting is exact.
 - **Lock discipline as built.**
   - The queue mutex is never held across I/O.
   - The trace writer's mutex is the only lock held across a write, and no other lock is held while tracing.

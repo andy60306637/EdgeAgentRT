@@ -1,0 +1,16 @@
+=== M2 idle start
+=== M2 idle done
+=== M2 faults start
+F01 rep1 OK  detect=2936 ms report=15028 ms src=rule | process 'demo-worker' (pid 6139) uses 398.3% of one CPU, the highest on the system
+F02 rep1 OK  detect=4827 ms report=12649 ms src=model | memory pressure from 'demo-worker' (pid 6167) with 802.7 MiB of resident memory
+F03 rep1 OK  detect=1129 ms report=7048 ms src=rule | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0
+F01 rep2 OK  detect=3606 ms report=7801 ms src=model | High CPU usage by the 'demo-worker' process (pid 6209) for the past 3 samples.
+F02 rep2 OK  detect=4749 ms report=11642 ms src=model | memory pressure from 'demo-worker' (pid 6232) with 802.6 MiB of resident memory
+F03 rep2 OK  detect=1125 ms report=7028 ms src=rule | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0
+F01 rep3 OK  detect=3684 ms report=7867 ms src=model | High CPU usage by the 'demo-worker' process (pid 6268) for the past 3 samples.
+F02 rep3 OK  detect=4552 ms report=11453 ms src=model | memory pressure from 'demo-worker' (pid 6300) with 802.7 MiB of resident memory
+F03 rep3 OK  detect=1123 ms report=6818 ms src=rule | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0
+=== M2 faults done
+=== M2 storm_shutdown start
+=== M2 storm_shutdown done
+=== M2 ALL DONE

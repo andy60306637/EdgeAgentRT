@@ -51,6 +51,9 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
   - The main thread handles signals and health, and stops the daemon in a fixed order.
   - New options: `--monitors`, `--mem-available-pct`, `--event-fifo`, `--queue-capacity` and `--health-interval-s`.
   - `--watch-cpu` is now an alias for `--daemon --monitors cpu`.
+- M2-4, on the device: idle agentd at 0.67 % of one core and 1.6 MiB RSS. F01, F02 and F03 diagnosed end to end,
+  9/9. SIGTERM during a model exchange under a 1004-event storm exits in 338 ms with exact queue accounting.
+  See `docs/experiments/2026-12-01-m2-daemon-on-device.md`.
 
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

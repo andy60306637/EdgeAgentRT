@@ -1,0 +1,585 @@
+{
+ "idle": {
+  "elapsed_s": 300.0,
+  "cpu_pct_single_core": 0.67,
+  "cpu_ticks": 201,
+  "rss_kib": 1672,
+  "hwm_kib": 1672,
+  "threads": 4,
+  "health_records": 30,
+  "health_all_ok": true,
+  "tasks": 0,
+  "samples": [
+   {
+    "t_s": 10.0,
+    "cpu_ticks": 7,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 20.0,
+    "cpu_ticks": 14,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 30.0,
+    "cpu_ticks": 20,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 40.0,
+    "cpu_ticks": 27,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 50.0,
+    "cpu_ticks": 34,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 60.0,
+    "cpu_ticks": 41,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 70.0,
+    "cpu_ticks": 47,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 80.0,
+    "cpu_ticks": 54,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 90.0,
+    "cpu_ticks": 61,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 100.0,
+    "cpu_ticks": 68,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 110.0,
+    "cpu_ticks": 74,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 120.0,
+    "cpu_ticks": 81,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 130.0,
+    "cpu_ticks": 87,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 140.0,
+    "cpu_ticks": 94,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 150.0,
+    "cpu_ticks": 101,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 160.0,
+    "cpu_ticks": 107,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 170.0,
+    "cpu_ticks": 114,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 180.0,
+    "cpu_ticks": 120,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 190.0,
+    "cpu_ticks": 127,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 200.0,
+    "cpu_ticks": 134,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 210.0,
+    "cpu_ticks": 141,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 220.0,
+    "cpu_ticks": 147,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 230.0,
+    "cpu_ticks": 154,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 240.0,
+    "cpu_ticks": 160,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 250.0,
+    "cpu_ticks": 167,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 260.0,
+    "cpu_ticks": 174,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 270.0,
+    "cpu_ticks": 180,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 280.0,
+    "cpu_ticks": 187,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 290.0,
+    "cpu_ticks": 194,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   },
+   {
+    "t_s": 300.0,
+    "cpu_ticks": 201,
+    "VmHWM": 1672,
+    "VmRSS": 1672,
+    "Threads": 4
+   }
+  ],
+  "stop": {
+   "exit_code": 0,
+   "sigterm_to_exit_ms": 6,
+   "shutdown_ms": 1,
+   "reason": "signal 15",
+   "discarded_on_stop": 0,
+   "queue": {
+    "capacity": 32,
+    "depth": 0,
+    "high_water": 0,
+    "pushed": 0,
+    "queued": 0,
+    "coalesced": 0,
+    "evicted": 0,
+    "dropped_new": 0,
+    "dropped_closed": 0,
+    "popped": 0
+   },
+   "threads": {
+    "intake": "finished",
+    "monitor": "finished",
+    "scheduler": "finished"
+   },
+   "tasks_run": 0,
+   "intake_accepted": 0
+  }
+ },
+ "faults": {
+  "rows": [
+   {
+    "fault": "F01",
+    "rep": 1,
+    "demo": [
+     "cpu",
+     "4"
+    ],
+    "truth_pid": 6139,
+    "ok": true,
+    "why": "names culprit",
+    "detect_ms": 2936,
+    "report_ms": 15028,
+    "task_ms": 12092,
+    "event_severity": "warning",
+    "event_data": {
+     "busy_pct": 66.61,
+     "consecutive_samples": 3,
+     "threshold_pct": 50.0
+    },
+    "outcome": "rule_diagnosis",
+    "diagnosis_source": "rule",
+    "fallback_reason": "too_many_rejections",
+    "cause": "process 'demo-worker' (pid 6139) uses 398.3% of one CPU, the highest on the system"
+   },
+   {
+    "fault": "F02",
+    "rep": 1,
+    "demo": [
+     "mem",
+     "800"
+    ],
+    "truth_pid": 6167,
+    "ok": true,
+    "why": "names culprit",
+    "detect_ms": 4827,
+    "report_ms": 12649,
+    "task_ms": 7821,
+    "event_severity": "warning",
+    "event_data": {
+     "available_pct": 24.08,
+     "available_kb": 888384,
+     "total_kb": 3689212,
+     "consecutive_samples": 3,
+     "threshold_pct": 30.0
+    },
+    "outcome": "diagnosed",
+    "diagnosis_source": "model",
+    "fallback_reason": null,
+    "cause": "memory pressure from 'demo-worker' (pid 6167) with 802.7 MiB of resident memory"
+   },
+   {
+    "fault": "F03",
+    "rep": 1,
+    "demo": [
+     "crash",
+     "3",
+     "1"
+    ],
+    "truth_pid": 6185,
+    "ok": true,
+    "why": "names failed service",
+    "detect_ms": 1129,
+    "report_ms": 7048,
+    "task_ms": 5916,
+    "event_severity": "critical",
+    "event_data": {
+     "result": "exit-code",
+     "exec_main_status": "3"
+    },
+    "outcome": "rule_diagnosis",
+    "diagnosis_source": "rule",
+    "fallback_reason": "too_many_rejections",
+    "cause": "service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)"
+   },
+   {
+    "fault": "F01",
+    "rep": 2,
+    "demo": [
+     "cpu",
+     "4"
+    ],
+    "truth_pid": 6209,
+    "ok": true,
+    "why": "names culprit",
+    "detect_ms": 3606,
+    "report_ms": 7801,
+    "task_ms": 4195,
+    "event_severity": "warning",
+    "event_data": {
+     "busy_pct": 67.05,
+     "consecutive_samples": 3,
+     "threshold_pct": 50.0
+    },
+    "outcome": "diagnosed",
+    "diagnosis_source": "model",
+    "fallback_reason": null,
+    "cause": "High CPU usage by the 'demo-worker' process (pid 6209) for the past 3 samples."
+   },
+   {
+    "fault": "F02",
+    "rep": 2,
+    "demo": [
+     "mem",
+     "800"
+    ],
+    "truth_pid": 6232,
+    "ok": true,
+    "why": "names culprit",
+    "detect_ms": 4749,
+    "report_ms": 11642,
+    "task_ms": 6893,
+    "event_severity": "warning",
+    "event_data": {
+     "available_pct": 23.76,
+     "available_kb": 876500,
+     "total_kb": 3689212,
+     "consecutive_samples": 3,
+     "threshold_pct": 30.0
+    },
+    "outcome": "diagnosed",
+    "diagnosis_source": "model",
+    "fallback_reason": null,
+    "cause": "memory pressure from 'demo-worker' (pid 6232) with 802.6 MiB of resident memory"
+   },
+   {
+    "fault": "F03",
+    "rep": 2,
+    "demo": [
+     "crash",
+     "3",
+     "1"
+    ],
+    "truth_pid": 6251,
+    "ok": true,
+    "why": "names failed service",
+    "detect_ms": 1125,
+    "report_ms": 7028,
+    "task_ms": 5903,
+    "event_severity": "critical",
+    "event_data": {
+     "result": "exit-code",
+     "exec_main_status": "3"
+    },
+    "outcome": "rule_diagnosis",
+    "diagnosis_source": "rule",
+    "fallback_reason": "too_many_rejections",
+    "cause": "service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)"
+   },
+   {
+    "fault": "F01",
+    "rep": 3,
+    "demo": [
+     "cpu",
+     "4"
+    ],
+    "truth_pid": 6268,
+    "ok": true,
+    "why": "names culprit",
+    "detect_ms": 3684,
+    "report_ms": 7867,
+    "task_ms": 4183,
+    "event_severity": "warning",
+    "event_data": {
+     "busy_pct": 67.11,
+     "consecutive_samples": 3,
+     "threshold_pct": 50.0
+    },
+    "outcome": "diagnosed",
+    "diagnosis_source": "model",
+    "fallback_reason": null,
+    "cause": "High CPU usage by the 'demo-worker' process (pid 6268) for the past 3 samples."
+   },
+   {
+    "fault": "F02",
+    "rep": 3,
+    "demo": [
+     "mem",
+     "800"
+    ],
+    "truth_pid": 6300,
+    "ok": true,
+    "why": "names culprit",
+    "detect_ms": 4552,
+    "report_ms": 11453,
+    "task_ms": 6901,
+    "event_severity": "warning",
+    "event_data": {
+     "available_pct": 23.69,
+     "available_kb": 874072,
+     "total_kb": 3689212,
+     "consecutive_samples": 3,
+     "threshold_pct": 30.0
+    },
+    "outcome": "diagnosed",
+    "diagnosis_source": "model",
+    "fallback_reason": null,
+    "cause": "memory pressure from 'demo-worker' (pid 6300) with 802.7 MiB of resident memory"
+   },
+   {
+    "fault": "F03",
+    "rep": 3,
+    "demo": [
+     "crash",
+     "3",
+     "1"
+    ],
+    "truth_pid": 6318,
+    "ok": true,
+    "why": "names failed service",
+    "detect_ms": 1123,
+    "report_ms": 6818,
+    "task_ms": 5695,
+    "event_severity": "critical",
+    "event_data": {
+     "result": "exit-code",
+     "exec_main_status": "3"
+    },
+    "outcome": "rule_diagnosis",
+    "diagnosis_source": "rule",
+    "fallback_reason": "too_many_rejections",
+    "cause": "service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)"
+   }
+  ],
+  "agentd_rss_kib": 5800,
+  "agentd_hwm_kib": 5800,
+  "agentd_threads": 4,
+  "health_all_ok": true,
+  "monitor_events": [
+   {
+    "type": "cpu_runaway",
+    "source": "system_monitor"
+   },
+   {
+    "type": "memory_pressure",
+    "source": "system_monitor"
+   },
+   {
+    "type": "service_failed",
+    "source": "event_monitor"
+   },
+   {
+    "type": "cpu_runaway",
+    "source": "system_monitor"
+   },
+   {
+    "type": "memory_pressure",
+    "source": "system_monitor"
+   },
+   {
+    "type": "service_failed",
+    "source": "event_monitor"
+   },
+   {
+    "type": "cpu_runaway",
+    "source": "system_monitor"
+   },
+   {
+    "type": "memory_pressure",
+    "source": "system_monitor"
+   },
+   {
+    "type": "service_failed",
+    "source": "event_monitor"
+   }
+  ],
+  "stop": {
+   "exit_code": 0,
+   "sigterm_to_exit_ms": 13,
+   "shutdown_ms": 1,
+   "reason": "signal 15",
+   "discarded_on_stop": 0,
+   "queue": {
+    "capacity": 32,
+    "depth": 0,
+    "high_water": 1,
+    "pushed": 9,
+    "queued": 9,
+    "coalesced": 0,
+    "evicted": 0,
+    "dropped_new": 0,
+    "dropped_closed": 0,
+    "popped": 9
+   },
+   "threads": {
+    "intake": "finished",
+    "monitor": "finished",
+    "scheduler": "finished"
+   },
+   "tasks_run": 9,
+   "intake_accepted": 3
+  }
+ },
+ "storm_shutdown": {
+  "exchange_in_flight_at_stop": true,
+  "storm_write_ms": 5,
+  "stop": {
+   "exit_code": 0,
+   "sigterm_to_exit_ms": 338,
+   "shutdown_ms": 314,
+   "reason": "signal 15",
+   "discarded_on_stop": 32,
+   "queue": {
+    "capacity": 32,
+    "depth": 0,
+    "high_water": 32,
+    "pushed": 1004,
+    "queued": 36,
+    "coalesced": 0,
+    "evicted": 3,
+    "dropped_new": 968,
+    "dropped_closed": 32,
+    "popped": 1
+   },
+   "threads": {
+    "intake": "finished",
+    "scheduler": "finished"
+   },
+   "tasks_run": 1,
+   "intake_accepted": 1004
+  },
+  "reports": [
+   {
+    "event_type": "cpu_runaway",
+    "outcome": "cancelled",
+    "fallback_reason": "cancelled",
+    "observations": 1
+   }
+  ],
+  "worker_stopped": [
+   "terminated signal=15"
+  ]
+ }
+}

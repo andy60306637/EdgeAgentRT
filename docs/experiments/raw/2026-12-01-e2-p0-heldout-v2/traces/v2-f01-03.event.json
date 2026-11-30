@@ -1,0 +1,1 @@
+{"source": "system_monitor", "severity": "warning", "resource_id": "system", "type": "cpu_runaway", "data": {"busy_pct": 50.17, "consecutive_samples": 3}}

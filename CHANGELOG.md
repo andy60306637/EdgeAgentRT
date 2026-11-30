@@ -32,6 +32,9 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
 - E2-lite held-out evaluation on real P0 faults, using the `demo-worker` fault injector
   (`benchmarks/runner/e2_p0_eval.py`). On known faults, rule-only scored 28/30 and model + grounding 11/30.
   See `docs/experiments/2026-12-01-e2-p0-heldout.md`.
+- E2 v2 changes: rule-first evidence for known P0 events (`--no-rule-first` to disable), grounding v2
+  specificity (memory and service must name the culprit), and an agent-aware rule diagnosis. On the new
+  held-out set, rule-only scored 30/30 and model + grounding 22/30.
 
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

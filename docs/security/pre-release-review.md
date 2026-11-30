@@ -29,17 +29,21 @@ automated (done, results below) and decisions only the owner can make (open).
 | NVIDIA L4T / CUDA / cuBLAS | pulled into **built images** by meta-tegra | NVIDIA proprietary licences | no | **do not publish built images or tegraflash bundles**; publish recipes only |
 | Python | stdlib only at runtime; `pytest` and `jsonschema` optional for development | PSF / MIT | no | none |
 
-## 3. Owner decisions (open; only the owner can close these)
+## 3. Owner decisions (answered 2026-11-30)
 
-- [ ] **Employer IP and moonlighting rules.** Confirm the project was developed outside work, without employer
-  equipment, code or data, and that publishing is allowed (plan §11).
-- [ ] **Name check for "EdgeAgentRT"** (ADR-17): look for trademark or major project collisions.
-- [ ] **Commit author e-mail.** All 15+ commits use a personal Gmail address. If the repository becomes public,
-  either accept that, or switch to a GitHub `noreply` address for future commits. Rewriting history is possible,
-  but changes every commit id.
-- [ ] **Current repository visibility on GitHub** (could not be checked from this host: no `gh` CLI). Keep it
-  private until the items above are closed.
-- [ ] **Optional: redact LAN addresses** in `docs/experiments/S01-device-inventory-*.txt`.
+- [x] **Employer IP and moonlighting rules.** The owner confirms that the hardware and the software are their own,
+  and that publishing on GitHub is allowed.
+- [x] **Name check for "EdgeAgentRT"** (ADR-17). The owner accepts the name. A quick web search on 2026-11-30 found
+  no project or product with this exact name. This was not a formal trademark search. Similar names exist:
+  - "Edge-RT" (RTSS 2022 paper);
+  - `ddps-lab/EdgeAgent` (research middleware);
+  - the `agent-rt` GitHub organisation;
+  - generic "Edge Agent" products from GE, AMRC and Apache SeaTunnel.
+- [x] **Commit author e-mail.** The owner keeps the current personal address. It will be visible in the history
+  once the repository is public.
+- [x] **Repository visibility.** Unchanged for now. Making it public is the owner's action in the GitHub
+  settings, whenever they choose; the automated checks in section 1 should be re-run first.
+- [ ] **Optional: redact LAN addresses** in `docs/experiments/S01-device-inventory-*.txt`. Not required.
 
 ## 4. Re-run
 

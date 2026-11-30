@@ -55,5 +55,16 @@ freezing monitoring. The developer is fluent with threads and condition variable
 - **Single-ownership design and test harness in place.** S06: `TaskRunner` with scripted channel and tool doubles
   (`tests/unit/test_task_runner.cpp`). The whole suite is clean under TSan, but the slice is single-threaded, so
   TSan has nothing concurrent to check yet.
-- **Concurrency evidence: pending (T01–T03).** Planned: queue bound under an event storm, stop/join under load,
-  TSan on the threaded build.
+- **T01 bounded queue (M2-1, 2026-12-01).** `core/event` `EventQueue`, tested in `tests/unit/test_event_queue.cpp`:
+  - non-blocking push; coalescing by `type|resource_id`;
+  - priority order with FIFO inside a priority;
+  - overflow that never lets a less urgent event displace a more urgent one;
+  - deadline-bounded pop, and close() that wakes waiters in well under 1 s.
+  - **Stress test:** 8 producers push 40,000 events into a 16-slot queue with one consumer. High-water stays at
+    16, and every push is accounted for exactly once (`queued + coalesced + dropped_new = pushed`,
+    `queued = popped + evicted + depth`). It is clean under ASan, UBSan and TSan.
+- **Toolchain finding.** `std::condition_variable::wait_for` compiles to `pthread_cond_clockwait`, which the host's
+  GCC 11 TSan runtime does not intercept. It produced false "double lock" and race reports. Waits now go through
+  `MonotonicCondVar` (`pthread_cond_timedwait` on a CLOCK_MONOTONIC condattr). TSan does intercept that, and its
+  deadlines are immune to wall-clock jumps.
+- **Stop/join under load, and TSan on the threaded agentd:** pending (M2-2/M2-3).

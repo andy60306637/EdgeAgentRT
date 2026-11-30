@@ -39,6 +39,9 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
   shows in the rule's CPU evidence. Worker trace records now carry the correlation id.
 - E3-lite: llama-server's default `--cache-ram` (8192 MiB) grew the server by ~450 MiB with no latency benefit.
   ADR-04 now specifies `--cache-ram 0`. See `docs/experiments/2026-12-01-e3-cache-ram-and-lazy-worker.md`.
+- M2-1 (T01): `EventQueue`, a bounded event queue. It never blocks producers, coalesces by type and resource,
+  orders by priority, has an urgency-preserving overflow policy and drop accounting, and supports deadline and
+  close. Waits use `MonotonicCondVar` (CLOCK_MONOTONIC `pthread_cond_timedwait`).
 
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

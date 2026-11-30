@@ -7,6 +7,7 @@ from ai_worker.tools import extract_json, load_schema, render_catalog, tool_name
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 SCHEMA = os.path.join(ROOT, "schemas", "tools", "readonly_tool_call.v1.schema.json")
 CASES = os.path.join(ROOT, "benchmarks", "scenarios", "s04_tool_selection.v1.json")
+HELDOUT = os.path.join(ROOT, "benchmarks", "scenarios", "s04_tool_selection.heldout.v1.json")
 
 
 class ToolSchemaTest(unittest.TestCase):
@@ -52,11 +53,17 @@ class ToolSchemaTest(unittest.TestCase):
 
     def test_cases_reference_known_tools(self) -> None:
         names = set(tool_names(self.schema))
-        cases = load_schema(CASES)["cases"]
-        self.assertGreaterEqual(len(cases), 10)
-        self.assertEqual(len({c["id"] for c in cases}), len(cases))
-        for c in cases:
-            self.assertTrue(set(c["expect"]["tool"]) <= names, c["id"])
+        ids: set[str] = set()
+        for path in (CASES, HELDOUT):
+            cases = load_schema(path)["cases"]
+            self.assertGreaterEqual(len(cases), 10)
+            for c in cases:
+                self.assertNotIn(c["id"], ids, "case ids must be unique across dev and held-out sets")
+                ids.add(c["id"])
+                self.assertTrue(set(c["expect"]["tool"]) <= names, c["id"])
+                # Argument expectations only make sense when a single tool is acceptable.
+                if c["expect"].get("args"):
+                    self.assertEqual(len(c["expect"]["tool"]), 1, c["id"])
 
 
 class ExtractJsonTest(unittest.TestCase):

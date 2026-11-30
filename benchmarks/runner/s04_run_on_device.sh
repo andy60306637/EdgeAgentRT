@@ -3,12 +3,13 @@
 # wait for /health, run the selection benchmark, stop the server.
 #
 # Usage on the board (after copying this directory, ai_worker/, the schema and cases):
-#   S04_PROMPT=v2 ./s04_run_on_device.sh <workdir> <model.gguf>[:label] ...
+#   S04_PROMPT=v2 S04_CASES=s04_tool_selection.v1.json ./s04_run_on_device.sh <workdir> <model.gguf>[:label] ...
 set -eu
 WD=$1; shift
 cd "$WD"
 PROMPT=${S04_PROMPT:-v2}
-OUT="$WD/results-$PROMPT"
+CASES=${S04_CASES:-s04_tool_selection.v1.json}
+OUT="$WD/results-$PROMPT-$(basename "$CASES" .json)"
 mkdir -p "$OUT"
 for spec in "$@"; do
     model=${spec%%:*}
@@ -21,6 +22,7 @@ for spec in "$@"; do
         echo "nvpmodel=$(nvpmodel -q | sed -n 1p)"
         echo "cpu_max_khz=$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq)"
         echo "prompt=$PROMPT"
+        echo "cases=$CASES sha256=$(sha256sum "$WD/$CASES" | cut -d' ' -f1)"
         echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     } > "$OUT/$label/env.txt"
     llama-server -m "$model" -ngl 99 -c 4096 -np 1 --host 127.0.0.1 --port 8080 \
@@ -34,7 +36,7 @@ for spec in "$@"; do
     if [ $ok = 1 ]; then
         grep -E "MemAvailable" /proc/meminfo > "$OUT/$label/mem_after_load.txt"
         PYTHONPATH="$WD" python3 "$WD/s04_tool_selection.py" --label "$label" \
-            --schema "$WD/readonly_tool_call.v1.schema.json" --cases "$WD/s04_tool_selection.v1.json" \
+            --schema "$WD/readonly_tool_call.v1.schema.json" --cases "$WD/$CASES" \
             --prompt "$PROMPT" --out "$OUT/$label" 2>&1 | tee "$OUT/$label/run.log"
     else
         echo "server did not become healthy" | tee "$OUT/$label/run.log"

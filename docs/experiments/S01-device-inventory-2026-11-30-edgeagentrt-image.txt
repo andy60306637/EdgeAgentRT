@@ -1,0 +1,641 @@
+# S01 device inventory - raw output
+# Image on device: edgeagentrt-image (dev profile), flashed 2026-11-30. Collected over ssh as root, read-only.
+# Measured after a fresh reboot plus ~3 min settle; no benchmark/logger processes running.
+
+### date -u; cat /etc/os-release; uname -a
+Mon Nov 30 14:20:52 UTC 2026
+ID=edgeagentrt-headless
+NAME="EdgeAgentRT Headless Distro"
+VERSION="0.0.1 (scarthgap)"
+VERSION_ID=0.0.1
+VERSION_CODENAME="scarthgap"
+PRETTY_NAME="EdgeAgentRT Headless Distro 0.0.1 (scarthgap)"
+CPE_NAME="cpe:/o:openembedded:edgeagentrt-headless:0.0.1"
+Linux p3768-0000-p3767-0004 5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e #1 SMP PREEMPT Tue Jul 1 10:48:42 UTC 2025 aarch64 GNU/Linux
+
+### cat /proc/cmdline
+mminit_loglevel=4 console=ttyTCU0,115200 firmware_class.path=/etc/firmware fbcon=map:0 nospectre_bhb console=tty0 bl_prof_dataptr=2031616@0x171E10000 bl_prof_ro_ptr=65536@0x171E00000 
+
+### cat /proc/device-tree/model; echo; cat /proc/device-tree/compatible | tr "\0" " "; echo
+NVIDIA Jetson Orin Nano Engineering Reference Developer Kit Super
+nvidia,p3768-0000+p3767-0004-super nvidia,p3767-0004 nvidia,tegra234 
+
+### ls /boot 2>/dev/null; grep -rh FDT /boot/extlinux/extlinux.conf 2>/dev/null
+Image
+efi
+extlinux
+initrd
+
+### cat /sys/devices/platform/bus@0/c360000.pmc/reset_reason
+MAINSWRST
+
+### findmnt /; lsblk 2>/dev/null || cat /proc/partitions
+TARGET SOURCE         FSTYPE OPTIONS
+/      /dev/nvme0n1p1 ext4   rw,relatime
+NAME         MAJ:MIN RM   SIZE RO TYPE MOUNTPOINTS
+nvme0n1      259:0    0 238.5G  0 disk 
+|-nvme0n1p1  259:1    0   237G  0 part /
+|-nvme0n1p2  259:2    0   128M  0 part 
+|-nvme0n1p3  259:3    0   768K  0 part 
+|-nvme0n1p4  259:4    0  31.6M  0 part 
+|-nvme0n1p5  259:5    0   128M  0 part 
+|-nvme0n1p6  259:6    0   768K  0 part 
+|-nvme0n1p7  259:7    0  31.6M  0 part 
+|-nvme0n1p8  259:8    0    80M  0 part 
+|-nvme0n1p9  259:9    0   512K  0 part 
+|-nvme0n1p10 259:10   0    64M  0 part /boot/efi
+|-nvme0n1p11 259:11   0    80M  0 part 
+|-nvme0n1p12 259:12   0   512K  0 part 
+|-nvme0n1p13 259:13   0    64M  0 part 
+|-nvme0n1p14 259:14   0   400M  0 part 
+`-nvme0n1p15 259:15   0 479.5M  0 part 
+
+### dumpe2fs -h /dev/nvme0n1p1 2>/dev/null | grep -E "Block count|Block size"; cat /sys/class/block/nvme0n1p1/size
+Block count:              7340032
+Block size:               4096
+497060495
+
+### free -m; head -n 20 /proc/meminfo
+               total        used        free      shared  buff/cache   available
+Mem:            3602         321        3291          11         136        3281
+Swap:              0           0           0
+MemTotal:        3689212 kB
+MemFree:         3370816 kB
+MemAvailable:    3360384 kB
+Buffers:            6316 kB
+Cached:            76040 kB
+SwapCached:            0 kB
+Active:            18620 kB
+Inactive:          96536 kB
+Active(anon):       1152 kB
+Inactive(anon):    43200 kB
+Active(file):      17468 kB
+Inactive(file):    53336 kB
+Unevictable:           0 kB
+Mlocked:               0 kB
+SwapTotal:             0 kB
+SwapFree:              0 kB
+Dirty:                 4 kB
+Writeback:             0 kB
+AnonPages:         32776 kB
+Mapped:            26780 kB
+
+### swapon --show 2>/dev/null || cat /proc/swaps; ls /sys/block | grep zram; lsmod | grep -i zram
+
+### df -h
+Filesystem                Size      Used Available Use% Mounted on
+none                      1.6G         0      1.6G   0% /dev
+/dev/nvme0n1p1           26.1G      2.7G     22.0G  11% /
+tmpfs                     1.8G         0      1.8G   0% /dev/shm
+tmpfs                   720.6M     11.3M    709.3M   2% /run
+tmpfs                     1.8G         0      1.8G   0% /tmp
+tmpfs                     1.8G     16.0K      1.8G   0% /var/volatile
+/dev/nvme0n1p10          63.0M    129.5K     62.9M   0% /boot/efi
+tmpfs                   360.3M      4.0K    360.3M   0% /run/user/0
+
+### opkg list-installed | grep -E "cuda|tensorrt|l4t|nvpmodel|llama|edgeagentrt|python3 |systemd |sqlite|tegra" | sort
+cuda-cudart - 12.6.68-1-r0
+edgeagentrt - 0.0.1+git-r0
+edgeagentrt-ai-worker - 0.0.1+git-r0
+edgeagentrt-cpufreq-cap - 1.0-r0
+kernel-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-at24-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-bnep-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-btbcm-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-btqca-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-can-dev-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-cec-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-cfg80211-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-crypto-engine-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-drm-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-drm-kms-helper-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-governor-userspace-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-hci-uart-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-hidp-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-ina3221-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-ipv6-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-kfifo-buf-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-lm90-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-mc-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-nvme-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-nvme-core-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-pcie-tegra194-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-phy-tegra194-p2u-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-pwm-fan-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-pwm-tegra-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-snd-hda-codec-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-snd-hda-codec-hdmi-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-snd-hda-core-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-snd-hda-tegra-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-snd-soc-simple-card-utils-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-snd-soc-tegra-pcm-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-spi-tegra114-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-tegra-bpmp-thermal-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-tegra-xudc-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-typec-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-typec-ucsi-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-ucsi-ccg-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-usbnet-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-usbserial-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-v4l2-async-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-v4l2-dv-timings-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-v4l2-fwnode-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-videobuf2-common-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-videobuf2-dma-contig-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-videobuf2-memops-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-videobuf2-v4l2-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+kernel-module-videodev-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 5.15.148+git0+c8a8276535-r0
+l4t-launcher-extlinux - 1.0-r0
+libsqlite3-0 - 3:3.45.3-r0
+llama-cpp - 0.0.12843-r0
+nv-kernel-module-ar1335-common-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-arm64-ras-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-bluedroid-pm-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-bmi088-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-cam-cdi-tsc-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-cam-fsync-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-camchar-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-capture-ivc-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-cdi-dev-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-cdi-gpio-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-cdi-mgr-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-cdi-pwm-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-cpuidle-debugfs-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-cpuidle-tegra-auto-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-fusb301-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-governor-pod-scaling-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-host1x-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-host1x-fence-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-host1x-nvhost-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-hsp-mailbox-client-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-i2c-nvvrs11-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-isc-dev-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-isc-gpio-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-isc-mgr-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-isc-pwm-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-ivc-bus-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-ivc-cdev-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-ivc-ext-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-lt6911uxc-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-max9295-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-max9296-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-max929x-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-max96712-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-maxim-gmsl-dp-serializer-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-maxim-gmsl-hdmi-serializer-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-mc-hwpm-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-mc-utils-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-mttcan-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nv-ar0234-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nv-hawk-owl-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nv-imx185-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nv-imx219-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nv-imx274-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nv-imx318-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nv-imx390-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nv-imx477-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nv-ov5693-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvethernet-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvgpu-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvhost-capture-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvhost-isp5-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvhost-nvcsi-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvhost-nvcsi-t194-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvhost-nvdla-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvhost-pva-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvhost-vi-tpg-t19x-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvhost-vi5-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvhwpm-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvidia-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvidia-drm-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvidia-modeset-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvidia-vrs-pseq-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvmap-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvpmodel-clk-cap-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvpps-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvsciipc-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-nvvrs-pseq-rtc-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-pca9570-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-pinctrl-tegra194-pexclk-padctrl-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-pinctrl-tegra234-dpaux-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-pwm-tegra-tachometer-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-r8168-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-rtk-btusb-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-rtl8822ce-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-snd-soc-tegra-machine-driver-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-snd-soc-tegra-utils-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-snd-soc-tegra186-arad-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-snd-soc-tegra186-asrc-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-snd-soc-tegra186-dspk-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-snd-soc-tegra210-admaif-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-snd-soc-tegra210-adx-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-snd-soc-tegra210-afc-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-snd-soc-tegra210-ahub-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-snd-soc-tegra210-amx-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-snd-soc-tegra210-dmic-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-snd-soc-tegra210-i2s-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-snd-soc-tegra210-iqc-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-snd-soc-tegra210-mixer-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-snd-soc-tegra210-mvc-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-snd-soc-tegra210-ope-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-snd-soc-tegra210-sfc-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-spi-tegra210-quad-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-tegra-aon-ivc-echo-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-tegra-bpmp-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-tegra-cactmon-mc-all-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-tegra-camera-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-tegra-camera-platform-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-tegra-camera-rtcpu-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-tegra-dce-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-tegra-drm-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-tegra-mce-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-tegra-se-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-tegra-se-nvrng-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-tegra-wmark-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-tegra234-aon-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-tegra234-oc-event-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-tegra23x-perf-uncore-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-tegra23x-psc-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-thermal-trip-event-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-tsecriscv-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-ufs-tegra-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-virtual-i2c-mux-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+nv-kernel-module-watchdog-tegra-t18x-5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e - 36.4.4-r0
+packagegroup-edgeagentrt - 1.0-r0
+packagegroup-edgeagentrt-devtools - 1.0-r0
+sqlite3 - 3:3.45.3-r0
+systemd - 1:255.21-r0
+tegra-bluetooth - 1.0-r0
+tegra-configs-alsa - 36.4.4-20250616085344-r0
+tegra-configs-bootloader - 36.4.4-20250616085344-r0
+tegra-configs-nvstartup - 36.4.4-20250616085344-r0
+tegra-configs-udev - 36.4.4-20250616085344-r0
+tegra-eeprom-tool - 2.0.2-r0
+tegra-eeprom-tool-boardspec - 2.0.2-r0
+tegra-firmware - 36.4.4-20250616085344-r0
+tegra-firmware-rtl8822 - 36.4.4-20250616085344-r0
+tegra-firmware-tegra234 - 36.4.4-20250616085344-r0
+tegra-firmware-vic - 36.4.4-20250616085344-r0
+tegra-firmware-xusb - 36.4.4-20250616085344-r0
+tegra-libraries-core - 36.4.4-20250616085344-r0
+tegra-libraries-cuda - 36.4.4-20250616085344-r0
+tegra-nv-boot-control-config - 36.4.4-r0
+tegra-nvfancontrol - 36.4.4-20250616085344-r0
+tegra-nvphs - 36.4.4-r0
+tegra-nvphs-base - 36.4.4-20250616085344-r0
+tegra-nvpmodel - 36.4.4-r0
+tegra-nvpmodel-base - 36.4.4-20250616085344-r0
+tegra-nvpower - 36.4.4-20250616085344-r0
+tegra-nvs-base - 36.4.4-20250616085344-r0
+tegra-nvs-service - 36.4.4-r0
+tegra-nvsciipc - 36.4.4-r0
+tegra-nvsciipc-base - 36.4.4-20250616085344-r0
+tegra-nvstartup - 36.4.4-r0
+tegra-redundant-boot - 36.4.4-r1
+tegra-redundant-boot-base - 36.4.4-20250616085344-r0
+tegra-tools-tegrastats - 36.4.4-20250616085344-r0
+tegra-wifi - 1.0-r0
+
+### nvpmodel -q
+NV Power Mode: 25W
+1
+
+### cat /sys/devices/system/cpu/online; for p in /sys/devices/system/cpu/cpufreq/policy*; do echo "$p cpus=$(cat $p/related_cpus) cur=$(cat $p/scaling_cur_freq) max=$(cat $p/scaling_max_freq) hwmax=$(cat $p/cpuinfo_max_freq) gov=$(cat $p/scaling_governor)"; done
+0-5
+/sys/devices/system/cpu/cpufreq/policy0 cpus=0 1 2 3 cur=1267200 max=1728000 hwmax=1728000 gov=schedutil
+/sys/devices/system/cpu/cpufreq/policy4 cpus=4 5 cur=729600 max=1728000 hwmax=1728000 gov=schedutil
+
+### systemctl is-enabled edgeagentrt-cpufreq-cap; systemctl is-active edgeagentrt-cpufreq-cap; grep ^CPU_MAX /etc/default/edgeagentrt-cpufreq-cap; journalctl -b -u edgeagentrt-cpufreq-cap --no-pager -o cat | tail -n 3
+enabled
+active
+CPU_MAX_KHZ=off
+Starting EdgeAgentRT: cap CPU frequency (Orin Nano 25W stability limit)...
+cpufreq cap disabled
+Finished EdgeAgentRT: cap CPU frequency (Orin Nano 25W stability limit).
+
+### stat -fc %T /sys/fs/cgroup; cat /sys/fs/cgroup/cgroup.controllers; cat /sys/fs/cgroup/cgroup.subtree_control
+UNKNOWN
+cpuset cpu io memory hugetlb pids
+cpu memory pids
+
+### ls /proc/pressure 2>&1; for r in cpu memory io; do echo "-- $r"; cat /proc/pressure/$r 2>&1; done
+cpu
+io
+memory
+-- cpu
+some avg10=0.00 avg60=0.01 avg300=0.03 total=349677
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+-- memory
+some avg10=0.00 avg60=0.00 avg300=0.00 total=0
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+-- io
+some avg10=0.00 avg60=0.00 avg300=0.00 total=103516
+full avg10=0.00 avg60=0.00 avg300=0.00 total=94417
+
+### zcat /proc/config.gz 2>/dev/null | grep -E "^(# )?CONFIG_(PSI|PSI_DEFAULT_DISABLED|MEMCG|CGROUP_BPF|SECCOMP_FILTER|ARM_SBSA_WATCHDOG|ZRAM|SWAP|BPF_SYSCALL|SOFTLOCKUP_DETECTOR|PSTORE|PSTORE_RAM)[ =]"
+CONFIG_SWAP=y
+CONFIG_BPF_SYSCALL=y
+CONFIG_PSI=y
+# CONFIG_PSI_DEFAULT_DISABLED is not set
+CONFIG_MEMCG=y
+CONFIG_CGROUP_BPF=y
+CONFIG_SECCOMP_FILTER=y
+CONFIG_ZRAM=m
+CONFIG_ARM_SBSA_WATCHDOG=y
+CONFIG_PSTORE=y
+CONFIG_PSTORE_RAM=m
+# CONFIG_SOFTLOCKUP_DETECTOR is not set
+
+### ls -l /dev/watchdog* 2>&1; cat /sys/class/watchdog/watchdog*/identity 2>/dev/null; ls /sys/fs/pstore
+crw-------    1 root     root       10, 130 May 29  2025 /dev/watchdog
+crw-------    1 root     root      246,   0 May 29  2025 /dev/watchdog0
+
+### for z in /sys/class/thermal/thermal_zone*; do echo "$z $(cat $z/type) $(cat $z/temp 2>&1)"; done
+/sys/class/thermal/thermal_zone0 cpu-thermal 47968
+/sys/class/thermal/thermal_zone1 gpu-thermal 49750
+/sys/class/thermal/thermal_zone2 cv0-thermal cat: read error: Resource temporarily unavailable
+/sys/class/thermal/thermal_zone3 cv1-thermal cat: read error: Resource temporarily unavailable
+/sys/class/thermal/thermal_zone4 cv2-thermal cat: read error: Resource temporarily unavailable
+/sys/class/thermal/thermal_zone5 soc0-thermal 47750
+/sys/class/thermal/thermal_zone6 soc1-thermal 49312
+/sys/class/thermal/thermal_zone7 soc2-thermal 47437
+/sys/class/thermal/thermal_zone8 tj-thermal 50031
+
+### for c in /sys/class/thermal/cooling_device*; do echo "$c $(cat $c/type) cur=$(cat $c/cur_state) max=$(cat $c/max_state)"; done
+/sys/class/thermal/cooling_device0 cpufreq-cpu0 cur=0 max=21
+/sys/class/thermal/cooling_device1 cpufreq-cpu4 cur=0 max=21
+/sys/class/thermal/cooling_device10 soc2-throttle-alert cur=0 max=2
+/sys/class/thermal/cooling_device11 hot-surface-alert cur=0 max=2
+/sys/class/thermal/cooling_device12 devfreq-17000000.gpu cur=0 max=7
+/sys/class/thermal/cooling_device2 pwm-fan cur=0 max=3
+/sys/class/thermal/cooling_device3 cpu-throttle-alert cur=0 max=2
+/sys/class/thermal/cooling_device4 gpu-throttle-alert cur=0 max=2
+/sys/class/thermal/cooling_device5 cv0-throttle-alert cur=0 max=2
+/sys/class/thermal/cooling_device6 cv1-throttle-alert cur=0 max=2
+/sys/class/thermal/cooling_device7 cv2-throttle-alert cur=0 max=2
+/sys/class/thermal/cooling_device8 soc0-throttle-alert cur=0 max=2
+/sys/class/thermal/cooling_device9 soc1-throttle-alert cur=0 max=2
+
+### for f in /sys/bus/i2c/drivers/ina3221/*/hwmon/hwmon*/in*_label; do echo "$f: $(cat $f)"; done
+/sys/bus/i2c/drivers/ina3221/1-0040/hwmon/hwmon0/in1_label: VDD_IN
+/sys/bus/i2c/drivers/ina3221/1-0040/hwmon/hwmon0/in2_label: VDD_CPU_GPU_CV
+/sys/bus/i2c/drivers/ina3221/1-0040/hwmon/hwmon0/in3_label: VDD_SOC
+/sys/bus/i2c/drivers/ina3221/1-0040/hwmon/hwmon0/in7_label: sum of shunt voltages
+
+### H=$(ls -d /sys/bus/i2c/drivers/ina3221/*/hwmon/hwmon* | head -n 1); n=0; si=0; sc=0; ss=0; while [ $n -lt 30 ]; do v=$(cat $H/in1_input); si=$((si + v*$(cat $H/curr1_input)/1000)); sc=$((sc + $(cat $H/in2_input)*$(cat $H/curr2_input)/1000)); ss=$((ss + $(cat $H/in3_input)*$(cat $H/curr3_input)/1000)); n=$((n+1)); sleep 1; done; echo "idle 30 s avg mW: VDD_IN=$((si/n)) VDD_CPU_GPU_CV=$((sc/n)) VDD_SOC=$((ss/n))"
+idle 30 s avg mW: VDD_IN=4639 VDD_CPU_GPU_CV=549 VDD_SOC=1430
+
+### ls -l /dev/nvmap /dev/nvhost-* 2>&1 | head -n 20; ls -lR /dev/nvgpu 2>/dev/null | head -n 30
+crw-rw----    1 root     video     491,   0 Nov 30 14:17 /dev/nvhost-as-gpu
+crw-rw----    1 root     video     491,   2 Nov 30 14:17 /dev/nvhost-ctrl-gpu
+crw-rw----    1 root     video     494,   0 May 29  2025 /dev/nvhost-ctrl-isp
+crw-rw----    1 root     video     500,   0 May 29  2025 /dev/nvhost-ctrl-isp-thi
+crw-rw----    1 root     video     498,   0 May 29  2025 /dev/nvhost-ctrl-nvcsi
+crw-rw----    1 root     video     497,   0 May 29  2025 /dev/nvhost-ctrl-vi0
+crw-rw----    1 root     video     503,   0 May 29  2025 /dev/nvhost-ctrl-vi0-thi
+crw-rw----    1 root     video     495,   0 May 29  2025 /dev/nvhost-ctrl-vi1
+crw-rw----    1 root     video     502,   0 May 29  2025 /dev/nvhost-ctrl-vi1-thi
+crw-rw----    1 root     root      491,   3 Nov 30 14:17 /dev/nvhost-ctxsw-gpu
+crw-rw----    1 root     root      491,   4 Nov 30 14:17 /dev/nvhost-dbg-gpu
+crw-rw----    1 root     video     491,   1 Nov 30 14:17 /dev/nvhost-gpu
+crw-rw----    1 root     video     491,   9 Nov 30 14:17 /dev/nvhost-nvsched-gpu
+crw-rw----    1 root     video     491,  10 Nov 30 14:17 /dev/nvhost-nvsched_ctrl_fifo-gpu
+crw-rw----    1 root     video     506,   0 May 29  2025 /dev/nvhost-power-gpu
+crw-rw----    1 root     root      491,   6 Nov 30 14:17 /dev/nvhost-prof-ctx-gpu
+crw-rw----    1 root     root      491,   7 Nov 30 14:17 /dev/nvhost-prof-dev-gpu
+crw-rw----    1 root     root      491,   5 Nov 30 14:17 /dev/nvhost-prof-gpu
+crw-rw----    1 root     root      491,   8 Nov 30 14:17 /dev/nvhost-sched-gpu
+crw-rw----    1 root     video     491,  11 Nov 30 14:17 /dev/nvhost-tsg-gpu
+/dev/nvgpu:
+drwxr-xr-x    2 root     root           300 Nov 30 14:17 igpu0
+
+/dev/nvgpu/igpu0:
+crw-rw----    1 root     video     491,  12 Nov 30 14:17 as
+crw-rw----    1 root     video     491,  13 Nov 30 14:17 channel
+crw-rw----    1 root     video     491,  14 Nov 30 14:17 ctrl
+crw-rw----    1 root     root      491,  15 Nov 30 14:17 ctxsw
+crw-rw----    1 root     root      491,  16 Nov 30 14:17 dbg
+crw-r-----    1 root     video     491,  21 Nov 30 14:17 nvsched
+crw-------    1 root     root      491,  22 Nov 30 14:17 nvsched_ctrl_fifo
+crw-rw----    1 root     video     506,   1 May 29  2025 power
+crw-rw----    1 root     root      491,  17 Nov 30 14:17 prof
+crw-rw----    1 root     root      491,  18 Nov 30 14:17 prof-ctx
+crw-rw----    1 root     root      491,  19 Nov 30 14:17 prof-dev
+crw-rw----    1 root     root      491,  20 Nov 30 14:17 sched
+crw-rw----    1 root     video     491,  23 Nov 30 14:17 tsg
+
+### ls -l /dev/dri 2>&1; ls -l /dev/nvidia* 2>&1
+drwxr-xr-x    2 root     root            80 May 29  2025 by-path
+crw-rw----    1 root     video     226,   0 May 29  2025 card0
+crw-rw-rw-    1 root     render    226, 128 May 29  2025 renderD128
+crw-rw-rw-    1 root     root      195,   0 May 29  2025 /dev/nvidia0
+crw-rw-rw-    1 root     root      195, 255 May 29  2025 /dev/nvidiactl
+
+### grep -E "^(video|render|gpu|nvidia|input|systemd-journal|edgeagent)" /etc/group; grep -E "^edgeagent" /etc/passwd
+input:x:19:
+video:x:44:edgeagent-llm
+systemd-journal:x:990:
+render:x:993:
+edgeagent-llm:x:994:
+edgeagent-ai:x:995:
+edgeagent:x:996:
+edgeagent-llm:x:994:994::/home/edgeagent-llm:/sbin/nologin
+edgeagent-ai:x:995:995::/home/edgeagent-ai:/sbin/nologin
+edgeagent:x:996:996::/var/lib/edgeagent:/sbin/nologin
+
+### ls /usr/local/cuda*/lib 2>/dev/null | grep -E "cublas|cudart" ; ls /usr/lib/libcuda* 2>&1; readlink -f /usr/local/cuda
+libcublas.so.12
+libcublas.so.12.6.1.4
+libcublasLt.so.12
+libcublasLt.so.12.6.1.4
+libcudart.so.12
+libcudart.so.12.6.68
+/usr/lib/libcuda.so
+/usr/lib/libcuda.so.1
+/usr/lib/libcuda.so.1.1
+/usr/local/cuda
+
+### llama-server --version 2>&1 | tail -n 2; llama-bench --list-devices 2>&1 | tail -n 2; ls /usr/lib | grep -E "^lib(ggml|llama)" | tr "\n" " "
+version: 1.1.0-dev (build 12843, commit 918fe468db)
+built with GNU 13.4.0 for Linux aarch64
+Available devices:
+  CUDA0: Orin (3602 MiB, 3124 MiB free)
+libggml-base.so libggml-base.so.1 libggml-base.so.1.1.1 libggml-cpu.so libggml-cpu.so.1 libggml-cpu.so.1.1.1 libggml-cuda.so libggml-cuda.so.1 libggml-cuda.so.1.1.1 libggml.so libggml.so.1 libggml.so.1.1.1 libllama-batched-bench-impl.so libllama-bench-impl.so libllama-cli-impl.so libllama-common.so libllama-common.so.1 libllama-common.so.1.1.0 libllama-completion-impl.so libllama-fit-params-impl.so libllama-perplexity-impl.so libllama-quantize-impl.so libllama-server-impl.so libllama.so libllama.so.1 libllama.so.1.1.0 
+### python3 --version; python3 -c "import sqlite3; print(\"sqlite3\", sqlite3.sqlite_version)"; python3 -c "import asyncio, json, logging; print(\"stdlib ok\")"; python3 -m pip --version; python3 -c "import ai_worker, sys; print(\"ai_worker at\", ai_worker.__file__)"
+Python 3.12.12
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'sqlite3'
+stdlib ok
+/usr/bin/python3: No module named pip
+ai_worker at /usr/lib/python3.12/site-packages/ai_worker/__init__.py
+
+### sqlite3 --version; which gcc cc cmake strace gdbserver htop lsof rsync 2>&1
+3.45.3 2024-04-15 13:34:05 8653b758870e6ef0c98d46b3ace27849054af85da891eb121e9aaa537f1e8355 (64-bit)
+/usr/bin/strace
+/usr/bin/gdbserver
+/usr/bin/htop
+/usr/bin/lsof
+/usr/bin/rsync
+
+### ls -l /usr/bin/agentd /usr/bin/edgeagent-snapshot; ls -l /etc/edgeagentrt; ls /usr/share/edgeagentrt/schemas; systemctl is-enabled agentd; systemctl is-active agentd
+-rwxr-xr-x    1 root     root         67552 Mar  9  2018 /usr/bin/agentd
+-rwxr-xr-x    1 root     root         67656 Mar  9  2018 /usr/bin/edgeagent-snapshot
+-rw-r-----    1 root     edgeagen       424 Mar  9  2018 policy.json
+README.md
+event.v1.schema.json
+evidence
+ipc
+disabled
+inactive
+
+### edgeagent-snapshot --sample-ms 1000 --top 5
+{"version":1,"kind":"system_snapshot","observed_at":"2026-11-30T14:21:24.746Z","monotonic_ms":224488,"interval_ms":1006,"cpu":{"status":"ok","online":6,"busy_pct":0.17,"iowait_pct":0.00,"per_cpu":[{"cpu":0,"busy_pct":0.00,"iowait_pct":0.00},{"cpu":1,"busy_pct":0.00,"iowait_pct":0.00},{"cpu":2,"busy_pct":0.99,"iowait_pct":0.00},{"cpu":3,"busy_pct":0.00,"iowait_pct":0.00},{"cpu":4,"busy_pct":0.00,"iowait_pct":0.00},{"cpu":5,"busy_pct":0.00,"iowait_pct":0.00}]},"memory":{"status":"ok","total_kb":3689212,"available_kb":3282260,"used_kb":406952,"free_kb":3185336,"buffers_kb":7136,"cached_kb":202360,"shmem_kb":11552,"swap_total_kb":0,"swap_free_kb":0},"load":{"status":"ok","load1":0.00,"load5":0.00,"load15":0.00,"runnable":2,"entities":220},"uptime":{"status":"ok","seconds":224.48},"pressure":{"cpu":{"status":"ok","some":{"avg10":0.00,"avg60":0.00,"avg300":0.02,"total_us":377516},"full":{"avg10":0.00,"avg60":0.00,"avg300":0.00,"total_us":0}},"memory":{"status":"ok","some":{"avg10":0.00,"avg60":0.00,"avg300":0.00,"total_us":0},"full":{"avg10":0.00,"avg60":0.00,"avg300":0.00,"total_us":0}},"io":{"status":"ok","some":{"avg10":0.36,"avg60":0.06,"avg300":0.01,"total_us":158284},"full":{"avg10":0.36,"avg60":0.06,"avg300":0.01,"total_us":149098}}},"processes":{"status":"ok","count":217,"new":0,"vanished":0,"top":[{"pid":1,"comm":"systemd","state":"S","cpu_pct_core":0.00,"cpu_pct_system":0.00,"rss_kb":11112,"threads":1},{"pid":580,"comm":"systemd-udevd","state":"S","cpu_pct_core":0.00,"cpu_pct_system":0.00,"rss_kb":10344,"threads":1},{"pid":854,"comm":"systemd","state":"S","cpu_pct_core":0.00,"cpu_pct_system":0.00,"rss_kb":9868,"threads":1},{"pid":848,"comm":"sshd","state":"S","cpu_pct_core":0.00,"cpu_pct_system":0.00,"rss_kb":8468,"threads":1},{"pid":515,"comm":"systemd-journal","state":"S","cpu_pct_core":0.00,"cpu_pct_system":0.00,"rss_kb":7972,"threads":1}]}}
+
+### systemd --version | head -n 1
+sh: line 1: systemd: command not found
+
+### systemd-analyze; systemd-analyze blame | head -n 10
+sh: line 1: systemd-analyze: command not found
+sh: line 1: systemd-analyze: command not found
+
+### systemctl --failed --no-pager
+  UNIT LOAD ACTIVE SUB DESCRIPTION
+
+0 loaded units listed.
+
+### systemctl list-units --type=service --state=running --no-pager --no-legend
+  avahi-daemon.service                                loaded active running Avahi mDNS/DNS-SD Stack
+  bluetooth.service                                   loaded active running Bluetooth service
+  busybox-klogd.service                               loaded active running Kernel Logging Service
+  busybox-syslog.service                              loaded active running System Logging Service
+  dbus.service                                        loaded active running D-Bus System Message Bus
+  getty@tty1.service                                  loaded active running Getty on tty1
+  nvfancontrol.service                                loaded active running nvfancontrol service
+  nvphs.service                                       loaded active running NVIDIA PHS daemon
+  nvs-service.service                                 loaded active running NVIDIA embedded sensor HAL daemon
+  rpcbind.service                                     loaded active running RPC Bind
+  serial-getty@ttyTCU0.service                        loaded active running Serial Getty on ttyTCU0
+  sshd@0-192.168.0.200:22-192.168.0.177:37582.service loaded active running OpenSSH Per-Connection Daemon (192.168.0.177:37582)
+  systemd-journald.service                            loaded active running Journal Service
+  systemd-logind.service                              loaded active running User Login Management
+  systemd-networkd.service                            loaded active running Network Configuration
+  systemd-resolved.service                            loaded active running Network Name Resolution
+  systemd-timesyncd.service                           loaded active running Network Time Synchronization
+  systemd-udevd.service                               loaded active running Rule-based Manager for Device Events and Files
+  systemd-userdbd.service                             loaded active running User Database Manager
+  user@0.service                                      loaded active running User Manager for UID 0
+
+### ps -eo pid,rss,comm --sort=-rss | head -n 15
+    PID   RSS COMMAND
+      1 11112 systemd
+    580 10344 systemd-udevd
+    854  9868 systemd
+    848  8468 sshd
+    515  7972 systemd-journal
+    597  7800 systemd-network
+    607  7144 (udev-worker)
+    689  6788 systemd-logind
+    670  6452 systemd-resolve
+    599  6388 (udev-worker)
+    604  6124 (udev-worker)
+    589  6108 systemd-userwor
+    587  6044 systemd-userwor
+    588  5996 systemd-userwor
+
+### tegrastats --interval 1000 & TP=$!; sleep 5; kill $TP
+11-30-2026 14:21:25 RAM 288/3603MB (lfb 11x4MB) CPU [0%@729,0%@729,0%@729,0%@729,0%@729,0%@729] EMC_FREQ 0%@2133 GR3D_FREQ 0%@[305] NVDEC off NVJPG off NVJPG1 off VIC off OFA off APE 200 cpu@47.937C soc2@47.187C soc0@47.843C gpu@49.968C tj@49.968C soc1@49.343C VDD_IN 4532mW/4532mW VDD_CPU_GPU_CV 449mW/449mW VDD_SOC 1429mW/1429mW
+11-30-2026 14:21:26 RAM 288/3603MB (lfb 11x4MB) CPU [0%@729,0%@729,0%@729,0%@729,0%@729,0%@729] EMC_FREQ 0%@2133 GR3D_FREQ 0%@[305] NVDEC off NVJPG off NVJPG1 off VIC off OFA off APE 200 cpu@47.5C soc2@47.218C soc0@47.656C gpu@49.968C tj@49.968C soc1@49.218C VDD_IN 4491mW/4512mW VDD_CPU_GPU_CV 408mW/429mW VDD_SOC 1429mW/1429mW
+11-30-2026 14:21:27 RAM 288/3603MB (lfb 11x4MB) CPU [0%@729,0%@729,0%@729,0%@729,0%@729,0%@729] EMC_FREQ 0%@2133 GR3D_FREQ 0%@[305] NVDEC off NVJPG off NVJPG1 off VIC off OFA off APE 200 cpu@47.875C soc2@47.156C soc0@47.687C gpu@49.875C tj@49.875C soc1@49.562C VDD_IN 4491mW/4505mW VDD_CPU_GPU_CV 408mW/422mW VDD_SOC 1429mW/1429mW
+11-30-2026 14:21:28 RAM 288/3603MB (lfb 11x4MB) CPU [0%@729,0%@729,0%@729,0%@729,0%@729,0%@729] EMC_FREQ 0%@2133 GR3D_FREQ 0%@[305] NVDEC off NVJPG off NVJPG1 off VIC off OFA off APE 200 cpu@47.75C soc2@47.156C soc0@47.562C gpu@49.843C tj@49.843C soc1@49.437C VDD_IN 4491mW/4501mW VDD_CPU_GPU_CV 408mW/418mW VDD_SOC 1429mW/1429mW
+
+### systemctl show -p RuntimeWatchdogUSec -p RebootWatchdogUSec -p DefaultMemoryAccounting -p DefaultCPUAccounting
+RuntimeWatchdogUSec=0
+RebootWatchdogUSec=1min
+DefaultCPUAccounting=yes
+DefaultMemoryAccounting=yes
+
+### ls -d /var/log/journal 2>&1; journalctl --disk-usage; ls -l /var/log; readlink -f /var/log
+ls: /var/log/journal: No such file or directory
+Archived and active journals take up 9.3M in the file system.
+lrwxrwxrwx    1 root     root            12 Mar  9  2018 /var/log -> volatile/log
+/var/volatile/log
+
+### cat /proc/sys/vm/overcommit_memory /proc/sys/vm/swappiness /proc/sys/vm/min_free_kbytes
+0
+60
+45056
+
+### ip -br link; ip -4 -br addr; networkctl --no-pager 2>/dev/null | head -n 8
+BusyBox v1.36.1 () multi-call binary.
+
+Usage: ip [OPTIONS] address|route|link|tunnel [ARGS]
+BusyBox v1.36.1 () multi-call binary.
+
+Usage: ip [OPTIONS] address|route|link|tunnel [ARGS]
+IDX LINK     TYPE     OPERATIONAL SETUP
+  1 lo       loopback carrier     unmanaged
+  2 enP8p1s0 ether    routable    configured
+  3 wlP1p1s0 wlan     off         unmanaged
+  4 can0     can      off         unmanaged
+
+4 links listed.
+
+### busybox 2>&1 | head -n 1; readlink -f /bin/stat /usr/bin/head /bin/ps
+BusyBox v1.36.1 () multi-call binary.
+BusyBox v1.36.1 () multi-call binary.
+
+Usage: readlink [-fnv] FILE
+
+### id; getent passwd | cut -d: -f1 | tr "\n" " "
+uid=0(root) gid=0(root) groups=0(root)
+sh: line 1: getent: command not found
+
+# --- supplementary (systemd-analyze, getent not in image) ---
+
+### journalctl -b --no-pager -o cat | grep -E "Startup finished|Reached target.*Multi-User" | head -n 3
+Reached target Multi-User System.
+Startup finished in 5.626s (kernel) + 6.581s (userspace) = 12.208s.
+Startup finished in 237ms.
+
+### journalctl -b --no-pager -o short-monotonic | grep -E "Reached target multi-user.target|Started sshd|Finished EdgeAgentRT" | head -n 5
+[    7.499221] p3768-0000-p3767-0004 systemd[1]: Finished EdgeAgentRT: cap CPU frequency (Orin Nano 25W stability limit).
+
+### cat /boot/extlinux/extlinux.conf | grep -vE "^#|^$"
+MENU TITLE L4T boot options
+DEFAULT primary
+LABEL primary
+	MENU LABEL primary
+	LINUX /boot/Image
+	INITRD /boot/initrd
+	APPEND ${cbootargs} mminit_loglevel=4 console=ttyTCU0,115200 firmware_class.path=/etc/firmware fbcon=map:0 nospectre_bhb console=tty0
+
+### ls /proc/device-tree/chosen; tr -d "\000" < /proc/device-tree/chosen/bootargs 2>/dev/null; echo
+bootargs
+framebuffer
+ids
+kaslr-seed
+linux,initrd-end
+linux,initrd-start
+linux,uefi-mmap-desc-size
+linux,uefi-mmap-desc-ver
+linux,uefi-mmap-size
+linux,uefi-mmap-start
+linux,uefi-secure-boot
+linux,uefi-system-table
+name
+nvidia,sku
+nvidia,tegra-joint_xpu_rail
+odm-data
+stdout-path
+mminit_loglevel=4 console=ttyTCU0,115200 firmware_class.path=/etc/firmware fbcon=map:0 nospectre_bhb console=tty0 bl_prof_dataptr=2031616@0x171E10000 bl_prof_ro_ptr=65536@0x171E00000 
+
+### cut -d: -f1 /etc/passwd | tr "\n" " "
+root daemon bin sys sync games man lp mail news uucp proxy www-data backup list irc _apt systemd-timesync systemd-resolve systemd-network avahi rpcuser edgeagent-llm edgeagent-ai edgeagent sshd rpc messagebus nobody 
+### ls -la /root; du -sh /root/llm-eval 2>/dev/null
+drwx------    5 root     root          4096 Nov 30 14:00 .
+drwxr-xr-x   18 root     root          4096 Nov 30 12:57 ..
+drwx------    3 root     root          4096 Nov 30 14:00 .nv
+drwx------    2 root     root          4096 Jan  1  1970 .ssh
+drwxr-xr-x    3 root     root          4096 Nov 30 14:01 llm-eval
+1.6G	/root/llm-eval

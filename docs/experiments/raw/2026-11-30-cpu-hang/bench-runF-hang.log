@@ -1,0 +1,5 @@
+=== F_nocuda_t6 start up=47.97 args: -ngl 0 -t 6 -p 256 -n 64 -r 3
+ggml_cuda_init: failed to initialize CUDA: no CUDA-capable device is detected
+| model                          |       size |     params | backend    | ngl |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --------------: | -------------------: |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |           pp256 |        178.72 ± 2.07 |

@@ -1,0 +1,34 @@
+=== A_cpu_t2 start up=164.31 args: -ngl 0 -t 2 -p 32 -n 16 -r 1
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 3602 MiB):
+  Device 0: Orin, compute capability 8.7, VMM: yes, VRAM: 3602 MiB
+| model                          |       size |     params | backend    | ngl | threads |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | ------: | --------------: | -------------------: |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |       2 |            pp32 |        116.62 ± 0.00 |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |       2 |            tg16 |         23.57 ± 0.00 |
+
+build: 918fe468db (12843)
+=== A_cpu_t2 end rc=0 up=167.33
+=== B_gpu_full start up=182.34 args: -ngl 99 -t 2 -p 32 -n 16 -r 1
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 3602 MiB):
+  Device 0: Orin, compute capability 8.7, VMM: yes, VRAM: 3602 MiB
+| model                          |       size |     params | backend    | ngl | threads |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | ------: | --------------: | -------------------: |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |  99 |       2 |            pp32 |        479.58 ± 0.00 |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |  99 |       2 |            tg16 |         38.64 ± 0.00 |
+
+build: 918fe468db (12843)
+=== B_gpu_full end rc=0 up=184.21
+=== C_cpu_t6 start up=199.22 args: -ngl 0 -t 6 -p 32 -n 16 -r 1
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 3602 MiB):
+  Device 0: Orin, compute capability 8.7, VMM: yes, VRAM: 3602 MiB
+| model                          |       size |     params | backend    | ngl |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --------------: | -------------------: |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |            pp32 |        123.26 ± 0.00 |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |            tg16 |         26.56 ± 0.00 |
+
+build: 918fe468db (12843)
+=== C_cpu_t6 end rc=0 up=201.61
+=== ALL DONE
+=== D_cpu_t6_full start up=326.36 args: -ngl 0 -t 6 -p 256 -n 64 -r 3
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 3602 MiB):
+  Device 0: Orin, compute capability 8.7, VMM: yes, VRAM: 3602 MiB

@@ -1,0 +1,14 @@
+=== I_yes6 start up=52.85 nvpmodel=NV Power Mode: 25W
+=== I_yes6 end up=112.86
+=== ALL DONE
+=== cpu max: 1497600 1497600  nvpmodel=NV Power Mode: 25W
+=== H_nocuda_t6_cpu1497 start up=145.36 args: -ngl 0 -t 6 -p 256 -n 64 -r 3
+ggml_cuda_init: failed to initialize CUDA: no CUDA-capable device is detected
+| model                          |       size |     params | backend    | ngl |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --------------: | -------------------: |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |           pp256 |        157.77 ± 0.93 |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |   0 |            tg64 |         31.24 ± 2.70 |
+
+build: 918fe468db (12843)
+=== H_nocuda_t6_cpu1497 end rc=0 up=160.08
+=== ALL DONE

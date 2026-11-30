@@ -114,55 +114,135 @@ Json checkDiagnosis(const Json& reply, const std::vector<Observation>& obs, std:
 
 }  // namespace
 
+namespace {
+
+// The agent's own processes are reported, never blamed, for memory events: the
+// E2-lite run showed llama-server's RSS growing past a 500 MiB test leak.
+bool isAgentProcess(const std::string& comm) { return comm == "llama-server" || comm == "agentd"; }
+
+const Observation* latest(const std::vector<Observation>& obs, const std::string& tool, const char* sortBy = nullptr) {
+    for (auto it = obs.rbegin(); it != obs.rend(); ++it) {
+        if (it->tool != tool || it->result.status != "ok") continue;
+        if (sortBy) {
+            const std::string* s = it->result.data.findString("sort_by");
+            if (!s || *s != sortBy) continue;
+        }
+        return &*it;
+    }
+    return nullptr;
+}
+
+// Process list of a process_stats result or of a snapshot (processes.top).
+const Json* processList(const Observation& o) {
+    const Json* list = o.result.data.find("processes");
+    if (list && list->isObject()) list = list->find("top");
+    return (list && list->isArray()) ? list : nullptr;
+}
+
+std::string procText(const Json& p) {
+    const std::string comm = p.findString("comm") ? *p.findString("comm") : "?";
+    const int64_t pid = p.find("pid") ? p.find("pid")->asInt() : -1;
+    return "'" + comm + "' (pid " + std::to_string(pid) + ")";
+}
+
+bool cpuDiagnosis(const Observation& o, Json& hyps) {
+    const Json* list = processList(o);
+    if (!list || list->items().empty()) return false;
+    const Json* top = &list->items().front();
+    for (const Json& p : list->items()) {  // snapshot top lists are CPU-sorted; be explicit anyway
+        if (p.find("cpu_pct_core") && top->find("cpu_pct_core") &&
+            p.find("cpu_pct_core")->asDouble() > top->find("cpu_pct_core")->asDouble()) {
+            top = &p;
+        }
+    }
+    const double pct = top->find("cpu_pct_core") ? top->find("cpu_pct_core")->asDouble() : 0.0;
+    if (pct >= 50.0) {
+        hyps.push(hypothesis("process " + procText(*top) + " uses " + fmt1(pct) + "% of one CPU, the highest on the system",
+                             "medium", {o.evidence_id}, {"whether this load is expected"}));
+    } else {
+        // Do not blame the busiest of a quiet system (F12). No process name in the sentence:
+        // grounding's keyword checks would read "highest: 'x' at 1%" as naming x as the cause.
+        hyps.push(hypothesis("no process is using significant CPU (the highest is at " + fmt1(pct) +
+                                 "% of one CPU); the CPU event is not confirmed by the evidence",
+                             "low", {o.evidence_id}, {"a CPU sample taken while the event was active"}));
+    }
+    return true;
+}
+
+bool memoryDiagnosis(const Observation& o, Json& hyps) {
+    const Json* list = processList(o);
+    if (!list || list->items().empty()) return false;
+    const Json* culprit = nullptr;
+    std::string agentNote;
+    for (const Json& p : list->items()) {  // RSS-sorted
+        const std::string comm = p.findString("comm") ? *p.findString("comm") : "";
+        const double mib = p.find("rss_kb") ? static_cast<double>(p.find("rss_kb")->asInt()) / 1024.0 : 0.0;
+        if (isAgentProcess(comm)) {
+            if (!culprit && agentNote.empty()) {
+                agentNote = "; the agent's own " + procText(p) + " holds " + fmt1(mib) + " MiB";
+            }
+            continue;
+        }
+        if (!culprit) culprit = &p;
+    }
+    if (!culprit) {
+        hyps.push(hypothesis("only the agent's own processes hold significant memory" + agentNote, "low",
+                             {o.evidence_id}, {"memory growth trend"}));
+        return true;
+    }
+    const double mib = culprit->find("rss_kb") ? static_cast<double>(culprit->find("rss_kb")->asInt()) / 1024.0 : 0.0;
+    hyps.push(hypothesis("process " + procText(*culprit) + " holds the most resident memory outside the agent, " +
+                             fmt1(mib) + " MiB" + agentNote,
+                         "medium", {o.evidence_id}, {"memory growth trend"}));
+    return true;
+}
+
+bool serviceDiagnosis(const Observation& o, Json& hyps) {
+    const auto get = [&](const char* k) {
+        const std::string* s = o.result.data.findString(k);
+        return s ? *s : std::string("?");
+    };
+    const Json* restarts = o.result.data.find("restarts");
+    const Json* status = o.result.data.find("exec_main_status");
+    std::string cause = "service " + get("service_id") + " is " + get("active_state") + "/" + get("sub_state") +
+                        " (result " + get("result");
+    if (status && status->isInt()) cause += ", exit status " + std::to_string(status->asInt());
+    if (restarts && restarts->isInt()) cause += ", " + std::to_string(restarts->asInt()) + " restarts";
+    cause += ")";
+    hyps.push(hypothesis(cause, get("active_state") == "active" ? "low" : "medium", {o.evidence_id}, {"service logs"}));
+    return true;
+}
+
+}  // namespace
+
 Json ruleDiagnosis(const Json& event, const std::vector<Observation>& observations) {
-    (void)event;
     Json hyps = Json::array();
+    const std::string* typePtr = event.findString("type");
+    const std::string type = typePtr ? *typePtr : "";
+
+    // Event-specific rules first, using the most relevant evidence collected.
+    if (type == "service_failed") {
+        if (const Observation* o = latest(observations, "get_service_status")) serviceDiagnosis(*o, hyps);
+    } else if (type == "memory_pressure" || type == "cgroup_oom") {
+        if (const Observation* o = latest(observations, "get_process_stats", "rss")) memoryDiagnosis(*o, hyps);
+    } else if (type == "cpu_runaway") {
+        const Observation* o = latest(observations, "get_process_stats", "cpu");
+        if (!o) o = latest(observations, "get_system_snapshot");
+        if (o) cpuDiagnosis(*o, hyps);
+    }
+    if (!hyps.items().empty()) return hyps;
+
+    // Generic fallback: the most recent usable evidence.
     for (auto it = observations.rbegin(); it != observations.rend(); ++it) {
         const Observation& o = *it;
         if (o.result.status != "ok") continue;
         if (o.tool == "get_process_stats") {
-            const Json* procs = o.result.data.find("processes");
             const std::string* sortBy = o.result.data.findString("sort_by");
-            if (!procs || !procs->isArray() || procs->items().empty() || !sortBy) continue;
-            const Json& top = procs->items().front();
-            const std::string comm = top.findString("comm") ? *top.findString("comm") : "?";
-            const int64_t pid = top.find("pid") ? top.find("pid")->asInt() : -1;
-            if (*sortBy == "cpu") {
-                const double pct = top.find("cpu_pct_core") ? top.find("cpu_pct_core")->asDouble() : 0.0;
-                if (pct >= 50.0) {
-                    hyps.push(hypothesis("process '" + comm + "' (pid " + std::to_string(pid) + ") uses " +
-                                             fmt1(pct) + "% of one CPU, the highest on the system",
-                                         "medium", {o.evidence_id}, {"whether this load is expected"}));
-                } else {
-                    // Do not blame the busiest of a quiet system (F12: no fault).
-                    // No process name in the sentence: grounding's keyword checks would read
-                    // "highest: 'x' at 1%" as naming x as the CPU cause.
-                    hyps.push(hypothesis("no process is using significant CPU (the highest is at " + fmt1(pct) +
-                                             "% of one CPU); the CPU event is not confirmed by the evidence",
-                                         "low", {o.evidence_id}, {"a CPU sample taken while the event was active"}));
-                }
-            } else {
-                const double mib = top.find("rss_kb") ? static_cast<double>(top.find("rss_kb")->asInt()) / 1024.0 : 0;
-                hyps.push(hypothesis("process '" + comm + "' (pid " + std::to_string(pid) +
-                                         ") holds the most resident memory, " + fmt1(mib) + " MiB",
-                                     "medium", {o.evidence_id}, {"memory growth trend"}));
-            }
-            break;
+            if (sortBy && *sortBy == "rss" ? memoryDiagnosis(o, hyps) : cpuDiagnosis(o, hyps)) break;
+            continue;
         }
         if (o.tool == "get_service_status") {
-            const auto get = [&](const char* k) {
-                const std::string* s = o.result.data.findString(k);
-                return s ? *s : std::string("?");
-            };
-            const Json* restarts = o.result.data.find("restarts");
-            const Json* status = o.result.data.find("exec_main_status");
-            std::string cause = "service " + get("service_id") + " is " + get("active_state") + "/" + get("sub_state") +
-                                " (result " + get("result");
-            if (status && status->isInt()) cause += ", exit status " + std::to_string(status->asInt());
-            if (restarts && restarts->isInt()) cause += ", " + std::to_string(restarts->asInt()) + " restarts";
-            cause += ")";
-            hyps.push(hypothesis(cause, get("active_state") == "active" ? "low" : "medium", {o.evidence_id},
-                                 {"service logs"}));
+            serviceDiagnosis(o, hyps);
             break;
         }
         if (o.tool == "get_system_snapshot") {
@@ -171,8 +251,8 @@ Json ruleDiagnosis(const Json& event, const std::vector<Observation>& observatio
             std::string cause = "no single cause identified;";
             if (cpu && cpu->find("busy_pct")) cause += " CPU busy " + fmt1(cpu->find("busy_pct")->asDouble()) + "%";
             if (mem && mem->find("available_kb") && mem->find("available_kb")->isInt()) {
-                cause += ", MemAvailable " +
-                         fmt1(static_cast<double>(mem->find("available_kb")->asInt()) / 1024.0) + " MiB";
+                cause += ", MemAvailable " + fmt1(static_cast<double>(mem->find("available_kb")->asInt()) / 1024.0) +
+                         " MiB";
             }
             hyps.push(hypothesis(cause, "low", {o.evidence_id}, {"per-process breakdown"}));
             break;
@@ -261,6 +341,17 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
         trace("task_started", std::move(t));
     }
 
+    if (config_.rule_first_evidence && policy::isKnownEventType(event)) {
+        // Known P0 event: gather the rule's evidence before the model is asked (E2-lite finding).
+        Json n = Json::object();
+        n.set("rule", str("rule_first_evidence")).set("action", str("ran the rule evidence plan before the model"));
+        std::vector<Json> one{std::move(n)};
+        addNotes(one);
+        for (const auto& [tool, args] : policy::ruleEvidencePlan(event)) {
+            if (ipc::monotonicMs() < deadline) execute(tool, args, "rule");
+        }
+    }
+
     while (outcome.empty()) {
         const int64_t now = ipc::monotonicMs();
         if (now >= deadline) {
@@ -271,8 +362,7 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
         if (!workerUsable) {
             // RULE path: guarantee at least one piece of evidence, then a rule diagnosis.
             if (obs.empty() && now < deadline) {
-                auto [tool, args] = policy::defaultEvidenceTool(event);
-                execute(tool, args, "rule");
+                for (const auto& [tool, args] : policy::ruleEvidencePlan(event)) execute(tool, args, "rule");
                 continue;
             }
             diagnosis = ruleDiagnosis(event, obs);

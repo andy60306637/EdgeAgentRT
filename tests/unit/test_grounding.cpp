@@ -110,7 +110,14 @@ static void service() {
              std::string("contradicted"));
     CHECK_EQ(status(kSvcEvent, "systemd-networkd.service is active and running normally", kServiceActive),
              std::string("consistent"));
-    CHECK_EQ(status(kSvcEvent, "the link went down for an unknown reason", kServiceActive), std::string("unverifiable"));
+    // (v2) Not naming the service is unspecific.
+    CHECK_EQ(status(kSvcEvent, "the link went down for an unknown reason", kServiceActive), std::string("unspecific"));
+    CHECK_EQ(status(kSvcEvent, "service failed with exit code 1", kServiceActive), std::string("contradicted"));
+    const char* demoFailed = R"([{"evidence_id":"t-ev1","tool":"get_service_status","status":"ok",
+      "data":{"service_id":"edgeagent-demo-worker.service","active_state":"failed","sub_state":"failed","result":"exit-code"}}])";
+    CHECK_EQ(status(kSvcEvent, "service failed with exit code 1", demoFailed), std::string("unspecific"));
+    CHECK_EQ(status(kSvcEvent, "demo-worker failed with exit code 1", demoFailed), std::string("consistent"));
+    CHECK_EQ(status(kSvcEvent, "core-dump", demoFailed), std::string("unspecific"));
     const char* failed = R"([{"evidence_id":"t-ev1","tool":"get_service_status","status":"ok",
       "data":{"service_id":"x.service","active_state":"failed","sub_state":"failed","result":"exit-code"}}])";
     CHECK_EQ(status(kSvcEvent, "x.service crashed with an exit code", failed), std::string("consistent"));
@@ -122,6 +129,8 @@ static void memory() {
     CHECK_EQ(status(memEvent, "'leaky' holds the most memory (879 MiB RSS)", kMemStats), std::string("consistent"));
     CHECK_EQ(status(memEvent, "sshd is using too much memory", kMemStats), std::string("contradicted"));
     CHECK_EQ(status(memEvent, "memory is low", kMemStats), std::string("unspecific"));
+    // (v2) A memory claim backed only by a CPU-sorted snapshot must still name a process.
+    CHECK_EQ(status(memEvent, "Memory pressure detected", kIdleSnapshot), std::string("unspecific"));
 }
 
 static void uncitedEvidenceIgnored() {

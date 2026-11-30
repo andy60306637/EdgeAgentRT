@@ -14,6 +14,7 @@
 //   --report-dir DIR      also write each report to DIR/<task_id>.json
 //   --proc-root DIR       procfs root for tools and the monitor (default /proc)
 //   --max-tool-calls N    --task-deadline-ms N    --step-timeout-ms N
+//   --no-rule-first       let the model choose evidence even for known P0 event types
 //   --cpu-threshold PCT (85)   --cpu-samples N (3)   --cooldown-s N (60)   --max-tasks N (0 = unlimited)
 //
 // Signals: SIGTERM/SIGINT are blocked and consumed with sigtimedwait, which also
@@ -65,7 +66,7 @@ void printUsage(const char* prog) {
         "Usage: %s (--event FILE | --watch-cpu) [--worker \"CMD ARGS\"] [--trace FILE]\n"
         "          [--report-dir DIR] [--proc-root DIR] [--max-tool-calls N] [--task-deadline-ms N]\n"
         "          [--step-timeout-ms N] [--cpu-threshold PCT] [--cpu-samples N] [--cooldown-s N]\n"
-        "          [--max-tasks N]\n"
+        "          [--max-tasks N] [--no-rule-first]\n"
         "       %s --version | --help\n",
         prog, prog);
 }
@@ -295,6 +296,8 @@ int main(int argc, char** argv) {
             opt.reportDir = next("--report-dir");
         } else if (a == "--proc-root") {
             opt.procRoot = next("--proc-root");
+        } else if (a == "--no-rule-first") {
+            opt.task.rule_first_evidence = false;
         } else if (a == "--max-tool-calls") {
             opt.task.max_tool_calls = static_cast<int>(num("--max-tool-calls", 1, 8));
         } else if (a == "--task-deadline-ms") {

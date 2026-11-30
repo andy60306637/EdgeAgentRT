@@ -26,6 +26,7 @@ struct TaskConfig {
     int64_t step_timeout_ms = 60000;   // per worker exchange
     int64_t tool_timeout_ms = 10000;   // per tool execution
     int max_rejections = 2;            // invalid/denied proposals before rule fallback
+    bool rule_first_evidence = true;   // known P0 events: run the rule's evidence plan before the model
 };
 
 using TraceSink = std::function<void(const Json&)>;

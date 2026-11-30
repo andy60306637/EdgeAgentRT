@@ -66,8 +66,15 @@ const char* kProposeCpu = R"({"type":"action_proposal","tool":"get_process_stats
 const char* kDiagnose = R"({"type":"diagnosis","hypotheses":[{"cause":"burn hogs CPU","confidence":"high",
                             "evidence_ids":["task-1-ev1"],"missing_evidence":[]}]})";
 
+// Most tests exercise the model's own tool choice, so rule-first evidence is off by default here.
+scheduler::TaskConfig modelFirst() {
+    scheduler::TaskConfig c;
+    c.rule_first_evidence = false;
+    return c;
+}
+
 Json runWith(ScriptedChannel* ch, FakeTools& tools, const char* event, std::vector<Json>* trace = nullptr,
-             scheduler::TaskConfig cfg = {}) {
+             scheduler::TaskConfig cfg = modelFirst()) {
     scheduler::TaskRunner runner(cfg, ch, tools, [trace](const Json& r) {
         if (trace) trace->push_back(r);
     });
@@ -167,7 +174,7 @@ static void timeoutAndBudget() {
                   R"({"type":"action_proposal","tool":"get_system_snapshot","arguments":{"sample_ms":200}})",
                   kDiagnose};
     FakeTools tools2;
-    scheduler::TaskConfig cfg;
+    scheduler::TaskConfig cfg = modelFirst();
     cfg.max_tool_calls = 2;
     Json rep2 = runWith(&ch2, tools2, kCpuEvent, nullptr, cfg);
     CHECK_EQ(tools2.calls.size(), 2u);
@@ -188,7 +195,66 @@ static void ruleDoesNotBlameQuietSystem() {
     CHECK_EQ(field(h.items()[0], "confidence"), std::string("low"));
 }
 
+static void ruleFirstEvidence() {
+    // Known P0 event: the rule's evidence runs before the model; the model starts at
+    // evidence_or_diagnosis and only has to diagnose.
+    ScriptedChannel ch;
+    ch.script = {kDiagnose};
+    FakeTools tools;
+    scheduler::TaskConfig cfg;  // default: rule-first on
+    Json rep = runWith(&ch, tools, kCpuEvent, nullptr, cfg);
+    CHECK_EQ(tools.calls.size(), 1u);
+    CHECK_EQ(field(*ch.requests[0].find("context"), "phase"), std::string("evidence_or_diagnosis"));
+    CHECK_EQ(field(rep.find("observations")->items()[0], "origin"), std::string("rule"));
+    CHECK_EQ(field(rep, "outcome"), std::string("diagnosed"));
+
+    // Memory events gather the RSS ranking plus a snapshot.
+    ScriptedChannel ch2;
+    ch2.script = {"TIMEOUT"};
+    FakeTools tools2;
+    runWith(&ch2, tools2, R"({"type":"memory_pressure","source":"system_monitor","resource_id":"system"})", nullptr, cfg);
+    CHECK_EQ(tools2.calls.size(), 2u);
+    CHECK(tools2.calls[0].find("\"sort_by\":\"rss\"") != std::string::npos);
+    CHECK(tools2.calls[1].rfind("get_system_snapshot", 0) == 0);
+
+    // Unknown event types still let the model choose.
+    ScriptedChannel ch3;
+    ch3.script = {kProposeCpu, kDiagnose};
+    FakeTools tools3;
+    runWith(&ch3, tools3, R"({"type":"heartbeat","source":"benchmark","resource_id":"system"})", nullptr, cfg);
+    CHECK_EQ(field(*ch3.requests[0].find("context"), "phase"), std::string("evidence"));
+}
+
+static void memoryRuleExcludesAgent() {
+    std::vector<scheduler::Observation> obs(1);
+    obs[0].evidence_id = "task-1-ev1";
+    obs[0].tool = "get_process_stats";
+    obs[0].result.status = "ok";
+    obs[0].result.data = parse(R"({"sort_by":"rss","processes":[
+        {"pid":3096,"comm":"llama-server","cpu_pct_core":0.0,"rss_kb":558000},
+        {"pid":3300,"comm":"demo-worker","cpu_pct_core":0.0,"rss_kb":512000},
+        {"pid":1,"comm":"systemd","cpu_pct_core":0.0,"rss_kb":11000}]})");
+    Json h = scheduler::ruleDiagnosis(parse(R"({"type":"memory_pressure"})"), obs);
+    const std::string cause = field(h.items()[0], "cause");
+    CHECK(cause.find("process 'demo-worker' (pid 3300) holds the most resident memory outside the agent") == 0);
+    CHECK(cause.find("the agent's own 'llama-server' (pid 3096) holds") != std::string::npos);
+}
+
+static void ruleReadsSnapshotTop() {
+    std::vector<scheduler::Observation> obs(1);
+    obs[0].evidence_id = "task-1-ev1";
+    obs[0].tool = "get_system_snapshot";
+    obs[0].result.status = "ok";
+    obs[0].result.data = parse(R"({"cpu":{"busy_pct":33.4},"processes":{"status":"ok","top":[
+        {"pid":42,"comm":"demo-worker","cpu_pct_core":199.0,"rss_kb":1000}]}})");
+    Json h = scheduler::ruleDiagnosis(parse(kCpuEvent), obs);
+    CHECK(field(h.items()[0], "cause").find("'demo-worker' (pid 42) uses 199.0%") != std::string::npos);
+}
+
 int main() {
+    ruleFirstEvidence();
+    memoryRuleExcludesAgent();
+    ruleReadsSnapshotTop();
     ruleDoesNotBlameQuietSystem();
     happyPath();
     ruleOnly();

@@ -259,6 +259,18 @@ GroundingResult groundHypothesis(const Json& event, const Json& hypothesis, cons
         }
     }
 
+    // 2b. (v2) A memory cause must rest on RSS-ranked evidence. A CPU-sorted snapshot cannot
+    // show the largest memory holder; E2-lite accepted "memory pressure detected" this way.
+    if ((memEvent || containsAny(causeLower, {"memory", "rss", "oom"})) && !sortedByRss) {
+        bool named = false;
+        for (const auto& p : procs) named = named || mentions(cause, p.comm);
+        if (!named) {
+            addCheck(r, "names_memory_culprit", "unspecific",
+                     "the cause names no process; cite the get_process_stats evidence sorted by rss and name the "
+                     "process with the largest resident memory");
+        }
+    }
+
     // 3b. CPU percentages stated in the cause must come from the cited evidence
     // (system busy % or a process's % of one CPU), within 5 points.
     {
@@ -301,6 +313,16 @@ GroundingResult groundHypothesis(const Json& event, const Json& hypothesis, cons
         const bool isActive = *active == "active";
         const bool isBroken = *active == "failed" || *active == "inactive";
         const std::string who = unit ? *unit : "the service";
+        // (v2) The cause must name the service it is about (E2-lite: "service failed with exit code 1").
+        if (unit) {
+            std::string stem = *unit;
+            if (stem.size() > 8 && stem.compare(stem.size() - 8, 8, ".service") == 0) stem.resize(stem.size() - 8);
+            std::string shortStem = stem.rfind("edgeagent-", 0) == 0 ? stem.substr(10) : stem;
+            if (causeLower.find(lower(stem)) == std::string::npos &&
+                causeLower.find(lower(shortStem)) == std::string::npos) {
+                addCheck(r, "names_service", "unspecific", "the cause does not name the service; it is " + *unit);
+            }
+        }
         if (saysBroken && isActive) {
             addCheck(r, "service_state", "fail", "the cause says " + who + " failed/stopped, but evidence shows " + state);
         } else if (saysHealthy && isBroken) {

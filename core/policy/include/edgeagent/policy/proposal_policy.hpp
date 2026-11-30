@@ -38,4 +38,12 @@ ProposalCheck checkProposal(const Json& event, int step, const std::string& tool
 // first-step proposal was rejected.
 std::pair<std::string, Json> defaultEvidenceTool(const Json& event);
 
+// Known P0 event types (cpu_runaway, memory_pressure/cgroup_oom, service_failed on an
+// allow-listed unit) have a deterministic best evidence plan. With rule-first evidence
+// (TaskConfig::rule_first_evidence) agentd runs it before asking the model, because the
+// E2-lite held-out run showed the model choosing worse evidence (a CPU-sorted snapshot
+// for memory events) than the rule.
+bool isKnownEventType(const Json& event);
+std::vector<std::pair<std::string, Json>> ruleEvidencePlan(const Json& event);
+
 }  // namespace edgeagent::policy

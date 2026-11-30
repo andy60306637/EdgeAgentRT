@@ -74,6 +74,27 @@ ProposalCheck checkProposal(const Json& event, int step, const std::string& tool
     return c;
 }
 
+bool isKnownEventType(const Json& event) {
+    const std::string* type = event.findString("type");
+    if (!type) return false;
+    if (*type == "cpu_runaway" || *type == "memory_pressure" || *type == "cgroup_oom") return true;
+    const std::string* resource = event.findString("resource_id");
+    return *type == "service_failed" && resource && isAllowListedService(*resource);
+}
+
+std::vector<std::pair<std::string, Json>> ruleEvidencePlan(const Json& event) {
+    std::vector<std::pair<std::string, Json>> plan;
+    plan.push_back(defaultEvidenceTool(event));
+    const std::string* type = event.findString("type");
+    if (type && (*type == "memory_pressure" || *type == "cgroup_oom")) {
+        // MemAvailable / PSI context next to the RSS ranking.
+        Json snap = Json::object();
+        snap.set("sample_ms", Json::integer(200));
+        plan.emplace_back("get_system_snapshot", snap);
+    }
+    return plan;
+}
+
 std::pair<std::string, Json> defaultEvidenceTool(const Json& event) {
     const std::string* type = event.findString("type");
     const std::string t = type ? *type : "";

@@ -90,6 +90,9 @@ static void cpu() {
     CHECK_EQ(status(kCpuEvent, "CPU busy is only 0.2%, below the threshold of 85%", kIdleSnapshot),
              std::string("consistent"));
     CHECK_EQ(status(kCpuEvent, "process 'yes' (pid 2388) uses 99.7 % of one CPU", kBusyStats), std::string("consistent"));
+    // The rule baseline's abstention sentence must not grade itself as contradicted (E2 smoke finding).
+    CHECK(status(kCpuEvent, "no process is using significant CPU (the highest is at 0.3% of one CPU); "
+                            "the CPU event is not confirmed by the evidence", kIdleSnapshot) != "contradicted");
     // Idle board, no named process, no dominant culprit: nothing decidable.
     CHECK_EQ(status(kCpuEvent, "CPU usage was high briefly", kIdleSnapshot), std::string("unverifiable"));
     // Word boundaries: "yes" inside another word is not a mention.

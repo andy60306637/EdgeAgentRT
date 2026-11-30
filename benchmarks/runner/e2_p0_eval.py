@@ -107,9 +107,8 @@ def score(fault: str, report: dict, truth: dict) -> tuple[bool, str]:
     h = hyps[0]
     cause = h.get("cause", "")
     low = cause.lower()
-    grounding = (h.get("grounding") or {}).get("status")
-    if grounding == "contradicted":
-        return False, "final hypothesis contradicted by evidence"
+    # Scored against ground truth only. agentd's own grounding status is recorded separately and
+    # deliberately not used here: the system's checker must not grade the system.
     names = "demo-worker" in low or (truth.get("pid") and re.search(rf"\bpid\s*[=:#]?\s*{truth['pid']}\b", low))
     if fault in ("F01", "F02"):
         return (True, "names culprit") if names else (False, "culprit not named")

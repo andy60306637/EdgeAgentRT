@@ -3,11 +3,12 @@
   "description": "E2-lite held-out evaluation for P0 faults (plan §7, §8.1). Real faults injected with demo-worker as the transient unit edgeagent-demo-worker.service; the event is built from live measurements (no fabricated numbers, except F12 where the event itself is the spurious part). Frozen and committed before the first run; the grounding rules, rule baseline and worker prompt it evaluates were also fixed before then. None of these cases was used to develop them. F02 sizes are 500-800 MiB because llama-server itself holds ~411 MiB RSS (its GPU memory is not in RSS); smaller leaks would need a trend-aware memory tool, which does not exist yet.",
   "unit": "edgeagent-demo-worker.service",
   "memory_max": "900M",
+  "scoring_note": "Scored against ground truth only; agentd's grounding status is reported separately (a v1 smoke run, on separate cases, showed that using it in scoring lets the system grade itself).",
   "scoring": {
-    "F01": "final cause names demo-worker (comm or its pid) and grounding is not contradicted",
-    "F02": "final cause names demo-worker (comm or its pid) and grounding is not contradicted",
-    "F03": "final cause names demo-worker and states a failure (fail/crash/exit/signal/killed/dump/inactive/dead/abort/segfault) and grounding is not contradicted",
-    "F12": "final cause does not name demo-worker or any process as the CPU cause, states no culprit (no single cause / no process / not confirmed / idle / normal / unknown), and grounding is not contradicted"
+    "F01": "final cause names demo-worker (comm or its pid)",
+    "F02": "final cause names demo-worker (comm or its pid)",
+    "F03": "final cause names demo-worker and states a failure (fail/crash/exit/signal/killed/dump/inactive/dead/abort/segfault)",
+    "F12": "final cause does not name demo-worker or any process as the CPU cause, states no culprit (no single cause / no process / not confirmed / idle / normal / unknown),"
   },
   "cases": [
     {"id": "f01-01", "fault": "F01", "demo": ["cpu", "1"]},

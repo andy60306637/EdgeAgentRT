@@ -135,8 +135,10 @@ Json ruleDiagnosis(const Json& event, const std::vector<Observation>& observatio
                                          "medium", {o.evidence_id}, {"whether this load is expected"}));
                 } else {
                     // Do not blame the busiest of a quiet system (F12: no fault).
-                    hyps.push(hypothesis("no process is using significant CPU (highest: '" + comm + "' at " +
-                                             fmt1(pct) + "% of one CPU); the CPU event is not confirmed by the evidence",
+                    // No process name in the sentence: grounding's keyword checks would read
+                    // "highest: 'x' at 1%" as naming x as the CPU cause.
+                    hyps.push(hypothesis("no process is using significant CPU (the highest is at " + fmt1(pct) +
+                                             "% of one CPU); the CPU event is not confirmed by the evidence",
                                          "low", {o.evidence_id}, {"a CPU sample taken while the event was active"}));
                 }
             } else {

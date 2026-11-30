@@ -53,6 +53,11 @@ agentd's Resource Manager owns the model server's lifecycle:
 
 - **Memory cost of a resident model:** `docs/platform/environment.md`, idle 3281 MB available. S03/S04 runs: about
   1.80 GB available after loading Qwen3-0.6B Q8_0 or Qwen2.5-1.5B Q4_K_M with `-c 4096`.
+- **Page cache can look like a leak.** After llama-server exits, the GGUF file stays in the page cache, so
+  MemAvailable reads ~2.8 GB instead of ~3.3 GB. Dropping caches restores 3304 MiB, and nvmap shows no GPU
+  clients (`docs/experiments/2026-11-30-s05-cpu-baseline.md`). Eviction checks must therefore look at the process,
+  nvmap and anonymous memory, not only at MemAvailable. Keeping the file cached is also what makes a warm reload
+  cheaper.
 - **Load time and the cold/warm split:** not measured yet. The S06 run used a server started beforehand (warm).
   To do in T06/T07.
 - **E3 comparison:** pending.

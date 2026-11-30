@@ -31,6 +31,10 @@ agentd's Resource Manager owns the model server's lifecycle:
     exited and that memory came back.
 - **Damping.** Use hysteresis and cooldown so the model does not flap between loaded and unloaded.
 - **When the model is unavailable,** tasks run on the rule baseline (ADR-05), never block.
+- **Server flags (2026-12-01).** Start llama-server with `--cache-ram 0`.
+  - The host-RAM prompt cache defaults to 8192 MiB. It grew the server by ~450 MiB over ~40 agent requests and
+    bought no latency, because agent prompts carry fresh evidence and are never repeated.
+  - Budget the warm server at ~500 MiB RSS (Qwen2.5-1.5B Q4_K_M, `-c 4096`) plus its GPU allocation.
 
 ## Alternatives considered
 
@@ -60,4 +64,8 @@ agentd's Resource Manager owns the model server's lifecycle:
   cheaper.
 - **Load time and the cold/warm split:** not measured yet. The S06 run used a server started beforehand (warm).
   To do in T06/T07.
+- **Prompt cache growth:** `docs/experiments/2026-12-01-e3-cache-ram-and-lazy-worker.md`.
+  - The default setting cost −460 MiB MemAvailable over 154 replayed requests; `--cache-ram 0` cost −94 MiB.
+  - Latency was the same in both, and 153/154 answers matched.
+  - A finite limit (256 MiB) bounds the cache, but freed memory is not returned to the system.
 - **E3 comparison:** pending.

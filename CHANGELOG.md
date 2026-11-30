@@ -35,6 +35,10 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
 - E2 v2 changes: rule-first evidence for known P0 events (`--no-rule-first` to disable), grounding v2
   specificity (memory and service must name the culprit), and an agent-aware rule diagnosis. On the new
   held-out set, rule-only scored 30/30 and model + grounding 22/30.
+- agentd starts the ai-worker lazily, at the first model exchange (`SpawningChannel`), so its start-up no longer
+  shows in the rule's CPU evidence. Worker trace records now carry the correlation id.
+- E3-lite: llama-server's default `--cache-ram` (8192 MiB) grew the server by ~450 MiB with no latency benefit.
+  ADR-04 now specifies `--cache-ram 0`. See `docs/experiments/2026-12-01-e3-cache-ram-and-lazy-worker.md`.
 
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

@@ -136,4 +136,26 @@ ExchangeResult WorkerChannel::exchange(const Json& request, int64_t deadlineMs) 
     }
 }
 
+ExchangeResult SpawningChannel::exchange(const Json& request, int64_t deadlineMs) {
+    if (!attempted_) {
+        attempted_ = true;
+        const bool ok = process_.start(argv_, startError_);
+        if (ok) channel_ = std::make_unique<WorkerChannel>(process_.fd());
+        if (onStart_) onStart_(ok, process_.pid(), startError_);
+    }
+    if (!channel_) {
+        ExchangeResult r;
+        r.status = IoStatus::kIoError;
+        r.error = "worker start failed: " + startError_;
+        return r;
+    }
+    return channel_->exchange(request, deadlineMs);
+}
+
+std::string SpawningChannel::stop(int64_t graceMs) {
+    if (!attempted_) return "";
+    channel_.reset();
+    return process_.stop(graceMs);
+}
+
 }  // namespace edgeagent::ipc

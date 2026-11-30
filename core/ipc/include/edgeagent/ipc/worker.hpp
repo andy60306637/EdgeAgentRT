@@ -10,6 +10,8 @@
 #include <sys/types.h>
 
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -62,6 +64,28 @@ public:
 private:
     int fd_;
     FrameDecoder decoder_;
+};
+
+// Starts the worker lazily, on the first exchange. With rule-first evidence the
+// rule's tools run before the first exchange, so the worker's interpreter start-up
+// no longer shows up in the rule's CPU sample (E2 v2 finding: 'python3' in F01 evidence).
+class SpawningChannel : public ReasoningChannel {
+public:
+    using StartHook = std::function<void(bool ok, pid_t pid, const std::string& error)>;
+    SpawningChannel(std::vector<std::string> argv, StartHook onStart)
+        : argv_(std::move(argv)), onStart_(std::move(onStart)) {}
+    ExchangeResult exchange(const Json& request, int64_t deadlineMs) override;
+    bool started() const { return attempted_; }
+    // Description of how the worker ended ("" if it was never started).
+    std::string stop(int64_t graceMs = 2000);
+
+private:
+    std::vector<std::string> argv_;
+    StartHook onStart_;
+    bool attempted_ = false;
+    std::string startError_;
+    WorkerProcess process_;
+    std::unique_ptr<WorkerChannel> channel_;
 };
 
 }  // namespace edgeagent::ipc

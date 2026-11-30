@@ -74,7 +74,8 @@ if(EDGEAGENT_PYTHON3)
     add_test(NAME grounding.contradicted_diagnosis COMMAND ${_chk} ${_cpu} --burn --worker "${_mock} contradict"
              --expect-note contradicted_by_evidence --expect-outcome rule_diagnosis --expect-grounding consistent)
     add_test(NAME s06.rule_first COMMAND ${_chk} ${_cpu} --burn --worker "${_mock} normal"
-             --expect-note rule_first_evidence --expect-outcome diagnosed --expect-grounding consistent)
+             --expect-note rule_first_evidence --expect-outcome diagnosed --expect-grounding consistent
+             --expect-worker-after-tools)
     set_tests_properties(s06.rule_first s06.mock_normal s06.rule_only s06.forbidden_tool s06.first_step_no_tool
                          s06.fake_evidence s06.worker_crash s06.worker_hang s06.stale_reply s06.service_binding
                          grounding.vague_diagnosis grounding.contradicted_diagnosis

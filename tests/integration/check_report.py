@@ -22,6 +22,8 @@ def main() -> int:
     ap.add_argument("--expect-fallback")
     ap.add_argument("--expect-note", action="append", default=[])
     ap.add_argument("--expect-grounding", help="grounding status every hypothesis must have")
+    ap.add_argument("--expect-worker-after-tools", action="store_true",
+                    help="the worker must start only after the first tool finished (lazy start)")
     ap.add_argument("--agentd-arg", action="append", default=[])
     ap.add_argument("--burn", action="store_true",
                     help="run one `yes` burner during the task so CPU evidence has a clear culprit")
@@ -70,6 +72,13 @@ def main() -> int:
             got = (h.get("grounding") or {}).get("status")
             expect(got == a.expect_grounding, f"grounding {got} != {a.expect_grounding} for {h.get('cause')!r}")
 
+    if a.expect_worker_after_tools:
+        started = [r for r in records if r.get("kind") == "worker_started"]
+        tools_done = [r for r in records if r.get("kind") == "tool"]
+        expect(len(started) == 1, f"exactly one worker_started record (got {len(started)})")
+        if started and tools_done:
+            expect(started[0]["mono_ms"] >= tools_done[0]["mono_ms"], "worker started before the first tool finished")
+
     # Invariants for every run.
     expect(isinstance(report.get("observed_facts"), list) and len(report["observed_facts"]) >= 1,
            "report has observed_facts")
@@ -81,8 +90,7 @@ def main() -> int:
     kinds = [r.get("kind") for r in records]
     expect(kinds[:1] == ["task_started"], "trace starts with task_started")
     expect("task_finished" in kinds, "trace has task_finished")
-    expect(all(r.get("correlation_id") == report.get("correlation_id")
-               for r in records if r.get("kind") not in ("worker_stopped", "worker_start_failed")),
+    expect(all(r.get("correlation_id") == report.get("correlation_id") for r in records),
            "every task record carries the correlation id")
     t = [r["t_ms"] for r in records if "t_ms" in r]
     expect(t == sorted(t), "trace t_ms is monotonic")

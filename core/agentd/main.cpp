@@ -154,28 +154,34 @@ public:
 
     Json runTask(const Json& event) {
         const std::string taskId = "task-" + std::to_string(++taskSeq_);
-        std::unique_ptr<edgeagent::ipc::WorkerProcess> worker;
-        std::unique_ptr<edgeagent::ipc::WorkerChannel> channel;
+        const std::string* corrPtr = event.findString("correlation_id");
+        const std::string corr = corrPtr ? *corrPtr : taskId;
+        std::unique_ptr<edgeagent::ipc::SpawningChannel> channel;
         if (!opt_.worker.empty()) {
-            // On-demand worker per task (plan §3.2); lifecycle management comes in T06/T07.
-            worker = std::make_unique<edgeagent::ipc::WorkerProcess>();
-            std::string err;
-            if (worker->start(splitArgs(opt_.worker), err)) {
-                channel = std::make_unique<edgeagent::ipc::WorkerChannel>(worker->fd());
-            } else {
-                Json t = Json::object();
-                t.set("kind", Json::string("worker_start_failed")).set("task_id", Json::string(taskId));
-                t.set("error", Json::string(err));
-                tracer_.write(t);
-            }
+            // On-demand worker per task (plan §3.2), started lazily at the first model
+            // exchange, i.e. after rule-first evidence. Lifecycle management comes in T06/T07.
+            channel = std::make_unique<edgeagent::ipc::SpawningChannel>(
+                splitArgs(opt_.worker), [this, taskId, corr](bool ok, pid_t pid, const std::string& err) {
+                    Json t = Json::object();
+                    t.set("kind", Json::string(ok ? "worker_started" : "worker_start_failed"))
+                        .set("task_id", Json::string(taskId))
+                        .set("correlation_id", Json::string(corr));
+                    if (ok) {
+                        t.set("pid", Json::integer(pid));
+                    } else {
+                        t.set("error", Json::string(err));
+                    }
+                    tracer_.write(t);
+                });
         }
         edgeagent::scheduler::TaskRunner runner(opt_.task, channel.get(), tools_,
                                                 [this](const Json& r) { tracer_.write(r); });
         Json report = runner.run(event, taskId);
-        if (worker) {
+        if (channel && channel->started()) {
             Json t = Json::object();
             t.set("kind", Json::string("worker_stopped")).set("task_id", Json::string(taskId));
-            t.set("how", Json::string(worker->stop()));
+            t.set("correlation_id", Json::string(corr));
+            t.set("how", Json::string(channel->stop()));
             tracer_.write(t);
         }
         if (!opt_.reportDir.empty()) {

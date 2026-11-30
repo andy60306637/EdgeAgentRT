@@ -120,7 +120,28 @@ static void workerProcess() {
     CHECK_EQ(missing.stop(1000), std::string("exited status=127"));
 }
 
+static void spawningChannel() {
+    int starts = 0;
+    SpawningChannel ch({"sleep", "30"}, [&](bool ok, pid_t, const std::string&) { starts += ok ? 1 : 0; });
+    CHECK(!ch.started());
+    CHECK_EQ(ch.stop(), std::string(""));  // never started: nothing to stop
+    Json req = Json::object();
+    req.set("task_id", Json::string("t")).set("step", Json::integer(1));
+    CHECK(ch.exchange(req, monotonicMs() + 200).status == IoStatus::kTimeout);  // starts, then times out
+    CHECK(ch.started());
+    CHECK_EQ(starts, 1);
+    CHECK(ch.exchange(req, monotonicMs() + 100).status == IoStatus::kTimeout);  // no second start
+    CHECK_EQ(starts, 1);
+    CHECK(!ch.stop(100).empty());
+
+    // A worker that cannot run: the exchange fails instead of hanging.
+    SpawningChannel bad({"/nonexistent/worker-binary"}, nullptr);
+    CHECK(bad.exchange(req, monotonicMs() + 2000).status != IoStatus::kOk);
+    bad.stop(1000);
+}
+
 int main() {
+    spawningChannel();
     decoder();
     socketIo();
     channelDropsStale();

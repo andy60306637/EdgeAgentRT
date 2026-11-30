@@ -4,21 +4,92 @@
   "title": "agentd -> ai-worker reasoning request",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "type", "task_id", "step", "budget", "context"],
+  "required": [
+    "version",
+    "type",
+    "task_id",
+    "step",
+    "budget",
+    "context"
+  ],
   "properties": {
-    "version": { "const": 1 },
-    "type": { "const": "reasoning_request" },
-    "task_id": { "type": "string", "maxLength": 64 },
-    "step": { "type": "integer", "minimum": 1, "maximum": 8 },
+    "version": {
+      "const": 1
+    },
+    "type": {
+      "const": "reasoning_request"
+    },
+    "task_id": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "step": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8
+    },
     "budget": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["remaining_tool_calls", "deadline_ms"],
+      "required": [
+        "remaining_tool_calls",
+        "deadline_ms"
+      ],
       "properties": {
-        "remaining_tool_calls": { "type": "integer", "minimum": 0 },
-        "deadline_ms": { "type": "integer", "minimum": 0, "description": "remaining duration" }
+        "remaining_tool_calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deadline_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "remaining duration"
+        }
       }
     },
-    "context": { "type": "object" }
+    "context": {
+      "type": "object",
+      "required": [
+        "event",
+        "phase",
+        "monitor_event",
+        "observations"
+      ],
+      "properties": {
+        "event": {
+          "type": "object",
+          "description": "the triggering event (schemas/event.v1)"
+        },
+        "phase": {
+          "enum": [
+            "evidence",
+            "evidence_or_diagnosis",
+            "diagnosis"
+          ],
+          "description": "evidence: a tool call is required; diagnosis: tool budget exhausted"
+        },
+        "monitor_event": {
+          "type": "boolean",
+          "description": "raised by an agentd monitor: no_tool is not accepted on step 1"
+        },
+        "observations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "evidence_id",
+              "tool",
+              "arguments",
+              "origin",
+              "status"
+            ]
+          }
+        },
+        "last_rejection": {
+          "type": "object",
+          "description": "why agentd rejected the previous proposal (tool, arguments, reason, detail)"
+        }
+      }
+    }
   }
 }

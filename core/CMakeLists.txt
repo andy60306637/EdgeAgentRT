@@ -5,12 +5,22 @@ configure_file(include/edgeagent/version.hpp.in
 add_library(edgeagent_core
     src/version.cpp
     src/json_writer.cpp
+    src/json.cpp
     resource/src/procfs.cpp
-    resource/src/snapshot.cpp)
+    resource/src/snapshot.cpp
+    ipc/src/frame.cpp
+    ipc/src/worker.cpp
+    policy/src/proposal_policy.cpp
+    scheduler/src/task_runner.cpp
+    ${PROJECT_SOURCE_DIR}/tools/registry/src/registry.cpp)
 target_include_directories(edgeagent_core
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
         ${CMAKE_CURRENT_SOURCE_DIR}/resource/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/ipc/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/policy/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/scheduler/include
+        ${PROJECT_SOURCE_DIR}/tools/registry/include
         ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(edgeagent_core PUBLIC Threads::Threads)
 edgeagent_set_warnings(edgeagent_core)

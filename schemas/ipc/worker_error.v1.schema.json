@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "edgeagentrt/ipc/worker_error.v1",
+  "title": "ai-worker -> agentd error reply (agentd falls back to rules)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "type",
+    "task_id",
+    "step",
+    "code",
+    "message"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "type": {
+      "const": "worker_error"
+    },
+    "task_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "step": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "code": {
+      "enum": [
+        "bad_request",
+        "model_call_failed",
+        "invalid_model_output",
+        "model_unavailable"
+      ]
+    },
+    "message": {
+      "type": "string",
+      "maxLength": 300
+    }
+  }
+}

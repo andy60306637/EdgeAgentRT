@@ -3,8 +3,8 @@
 Standard library only (the target image has no pip). The schema file is the
 single source of truth (schemas/tools/readonly_tool_call.v1.schema.json).
 validate() implements only the JSON Schema subset that file uses: oneOf,
-type object/string/integer, const, enum, required, additionalProperties=false,
-minimum/maximum and maxLength. agentd performs the authoritative validation.
+type object/string/integer/array, const, enum, required,
+additionalProperties=false, minimum/maximum, maxLength, items, minItems/maxItems. agentd performs the authoritative validation.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-_TYPES = {"object": dict, "string": str, "integer": int}
+_TYPES = {"object": dict, "string": str, "integer": int, "array": list}
 
 
 def load_schema(path: str) -> dict[str, Any]:
@@ -98,6 +98,14 @@ def validate(instance: Any, schema: dict[str, Any], path: str = "$") -> list[str
             errors.append(f"{path}: {instance} > {schema['maximum']}")
     if expected == "string" and "maxLength" in schema and len(instance) > schema["maxLength"]:
         errors.append(f"{path}: longer than {schema['maxLength']}")
+    if expected == "array":
+        if "minItems" in schema and len(instance) < schema["minItems"]:
+            errors.append(f"{path}: fewer than {schema['minItems']} items")
+        if "maxItems" in schema and len(instance) > schema["maxItems"]:
+            errors.append(f"{path}: more than {schema['maxItems']} items")
+        if "items" in schema:
+            for i, item in enumerate(instance):
+                errors.extend(validate(item, schema["items"], f"{path}[{i}]"))
     if expected == "object":
         props = schema.get("properties", {})
         for key in schema.get("required", []):

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "edgeagentrt/ipc/diagnosis.v1",
+  "title": "ai-worker -> agentd diagnosis (a claim; agentd verifies evidence ids)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "type",
+    "task_id",
+    "step",
+    "hypotheses"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "type": {
+      "const": "diagnosis"
+    },
+    "task_id": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "step": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "hypotheses": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cause",
+          "confidence",
+          "evidence_ids"
+        ],
+        "properties": {
+          "cause": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "confidence": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "description": "model self-report, not a calibrated probability"
+          },
+          "evidence_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "must name evidence this task produced; unknown ids are dropped, a diagnosis citing none is rejected"
+          },
+          "missing_evidence": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        }
+      }
+    }
+  }
+}

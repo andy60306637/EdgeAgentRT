@@ -1,0 +1,156 @@
+import json
+import os
+import socket
+import struct
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+from ai_worker.__main__ import serve
+from ai_worker.ipc import MAX_FRAME_BYTES, ProtocolError, encode_frame, read_frame, write_frame
+from ai_worker.planner import LlmPlanner, MockPlanner
+from ai_worker.tools import validate
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+SCHEMAS = os.path.join(ROOT, "schemas")
+
+
+def request(phase="evidence", observations=None, event=None, monitor=True, step=1):
+    return {"version": 1, "type": "reasoning_request", "task_id": "task-1", "step": step,
+            "budget": {"remaining_tool_calls": 4, "deadline_ms": 60000},
+            "context": {"event": event or {"type": "cpu_runaway", "source": "system_monitor",
+                                           "resource_id": "system"},
+                        "phase": phase, "monitor_event": monitor, "observations": observations or []}}
+
+
+PROC_OBS = {"evidence_id": "task-1-ev1", "tool": "get_process_stats", "status": "ok",
+            "arguments": {"sort_by": "cpu", "limit": 5},
+            "data": {"sort_by": "cpu", "processes": [{"pid": 42, "comm": "burn", "cpu_pct_core": 99.5,
+                                                      "rss_kb": 1000, "threads": 1}]}}
+
+
+class FramingTest(unittest.TestCase):
+    def test_roundtrip_and_eof(self):
+        a, b = socket.socketpair()
+        write_frame(a, {"x": "請", "n": 1})
+        self.assertEqual(read_frame(b), {"x": "請", "n": 1})
+        a.close()
+        self.assertIsNone(read_frame(b))
+        b.close()
+
+    def test_limits(self):
+        with self.assertRaises(ProtocolError):
+            encode_frame("x" * MAX_FRAME_BYTES)
+        a, b = socket.socketpair()
+        a.sendall(struct.pack(">I", MAX_FRAME_BYTES + 1))
+        with self.assertRaises(ProtocolError):
+            read_frame(b)
+        a.sendall(struct.pack(">I", 10) + b"{}")
+        a.close()
+        with self.assertRaises(ProtocolError):
+            read_frame(b)
+        b.close()
+
+
+class MockPlannerTest(unittest.TestCase):
+    def test_evidence_then_diagnosis(self):
+        p = MockPlanner()
+        r1 = p.decide(request())
+        self.assertEqual((r1["type"], r1["tool"], r1["arguments"]),
+                         ("action_proposal", "get_process_stats", {"sort_by": "cpu", "limit": 5}))
+        self.assertEqual((r1["task_id"], r1["step"]), ("task-1", 1))
+        r2 = p.decide(request("evidence_or_diagnosis", [PROC_OBS], step=2))
+        self.assertEqual(r2["type"], "diagnosis")
+        self.assertEqual(r2["hypotheses"][0]["evidence_ids"], ["task-1-ev1"])
+        self.assertIn("burn", r2["hypotheses"][0]["cause"])
+
+    def test_serve_loop(self):
+        a, b = socket.socketpair()
+        t = threading.Thread(target=serve, args=(b, MockPlanner()))
+        t.start()
+        write_frame(a, request())
+        self.assertEqual(read_frame(a)["type"], "action_proposal")
+        write_frame(a, {"type": "something_else", "task_id": "x", "step": 1})
+        self.assertEqual(read_frame(a)["type"], "worker_error")
+        a.close()  # EOF -> serve returns
+        t.join(timeout=5)
+        self.assertFalse(t.is_alive())
+        b.close()
+
+
+class _FakeLlama(BaseHTTPRequestHandler):
+    reply = "{}"
+    bodies: list = []
+
+    def do_POST(self):  # noqa: N802
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        _FakeLlama.bodies.append(body)
+        out = json.dumps({"choices": [{"message": {"content": _FakeLlama.reply}}]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+
+    def log_message(self, *args):
+        pass
+
+
+class LlmPlannerTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = HTTPServer(("127.0.0.1", 0), _FakeLlama)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.planner = LlmPlanner(f"http://127.0.0.1:{cls.server.server_port}", SCHEMAS)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+
+    def test_phase_schemas(self):
+        tools_only = self.planner.output_schema("evidence", monitor_event=True)
+        names = [b["properties"]["tool"]["const"] for b in tools_only["oneOf"]]
+        self.assertNotIn("no_tool", names)  # first-step evidence, also enforced by agentd
+        self.assertIn("no_tool", [b["properties"]["tool"]["const"]
+                                  for b in self.planner.output_schema("evidence", False)["oneOf"]])
+        mixed = self.planner.output_schema("evidence_or_diagnosis", True)
+        self.assertEqual(len(mixed["oneOf"]), 4)  # 3 tools + diagnosis
+        diag_only = self.planner.output_schema("diagnosis", True)
+        self.assertIn("diagnosis", diag_only["properties"])
+        ok = {"diagnosis": {"cause": "x", "confidence": "low", "evidence_ids": ["e1"], "missing_evidence": []}}
+        self.assertEqual(validate(ok, diag_only), [])
+        self.assertNotEqual(validate({"diagnosis": {**ok["diagnosis"], "evidence_ids": []}}, diag_only), [])
+
+    def test_proposal_and_grammar_sent(self):
+        _FakeLlama.reply = '{"tool": "get_process_stats", "arguments": {"sort_by": "cpu", "limit": 3}}'
+        r = self.planner.decide(request())
+        self.assertEqual(r["type"], "action_proposal")
+        body = _FakeLlama.bodies[-1]
+        self.assertEqual(body["temperature"], 0.0)
+        self.assertEqual(body["response_format"]["type"], "json_schema")
+        self.assertIn("Phase: evidence.", body["messages"][0]["content"])
+
+    def test_diagnosis_mapping(self):
+        _FakeLlama.reply = json.dumps({"diagnosis": {"cause": "burn uses the CPU", "confidence": "high",
+                                                     "evidence_ids": ["task-1-ev1"], "missing_evidence": []}})
+        r = self.planner.decide(request("evidence_or_diagnosis", [PROC_OBS], step=2))
+        self.assertEqual(r["type"], "diagnosis")
+        self.assertEqual(r["hypotheses"][0]["evidence_ids"], ["task-1-ev1"])
+        user = _FakeLlama.bodies[-1]["messages"][1]["content"]
+        self.assertIn("burn", user)
+        self.assertNotIn("threads", user)  # observations are compacted for the prompt
+
+    def test_invalid_output_becomes_worker_error(self):
+        _FakeLlama.reply = '{"tool": "restart_service", "arguments": {}}'
+        r = self.planner.decide(request())
+        self.assertEqual((r["type"], r["code"]), ("worker_error", "invalid_model_output"))
+
+    def test_unreachable_server(self):
+        p = LlmPlanner("http://127.0.0.1:9", SCHEMAS, timeout_s=1.0)
+        r = p.decide(request())
+        self.assertEqual((r["type"], r["code"]), ("worker_error", "model_call_failed"))
+
+
+if __name__ == "__main__":
+    unittest.main()

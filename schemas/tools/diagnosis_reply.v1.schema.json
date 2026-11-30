@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "edgeagent/tools/diagnosis_reply.v1",
+  "title": "Model output: final diagnosis for the current task",
+  "description": "One hypothesis citing evidence ids from the observations. ai_worker turns it into an IPC diagnosis message; agentd keeps only evidence ids the task really produced and rejects a diagnosis that cites none.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["diagnosis"],
+  "properties": {
+    "diagnosis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cause", "confidence", "evidence_ids", "missing_evidence"],
+      "properties": {
+        "cause": { "type": "string", "maxLength": 200 },
+        "confidence": { "enum": ["low", "medium", "high"] },
+        "evidence_ids": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "type": "string", "maxLength": 48 } },
+        "missing_evidence": { "type": "array", "maxItems": 3, "items": { "type": "string", "maxLength": 120 } }
+      }
+    }
+  }
+}

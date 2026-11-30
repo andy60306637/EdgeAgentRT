@@ -167,6 +167,7 @@ Field<ProcessSummary> computeProcesses(const Sample& before, const Sample& after
         u.cpu_pct_system = u.cpu_pct_core / cpu.value.online;
         u.rss_kb = static_cast<uint64_t>(std::max<int64_t>(p.rss_pages, 0)) * pageKb;
         u.threads = p.num_threads;
+        u.starttime_ticks = p.starttime;
         s.top.push_back(std::move(u));
     }
     std::sort(s.top.begin(), s.top.end(), [](const ProcessUsage& x, const ProcessUsage& y) {

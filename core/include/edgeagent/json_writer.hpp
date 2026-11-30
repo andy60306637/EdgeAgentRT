@@ -26,6 +26,8 @@ public:
     JsonWriter& unsignedInteger(uint64_t number);
     // Non-finite values are written as null.
     JsonWriter& fixed(double number, int decimals = 2);
+    // Already-validated JSON number text (from the strict parser); written verbatim.
+    JsonWriter& numberText(std::string_view text);
     JsonWriter& boolean(bool flag);
     JsonWriter& null();
 

@@ -9,3 +9,19 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
 ### Added
 - Repository skeleton: C++17 core / agentd stub, Python ai-worker package, schemas,
   systemd unit draft, Yocto layer `meta-edgeagentrt` with kas configuration.
+- `edgeagentrt-image` builds and boots on the Orin Nano 4GB.
+  - Build fixes: pseudo backport; TMPDIR outside the repo; resource guard.
+  - Image contents: PSI, llama.cpp with CUDA, and an optional CPU frequency cap.
+- S05: procfs system snapshot collector (`edgeagent-snapshot`) with JSON evidence and schema.
+- S04: typed read-only tool surface (`schemas/tools/`), tool-selection benchmark, dev and held-out sets.
+- S06 vertical slice: `agentd --event` / `--watch-cpu` running a constrained ReAct task against an
+  on-demand Python ai-worker over a socketpair. It adds:
+  - a strict JSON reader;
+  - IPC framing with deadlines;
+  - a read-only tool registry;
+  - policy rules (typed validation, first-step evidence, service binding, duplicates, evidence ids);
+  - rule fallback on every failure path;
+  - JSONL trace and task report.
+
+### Fixed
+- `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

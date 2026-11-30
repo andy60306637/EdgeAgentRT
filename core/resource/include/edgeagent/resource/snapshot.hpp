@@ -89,6 +89,7 @@ struct ProcessUsage {
     double cpu_pct_system = 0;  // % of all online CPUs
     uint64_t rss_kb = 0;
     int64_t threads = 0;
+    uint64_t starttime_ticks = 0;  // with pid: identifies the process instance
 };
 
 struct ProcessSummary {

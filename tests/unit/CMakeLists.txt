@@ -5,7 +5,8 @@ set(EDGEAGENT_FIXTURE_DIR "${PROJECT_SOURCE_DIR}/tests/fixtures")
 function(edgeagent_unit_test name source)
     add_executable(${name} ${source})
     target_link_libraries(${name} PRIVATE edgeagent_core)
-    target_compile_definitions(${name} PRIVATE EDGEAGENT_FIXTURE_DIR="${EDGEAGENT_FIXTURE_DIR}")
+    target_compile_definitions(${name} PRIVATE EDGEAGENT_FIXTURE_DIR="${EDGEAGENT_FIXTURE_DIR}"
+                                               EDGEAGENT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     edgeagent_set_warnings(${name})
 endfunction()
 
@@ -26,3 +27,45 @@ add_test(NAME tools.snapshot.replay
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/replay_compare.cmake)
 # Live sampling on the build host: must run and exit 0.
 add_test(NAME tools.snapshot.live COMMAND edgeagent-snapshot --sample-ms 50 --top 3)
+
+edgeagent_unit_test(test_json test_json.cpp)
+add_test(NAME core.json COMMAND test_json)
+
+edgeagent_unit_test(test_ipc test_ipc.cpp)
+add_test(NAME ipc.frame_and_worker COMMAND test_ipc)
+
+edgeagent_unit_test(test_policy test_policy.cpp)
+add_test(NAME policy.proposal COMMAND test_policy)
+
+edgeagent_unit_test(test_task_runner test_task_runner.cpp)
+add_test(NAME scheduler.task_runner COMMAND test_task_runner)
+
+# S06 integration: real agentd + real Python worker (mock planner) over the IPC socket.
+find_program(EDGEAGENT_PYTHON3 python3)
+if(EDGEAGENT_PYTHON3)
+    set(_chk ${EDGEAGENT_PYTHON3} ${PROJECT_SOURCE_DIR}/tests/integration/check_report.py $<TARGET_FILE:agentd>)
+    set(_cpu ${EDGEAGENT_FIXTURE_DIR}/events/cpu_runaway.json)
+    set(_svc ${EDGEAGENT_FIXTURE_DIR}/events/service_failed_demo_worker.json)
+    set(_mock "${EDGEAGENT_PYTHON3} -m ai_worker serve --fd 3 --mock --mock-behavior")
+    add_test(NAME s06.mock_normal COMMAND ${_chk} ${_cpu} --worker "${_mock} normal"
+             --expect-outcome diagnosed --expect-source model)
+    add_test(NAME s06.rule_only COMMAND ${_chk} ${_cpu} --expect-outcome rule_diagnosis --expect-source rule)
+    add_test(NAME s06.forbidden_tool COMMAND ${_chk} ${_cpu} --worker "${_mock} garbage"
+             --expect-note invalid_call --expect-note first_step_default_tool)
+    add_test(NAME s06.first_step_no_tool COMMAND ${_chk} ${_cpu} --worker "${_mock} no_tool"
+             --expect-note first_step_requires_evidence)
+    add_test(NAME s06.fake_evidence COMMAND ${_chk} ${_cpu} --worker "${_mock} unknown_evidence"
+             --expect-outcome rule_diagnosis --expect-fallback too_many_rejections)
+    add_test(NAME s06.worker_crash COMMAND ${_chk} ${_cpu} --worker "${_mock} crash"
+             --expect-outcome rule_diagnosis --expect-fallback worker_failure)
+    add_test(NAME s06.worker_hang COMMAND ${_chk} ${_cpu} --worker "${_mock} sleep"
+             --agentd-arg=--step-timeout-ms --agentd-arg=1500
+             --expect-outcome rule_diagnosis --expect-fallback worker_timeout)
+    add_test(NAME s06.stale_reply COMMAND ${_chk} ${_cpu} --worker "${_mock} stale"
+             --agentd-arg=--step-timeout-ms --agentd-arg=1500 --expect-fallback worker_timeout)
+    add_test(NAME s06.service_binding COMMAND ${_chk} ${_svc} --worker "${_mock} wrong_service"
+             --expect-note bind_service_to_event)
+    set_tests_properties(s06.mock_normal s06.rule_only s06.forbidden_tool s06.first_step_no_tool
+                         s06.fake_evidence s06.worker_crash s06.worker_hang s06.stale_reply s06.service_binding
+                         PROPERTIES ENVIRONMENT "PYTHONPATH=${PROJECT_SOURCE_DIR}" TIMEOUT 120)
+endif()

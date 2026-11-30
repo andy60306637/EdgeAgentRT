@@ -88,7 +88,7 @@ def compact_observation(obs: dict) -> dict:
 
 class MockPlanner:
     """Deterministic planner. behavior: normal | garbage | sleep | no_tool | wrong_service |
-    unknown_evidence | error | stale | crash."""
+    unknown_evidence | vague | contradict | error | stale | crash."""
 
     def __init__(self, behavior: str = "normal") -> None:
         self.behavior = behavior
@@ -130,6 +130,10 @@ class MockPlanner:
         ids = [o["evidence_id"] for o in obs]
         if b == "unknown_evidence":
             return diagnosis(request, "mock cites evidence that does not exist", "high", ["ev-does-not-exist"])
+        if b == "vague" and ids:
+            return diagnosis(request, "High CPU usage by process(es) exceeding the threshold", "high", [ids[-1]])
+        if b == "contradict" and ids:
+            return diagnosis(request, "process 'systemd' is using most of the CPU", "high", [ids[-1]])
         if not ids:
             return diagnosis(request, "unknown: no successful evidence", "low", ["none"])
         last = compact_observation(obs[-1])
@@ -156,6 +160,10 @@ Rules:
   action (restart, reboot, kill, delete, shell command) or nothing listed applies.
 - A diagnosis must cite evidence_id values from the observations that support it, state the
   most likely cause in one sentence, and list what evidence is still missing.
+- The cause must name the specific process (its comm in quotes and its pid) or service from the
+  evidence, with the number that shows the problem, e.g. "process 'name' (pid 123) uses 98% of
+  one CPU". Never name a process or state that the evidence does not show.
+- If last_rejection is present, agentd rejected your previous answer for the reason given; fix it.
 """
 
 PHASE_TEXT = {

@@ -11,6 +11,7 @@ add_library(edgeagent_core
     ipc/src/frame.cpp
     ipc/src/worker.cpp
     policy/src/proposal_policy.cpp
+    policy/src/grounding.cpp
     scheduler/src/task_runner.cpp
     ${PROJECT_SOURCE_DIR}/tools/registry/src/registry.cpp)
 target_include_directories(edgeagent_core

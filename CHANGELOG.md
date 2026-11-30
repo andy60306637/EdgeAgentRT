@@ -23,5 +23,11 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
   - rule fallback on every failure path;
   - JSONL trace and task report.
 
+- Diagnosis grounding in agentd (`core/policy/grounding.cpp`).
+  - Each hypothesis is checked against the evidence it cites: pids, CPU and memory culprit, CPU numbers,
+    service state.
+  - Contradicted or unspecific claims are rejected, with the reason fed back to the worker.
+  - Reports gain `observed_facts` and per-hypothesis `grounding`.
+
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

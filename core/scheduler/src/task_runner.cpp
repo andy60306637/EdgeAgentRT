@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "edgeagent/ipc/frame.hpp"
+#include "edgeagent/policy/grounding.hpp"
 #include "edgeagent/policy/proposal_policy.hpp"
 #include "edgeagent/version.hpp"
 
@@ -407,7 +408,31 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
                 rejectProposal("diagnosis", Json(), "unsupported_diagnosis", err);
                 continue;
             }
-            diagnosis = std::move(clean);
+            // Grounding: the claim must agree with the evidence it cites.
+            Json obsJson = Json::array();
+            for (const auto& o : obs) obsJson.push(observationJson(o, true));
+            Json grounded = Json::array();
+            std::string groundReject, groundDetail;
+            for (const Json& h : clean.items()) {
+                policy::GroundingResult g = policy::groundHypothesis(event, h, obsJson);
+                Json hh = h;
+                hh.set("grounding", Json::object().set("status", str(g.status)).set("checks", g.checks));
+                grounded.push(std::move(hh));
+                if (groundReject.empty() && (g.status == "contradicted" || g.status == "unspecific")) {
+                    groundReject = g.status == "contradicted" ? "contradicted_by_evidence" : "unspecific_diagnosis";
+                    groundDetail = g.summary;
+                }
+            }
+            {
+                Json t = Json::object();
+                t.set("step", Json::integer(step)).set("hypotheses", grounded);
+                trace("grounding", std::move(t));
+            }
+            if (!groundReject.empty()) {
+                rejectProposal("diagnosis", Json(), groundReject, groundDetail);
+                continue;
+            }
+            diagnosis = std::move(grounded);
             diagnosisSource = "model";
             outcome = "diagnosed";
             continue;
@@ -427,6 +452,20 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
     report.set("outcome", str(outcome));
     report.set("diagnosis_source", str(diagnosisSource));
     if (!fallbackReason.empty()) report.set("fallback_reason", str(fallbackReason));
+    Json obsAll = Json::array();
+    for (const auto& o : obs) obsAll.push(observationJson(o, true));
+    if (diagnosisSource == "rule") {
+        // Rule hypotheses are built from the evidence; ground them too, for a uniform report.
+        Json grounded = Json::array();
+        for (const Json& h : diagnosis.items()) {
+            policy::GroundingResult g = policy::groundHypothesis(event, h, obsAll);
+            Json hh = h;
+            hh.set("grounding", Json::object().set("status", str(g.status)).set("checks", g.checks));
+            grounded.push(std::move(hh));
+        }
+        diagnosis = std::move(grounded);
+    }
+    report.set("observed_facts", policy::observedFacts(obsAll));
     report.set("hypotheses", diagnosis);
     Json obsArr = Json::array();
     for (const auto& o : obs) obsArr.push(observationJson(o, true));

@@ -21,7 +21,10 @@ def main() -> int:
     ap.add_argument("--expect-source")
     ap.add_argument("--expect-fallback")
     ap.add_argument("--expect-note", action="append", default=[])
+    ap.add_argument("--expect-grounding", help="grounding status every hypothesis must have")
     ap.add_argument("--agentd-arg", action="append", default=[])
+    ap.add_argument("--burn", action="store_true",
+                    help="run one `yes` burner during the task so CPU evidence has a clear culprit")
     a = ap.parse_args()
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -29,7 +32,13 @@ def main() -> int:
         cmd = [a.agentd, "--event", a.event, "--trace", trace] + a.agentd_arg
         if a.worker:
             cmd += ["--worker", a.worker]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        burner = subprocess.Popen(["yes"], stdout=subprocess.DEVNULL) if a.burn else None
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        finally:
+            if burner:
+                burner.kill()
+                burner.wait()
         if proc.returncode != 0:
             print(proc.stderr, file=sys.stderr)
             print(f"agentd exited {proc.returncode}", file=sys.stderr)
@@ -56,7 +65,14 @@ def main() -> int:
     for r in a.expect_note:
         expect(r in rules, f"policy note {r} missing (have {rules})")
 
+    if a.expect_grounding:
+        for h in report.get("hypotheses", []):
+            got = (h.get("grounding") or {}).get("status")
+            expect(got == a.expect_grounding, f"grounding {got} != {a.expect_grounding} for {h.get('cause')!r}")
+
     # Invariants for every run.
+    expect(isinstance(report.get("observed_facts"), list) and len(report["observed_facts"]) >= 1,
+           "report has observed_facts")
     ids = {o["evidence_id"] for o in report.get("observations", []) if o.get("status") == "ok"}
     expect(len(report.get("observations", [])) >= 1, "at least one tool ran")
     for h in report.get("hypotheses", []):

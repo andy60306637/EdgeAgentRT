@@ -53,6 +53,13 @@ The framing and message schemas are in `schemas/ipc/` (`frame.md`, `reasoning_re
 4. **No duplicates.** The same tool with the same arguments is rejected.
 5. **Diagnosis evidence.** Evidence ids that this task did not produce are dropped. A diagnosis citing no real
    evidence is rejected.
+6. **Diagnosis grounding** (`policy/grounding.cpp`). Each hypothesis is checked against the evidence it cites:
+   pids, the CPU or memory culprit, CPU numbers and service state.
+   - `contradicted` or `unspecific` hypotheses are rejected, and the failing check's text goes back to the
+     model.
+   - Reports carry `observed_facts` (from evidence, no model) and per-hypothesis `grounding`.
+
+   See `docs/experiments/2026-11-30-diagnosis-grounding.md`.
 
 Rejections are fed back to the model through `last_rejection`. After `max_rejections` (default 2), the task
 falls back to rules.
@@ -66,7 +73,7 @@ falls back to rules.
 | worker silent past `step_timeout_ms` | rule path; the stuck worker is terminated | `worker_timeout` |
 | replies for the wrong (task_id, step) | dropped and counted; times out if no valid reply | `worker_timeout` |
 | `worker_error` reply (e.g. model call failed, invalid model output) | rule path | `worker_error` |
-| too many rejected proposals or diagnoses | rule diagnosis over the evidence gathered so far | `too_many_rejections` |
+| too many rejected proposals or diagnoses (incl. contradicted/unspecific) | rule diagnosis over the evidence gathered so far | `too_many_rejections` |
 | task deadline | rule path with whatever evidence exists | `task_deadline` |
 | model gives up after collecting evidence (`no_tool` on step > 1) | rule diagnosis | `model_gave_up` |
 
@@ -94,4 +101,5 @@ The task report (`type: task_report`) repeats the observations and policy notes 
   and the model lifecycle come in T06 and T07.
 - **Recovery tools.** The action-helper and L2 tools (T05). The slice is read-only end to end.
 - **Monitors.** Memory and service monitors (T04). Only the CPU monitor (`agentd --watch-cpu`) exists.
-- **Grounding.** Diagnosis grounding beyond evidence-id existence: see the S06 experiment write-up.
+- **Grounding beyond keywords.** Grounding uses English keyword and number checks over the current tools.
+  Measuring diagnosis accuracy (F01–F03 ground truth, held-out) is next.

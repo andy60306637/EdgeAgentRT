@@ -37,6 +37,9 @@ add_test(NAME ipc.frame_and_worker COMMAND test_ipc)
 edgeagent_unit_test(test_policy test_policy.cpp)
 add_test(NAME policy.proposal COMMAND test_policy)
 
+edgeagent_unit_test(test_grounding test_grounding.cpp)
+add_test(NAME policy.grounding COMMAND test_grounding)
+
 edgeagent_unit_test(test_task_runner test_task_runner.cpp)
 add_test(NAME scheduler.task_runner COMMAND test_task_runner)
 
@@ -47,12 +50,13 @@ if(EDGEAGENT_PYTHON3)
     set(_cpu ${EDGEAGENT_FIXTURE_DIR}/events/cpu_runaway.json)
     set(_svc ${EDGEAGENT_FIXTURE_DIR}/events/service_failed_demo_worker.json)
     set(_mock "${EDGEAGENT_PYTHON3} -m ai_worker serve --fd 3 --mock --mock-behavior")
-    add_test(NAME s06.mock_normal COMMAND ${_chk} ${_cpu} --worker "${_mock} normal"
-             --expect-outcome diagnosed --expect-source model)
-    add_test(NAME s06.rule_only COMMAND ${_chk} ${_cpu} --expect-outcome rule_diagnosis --expect-source rule)
-    add_test(NAME s06.forbidden_tool COMMAND ${_chk} ${_cpu} --worker "${_mock} garbage"
+    add_test(NAME s06.mock_normal COMMAND ${_chk} ${_cpu} --burn --worker "${_mock} normal"
+             --expect-outcome diagnosed --expect-source model --expect-grounding consistent)
+    add_test(NAME s06.rule_only COMMAND ${_chk} ${_cpu} --burn --expect-outcome rule_diagnosis --expect-source rule
+             --expect-grounding consistent)
+    add_test(NAME s06.forbidden_tool COMMAND ${_chk} ${_cpu} --burn --worker "${_mock} garbage"
              --expect-note invalid_call --expect-note first_step_default_tool)
-    add_test(NAME s06.first_step_no_tool COMMAND ${_chk} ${_cpu} --worker "${_mock} no_tool"
+    add_test(NAME s06.first_step_no_tool COMMAND ${_chk} ${_cpu} --burn --worker "${_mock} no_tool"
              --expect-note first_step_requires_evidence)
     add_test(NAME s06.fake_evidence COMMAND ${_chk} ${_cpu} --worker "${_mock} unknown_evidence"
              --expect-outcome rule_diagnosis --expect-fallback too_many_rejections)
@@ -65,7 +69,12 @@ if(EDGEAGENT_PYTHON3)
              --agentd-arg=--step-timeout-ms --agentd-arg=1500 --expect-fallback worker_timeout)
     add_test(NAME s06.service_binding COMMAND ${_chk} ${_svc} --worker "${_mock} wrong_service"
              --expect-note bind_service_to_event)
+    add_test(NAME grounding.vague_diagnosis COMMAND ${_chk} ${_cpu} --burn --worker "${_mock} vague"
+             --expect-note unspecific_diagnosis --expect-outcome rule_diagnosis --expect-grounding consistent)
+    add_test(NAME grounding.contradicted_diagnosis COMMAND ${_chk} ${_cpu} --burn --worker "${_mock} contradict"
+             --expect-note contradicted_by_evidence --expect-outcome rule_diagnosis --expect-grounding consistent)
     set_tests_properties(s06.mock_normal s06.rule_only s06.forbidden_tool s06.first_step_no_tool
                          s06.fake_evidence s06.worker_crash s06.worker_hang s06.stale_reply s06.service_binding
+                         grounding.vague_diagnosis grounding.contradicted_diagnosis
                          PROPERTIES ENVIRONMENT "PYTHONPATH=${PROJECT_SOURCE_DIR}" TIMEOUT 120)
 endif()

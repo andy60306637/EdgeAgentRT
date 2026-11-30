@@ -63,5 +63,6 @@ RDEPENDS:${PN}-ai-worker = " \
 "
 
 SYSTEMD_SERVICE:${PN} = "agentd.service"
-# Disabled until agentd implements sd_notify/watchdog (M5).
-SYSTEMD_AUTO_ENABLE:${PN} = "disable"
+# Type=notify with a thread-aware watchdog since T09 (2026-12-01): enabled at boot.
+# Experiments that run their own agentd stop this unit first.
+SYSTEMD_AUTO_ENABLE:${PN} = "enable"

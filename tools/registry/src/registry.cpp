@@ -98,16 +98,22 @@ std::vector<std::string> validateCall(const std::string& tool, const Json& argum
     return errors;
 }
 
-ToolResult SystemctlQuery::query(const std::string& unit, int64_t deadlineMs) {
-    ToolResult r;
+const std::vector<std::string>& allowListedServices() {
+    return findTool("get_service_status")->args.front().values;
+}
+
+CommandResult runCapture(const std::vector<std::string>& argv, int64_t deadlineMs, const ipc::CancelToken* cancel,
+                         std::size_t maxBytes) {
+    CommandResult r;
+    if (argv.empty()) {
+        r.error = "empty command";
+        return r;
+    }
     int pipefd[2];
     if (pipe2(pipefd, O_CLOEXEC) != 0) {
         r.error = std::string("pipe: ") + std::strerror(errno);
         return r;
     }
-    const std::vector<std::string> argv = {systemctl_, "show", unit, "--no-pager",
-                                           "-p", "LoadState",  "-p", "ActiveState", "-p", "SubState",
-                                           "-p", "Result",     "-p", "ExecMainStatus", "-p", "NRestarts"};
     std::vector<char*> args;
     for (const auto& a : argv) args.push_back(const_cast<char*>(a.c_str()));
     args.push_back(nullptr);
@@ -133,44 +139,59 @@ ToolResult SystemctlQuery::query(const std::string& unit, int64_t deadlineMs) {
         _exit(127);
     }
     close(pipefd[1]);
-    std::string out;
-    bool timedOut = false;
-    bool cancelled = false;
     for (;;) {
-        if (cancel_ && cancel_->cancelled()) {
-            cancelled = true;
+        if (cancel && cancel->cancelled()) {
+            r.cancelled = true;
             break;
         }
         const int64_t left = deadlineMs - ipc::monotonicMs();
         if (left <= 0) {
-            timedOut = true;
+            r.timed_out = true;
             break;
         }
-        pollfd p[2] = {{pipefd[0], POLLIN, 0}, {cancel_ ? cancel_->fd() : -1, POLLIN, 0}};
-        const nfds_t nfds = (cancel_ && cancel_->fd() >= 0) ? 2 : 1;
-        const int pr = poll(p, nfds, static_cast<int>(std::min<int64_t>(left, cancel_ && nfds == 1 ? 50 : 1000)));
+        pollfd p[2] = {{pipefd[0], POLLIN, 0}, {cancel ? cancel->fd() : -1, POLLIN, 0}};
+        const nfds_t nfds = (cancel && cancel->fd() >= 0) ? 2 : 1;
+        const int pr = poll(p, nfds, static_cast<int>(std::min<int64_t>(left, cancel && nfds == 1 ? 50 : 1000)));
         if (pr < 0 && errno != EINTR) break;
         if (pr <= 0) continue;
         if (nfds == 2 && (p[1].revents & POLLIN)) continue;  // cancelled: handled at the top
         if (!(p[0].revents & (POLLIN | POLLHUP | POLLERR))) continue;
-        char buf[1024];
+        char buf[4096];
         const ssize_t n = read(pipefd[0], buf, sizeof(buf));
         if (n <= 0) break;
-        if (out.size() < 8192) out.append(buf, static_cast<size_t>(n));
+        if (r.out.size() < maxBytes) {
+            r.out.append(buf, std::min<std::size_t>(static_cast<std::size_t>(n), maxBytes - r.out.size()));
+        }
     }
     close(pipefd[0]);
-    if (timedOut || cancelled) kill(pid, SIGKILL);
+    if (r.timed_out || r.cancelled) kill(pid, SIGKILL);
     int status = 0;
     while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
     }
-    if (cancelled) return cancelledResult();
-    if (timedOut) {
+    r.exited = WIFEXITED(status);
+    r.exit_code = r.exited ? WEXITSTATUS(status) : -1;
+    return r;
+}
+
+ToolResult SystemctlQuery::query(const std::string& unit, int64_t deadlineMs) {
+    ToolResult r;
+    const std::vector<std::string> argv = {systemctl_, "show", unit, "--no-pager",
+                                           "-p", "LoadState",  "-p", "ActiveState", "-p", "SubState",
+                                           "-p", "Result",     "-p", "ExecMainStatus", "-p", "NRestarts"};
+    const CommandResult c = runCapture(argv, deadlineMs, cancel_, 8192);
+    if (!c.error.empty()) {
+        r.error = c.error;
+        return r;
+    }
+    if (c.cancelled) return cancelledResult();
+    if (c.timed_out) {
         r.status = "timeout";
         r.error = "systemctl did not answer before the deadline";
         return r;
     }
-    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-        r.status = WIFEXITED(status) && WEXITSTATUS(status) == 127 ? "unsupported" : "error";
+    const std::string& out = c.out;
+    if (!c.exited || c.exit_code != 0) {
+        r.status = c.exited && c.exit_code == 127 ? "unsupported" : "error";
         r.error = "systemctl failed";
         return r;
     }

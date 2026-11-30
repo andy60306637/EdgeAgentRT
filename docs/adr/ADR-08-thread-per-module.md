@@ -101,6 +101,14 @@ freezing monitoring. The developer is fluent with threads and condition variable
   - Monitor-driven F01 and F02, and F03 through the intake: 9/9 diagnosed, exactly one task per fault.
   - SIGTERM during a live model exchange under a 1004-event storm: exit in 338 ms. Queue high-water 32/32, and the
     accounting is exact.
+- **T04/T09 (2026-12-01).** `docs/experiments/2026-12-01-t04-t09-service-watchdog.md`.
+  - A services thread was added.
+  - The watchdog is fed only while every module thread is within its health budget.
+    - On the host, a monitor stuck in `open()` withholds the feed exactly at its 2.6 s budget, and the feed
+      resumes after the monitor recovers.
+    - On the device, a frozen agentd was killed by systemd's 30 s watchdog and restarted.
+  - The notifier unsets `NOTIFY_SOCKET` before any thread starts, so no child can feed the watchdog on agentd's
+    behalf. This was found on the device.
 - **Lock discipline as built.**
   - The queue mutex is never held across I/O.
   - The trace writer's mutex is the only lock held across a write, and no other lock is held while tracing.

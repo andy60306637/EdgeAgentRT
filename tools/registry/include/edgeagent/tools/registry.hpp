@@ -44,6 +44,19 @@ struct ToolResult {
     std::string error;
 };
 
+// Runs argv (no shell, fixed argv), captures stdout up to maxBytes, and kills the child
+// at the deadline or on cancel. Shared by the service tool and the service monitor.
+struct CommandResult {
+    std::string out;
+    std::string error;      // set when the command could not be started (pipe/fork)
+    bool exited = false;    // exited normally (exit_code valid)
+    int exit_code = -1;     // 127: not found / exec failed
+    bool timed_out = false;
+    bool cancelled = false;
+};
+CommandResult runCapture(const std::vector<std::string>& argv, int64_t deadlineMs, const ipc::CancelToken* cancel,
+                         std::size_t maxBytes = 65536);
+
 // systemd unit state, behind an interface so tests need no systemd.
 class ServiceQuery {
 public:
@@ -62,6 +75,9 @@ private:
     std::string systemctl_;
     const ipc::CancelToken* cancel_;
 };
+
+// The allow-listed units of get_service_status (also the units the service monitor watches).
+const std::vector<std::string>& allowListedServices();
 
 class ToolExecutor {
 public:

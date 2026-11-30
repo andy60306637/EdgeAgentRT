@@ -53,6 +53,7 @@ bool normaliseEvent(Json& event, uint64_t seq, std::string& error);
 struct AgentConfig {
     std::string procRoot = "/proc";
     std::string worker;  // "" = rule-only
+    std::string systemctl = "systemctl";  // also used by the service monitor
     scheduler::TaskConfig task;
 };
 
@@ -69,6 +70,10 @@ private:
     const ipc::CancelToken* cancel_;
     tools::SystemctlQuery services_;
     tools::ToolExecutor tools_;
+    // Task ids are "task-<run>-<seq>". <run> is the agentd start time (base36 ms), so ids
+    // and report files (<report-dir>/<task_id>.json) stay unique across restarts:
+    // with a bare counter, a restarted agentd overwrote the previous run's reports.
+    std::string runId_;
     uint64_t taskSeq_ = 0;
 };
 

@@ -6,6 +6,9 @@
   daemon_check.py AGENTD cpu_monitor   the CPU monitor detects real load and runs a task
   daemon_check.py AGENTD fifo_safety   a non-FIFO or shared path is refused
   daemon_check.py AGENTD idle          no events: health records only, clean stop
+  daemon_check.py AGENTD service       service monitor: failed_at_start, entered_failed, restarted (fake systemctl)
+  daemon_check.py AGENTD watchdog      sd_notify: READY=1, periodic WATCHDOG=1, STOPPING=1 (fake NOTIFY_SOCKET)
+  daemon_check.py AGENTD watchdog_stall  a monitor stuck in open() stops the watchdog; it resumes after
 
 Each scenario prints what failed and exits non-zero on any failure.
 """
@@ -15,9 +18,11 @@ from __future__ import annotations
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 PY = sys.executable
@@ -50,11 +55,12 @@ def wait_for(pred, timeout: float, step: float = 0.05) -> bool:
     return False
 
 
-def start(agentd: str, tmp: str, extra: list[str]) -> tuple[subprocess.Popen, str, str]:
+def start(agentd: str, tmp: str, extra: list[str], env: dict | None = None) -> tuple[subprocess.Popen, str, str]:
     trace = os.path.join(tmp, "trace.jsonl")
     fifo = os.path.join(tmp, "events.fifo")
     cmd = [agentd, "--daemon", "--trace", trace, "--event-fifo", fifo, "--health-interval-s", "1"] + extra
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            env={**os.environ, **(env or {})})
     if not wait_for(lambda: os.path.exists(fifo), 5):
         proc.kill()
         raise SystemExit("agentd did not create the FIFO")
@@ -75,7 +81,7 @@ def stop(proc: subprocess.Popen, limit_s: float) -> tuple[int, str, str, float]:
     return proc.returncode, out, err, elapsed
 
 
-def common_checks(records: list[dict], out: str, rc: int) -> dict:
+def common_checks(records: list[dict], out: str, rc: int, allow_degraded: bool = False) -> dict:
     expect(rc == 0, f"exit code {rc}")
     kinds = [r["kind"] for r in records]
     expect(kinds[:1] == ["agentd_started"], "trace starts with agentd_started")
@@ -96,7 +102,7 @@ def common_checks(records: list[dict], out: str, rc: int) -> dict:
     for name, t in st["threads"].items():
         expect(t["state"] == "finished", f"thread {name} not finished: {t['state']}")
     for r in records:
-        if r["kind"] == "health":
+        if r["kind"] == "health" and not allow_degraded:
             expect(r["status"] == "ok", f"health degraded: {r['threads']}")
     reports = [json.loads(line) for line in out.splitlines() if line.strip()]
     expect(len(reports) == st["tasks_run"], f"{len(reports)} reports for {st['tasks_run']} tasks")
@@ -237,13 +243,177 @@ def idle(agentd: str) -> None:
                 expect(set(health[-1]["threads"]) == {"monitor", "intake", "scheduler"}, "all threads report health")
 
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEMO = "edgeagent-demo-worker.service"
+FAN = "nvfancontrol.service"
+
+
+def write_unit(state_dir: str, unit: str, active: str, restarts: int = 0) -> None:
+    body = (f"Id={unit}\nLoadState=loaded\nActiveState={active}\nSubState={active}\n"
+            f"Result={'exit-code' if active == 'failed' else 'success'}\nExecMainStatus={3 if active == 'failed' else 0}\n"
+            f"ExecMainCode=1\nNRestarts={restarts}\n")
+    tmp = os.path.join(state_dir, unit + ".tmp")
+    with open(tmp, "w", encoding="ascii") as f:
+        f.write(body)
+    os.replace(tmp, os.path.join(state_dir, unit))  # atomic: a poll never sees half a file
+
+
+def service(agentd: str) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        state = os.path.join(tmp, "units")
+        os.mkdir(state)
+        write_unit(state, DEMO, "active")
+        write_unit(state, FAN, "failed")  # already failed when agentd starts
+        proc, trace, _ = start(agentd, tmp, ["--monitors", "service", "--service-interval-ms", "300",
+                                             "--systemctl", os.path.join(HERE, "fake_systemctl.sh"),
+                                             "--watch-units", f"{DEMO},{FAN}"],
+                               env={"FAKE_SYSTEMCTL_STATE": state})
+        done = lambda n: lambda: sum(r["kind"] == "task_finished" for r in read_trace(trace)) >= n  # noqa: E731
+        expect(wait_for(done(1), 15), "failed_at_start raised a task")
+        write_unit(state, DEMO, "failed")
+        expect(wait_for(done(2), 15), "entered_failed raised a task")
+        time.sleep(1.5)  # ~5 polls of a unit that stays failed: no new event
+        expect(sum(r["kind"] == "task_finished" for r in read_trace(trace)) == 2, "a unit that stays failed is silent")
+        write_unit(state, DEMO, "active", restarts=1)  # Restart=on-failure brought it back
+        expect(wait_for(done(3), 15), "restarted raised a task")
+        rc, out, _, _ = stop(proc, 3.0)
+        records = read_trace(trace)
+        st = common_checks(records, out, rc)
+        if not st:
+            return
+        started = [r["event"] for r in records if r["kind"] == "task_started"]
+        got = [(e["resource_id"], e["data"]["trigger"], e["source"]) for e in started]
+        expect(got == [(FAN, "failed_at_start", "service_monitor"), (DEMO, "entered_failed", "service_monitor"),
+                       (DEMO, "restarted", "service_monitor")], f"service events: {got}")
+        reps = st["_reports"]
+        if len(reps) >= 2:
+            cause = reps[1]["hypotheses"][0]["cause"]
+            expect(cause.startswith(f"service {DEMO} is failed/failed"), f"rule diagnosis of the failed unit: {cause}")
+        expect(st["service_events"] == 3, f"service_events {st['service_events']}")
+        expect(st["service_poll_errors"] == 0, "no poll errors")
+
+
+class NotifyListener:
+    """A datagram socket standing in for systemd's NOTIFY_SOCKET."""
+
+    def __init__(self, path: str) -> None:
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.sock.bind(path)
+        self.sock.settimeout(0.1)
+        self.messages: list[tuple[float, str]] = []
+        self.running = True
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def _run(self) -> None:
+        while self.running:
+            try:
+                data = self.sock.recv(4096)
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            for line in data.decode().split("\n"):
+                self.messages.append((time.monotonic(), line))
+
+    def close(self) -> None:
+        self.running = False
+        self.thread.join()
+        self.sock.close()
+
+    def count(self, msg: str, since: float = 0.0) -> int:
+        return sum(1 for t, m in self.messages if m == msg and t >= since)
+
+
+def watchdog(agentd: str) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        sock = os.path.join(tmp, "notify")
+        lis = NotifyListener(sock)
+        state = os.path.join(tmp, "units")
+        os.mkdir(state)
+        envlog = os.path.join(tmp, "child-env.log")
+        proc, trace, _ = start(agentd, tmp, ["--monitors", "cpu,memory,service", "--sample-interval-ms", "200",
+                                             "--cpu-threshold", "100", "--mem-available-pct", "1",
+                                             "--service-interval-ms", "300",
+                                             "--systemctl", os.path.join(HERE, "fake_systemctl.sh")],
+                               env={"NOTIFY_SOCKET": sock, "WATCHDOG_USEC": "800000",
+                                    "FAKE_SYSTEMCTL_STATE": state, "FAKE_SYSTEMCTL_ENVLOG": envlog})
+        time.sleep(2.0)
+        rc, out, _, _ = stop(proc, 2.0)
+        time.sleep(0.2)
+        lis.close()
+        msgs = [m for _, m in lis.messages]
+        expect(msgs[:1] == ["READY=1"], f"READY=1 first: {msgs[:3]}")
+        expect(lis.count("WATCHDOG=1") >= 6, f"fed every 200 ms ({lis.count('WATCHDOG=1')} in ~2 s)")
+        expect("STOPPING=1" in msgs, "STOPPING=1 on stop")
+        expect(not any(m.startswith("STATUS=degraded") for m in msgs), "never degraded")
+        # Children (here the service monitor's systemctl) must not inherit NOTIFY_SOCKET/WATCHDOG_*:
+        # on the device, inherited sockets let systemctl children send notifications as agentd.
+        lines = open(envlog, encoding="ascii").read().split() if os.path.exists(envlog) else []
+        expect("ran" in lines, "the service monitor ran its systemctl")
+        expect(all(x == "ran" for x in lines), f"child inherited the notify environment: {set(lines) - {'ran'}}")
+        st = common_checks(read_trace(trace), out, rc)
+        if st:
+            expect(st["watchdog"]["interval_ms"] == 800 and st["watchdog"]["withheld"] == 0,
+                   f"watchdog accounting {st['watchdog']}")
+
+
+PROC_STAT = "cpu  100 0 100 1000 0 0 0 0 0 0\ncpu0 100 0 100 1000 0 0 0 0 0 0\n"
+
+
+def watchdog_stall(agentd: str) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        proc_root = os.path.join(tmp, "proc")
+        os.mkdir(proc_root)
+        stat_fifo = os.path.join(proc_root, "stat")
+        os.mkfifo(stat_fifo)  # open(O_RDONLY) blocks until a writer appears: a real stuck syscall
+        sock = os.path.join(tmp, "notify")
+        lis = NotifyListener(sock)
+        proc, trace, _ = start(agentd, tmp, ["--monitors", "cpu", "--sample-interval-ms", "200",
+                                             "--proc-root", proc_root],
+                               env={"NOTIFY_SOCKET": sock, "WATCHDOG_USEC": "1000000"})
+        # Monitor budget is 3 x 200 ms + 2 s = 2.6 s: fed until then, withheld after.
+        degraded = wait_for(lambda: any(m.startswith("STATUS=degraded") for _, m in lis.messages), 8)
+        expect(degraded, "watchdog withheld for the stuck monitor")
+        t_deg = next((t for t, m in lis.messages if m.startswith("STATUS=degraded")), time.monotonic())
+        status = next((m for _, m in lis.messages if m.startswith("STATUS=degraded")), "")
+        expect("monitor" in status, f"stalled thread named: {status}")
+        expect(lis.count("WATCHDOG=1") >= 2, "fed before the stall budget ran out")
+        time.sleep(1.5)
+        expect(lis.count("WATCHDOG=1", since=t_deg + 0.05) == 0, "no WATCHDOG=1 while stalled")
+        # Unstick: become the writer (unblocks the open), swap in a regular file for later reads.
+        fd = os.open(stat_fifo, os.O_WRONLY)
+        regular = os.path.join(proc_root, "stat.new")
+        with open(regular, "w", encoding="ascii") as f:
+            f.write(PROC_STAT)
+        os.replace(regular, stat_fifo)
+        os.write(fd, PROC_STAT.encode())
+        os.close(fd)
+        t_fix = time.monotonic()
+        resumed = wait_for(lambda: lis.count("WATCHDOG=1", since=t_fix) >= 2, 5)
+        expect(resumed, "watchdog resumed once the monitor progressed")
+        rc, out, _, _ = stop(proc, 3.0)
+        time.sleep(0.2)
+        lis.close()
+        records = read_trace(trace)
+        st = common_checks(records, out, rc, allow_degraded=True)
+        withheld = [r for r in records if r["kind"] == "watchdog_withheld"]
+        expect(len(withheld) == 1 and withheld[0]["stalled"] == ["monitor"], f"watchdog_withheld: {withheld}")
+        expect(any(r["kind"] == "watchdog_resumed" for r in records), "watchdog_resumed traced")
+        degraded_health = [r for r in records if r["kind"] == "health" and r["status"] == "degraded"]
+        expect(len(degraded_health) >= 1, "a health record showed the degraded state")
+        if st:
+            expect(st["watchdog"]["withheld"] >= 4, f"withheld checks counted ({st['watchdog']})")
+        print(f"watchdog_stall: degraded after {t_deg - lis.messages[0][0]:.2f} s from READY; resumed")
+
+
 def main() -> int:
     if len(sys.argv) != 3:
         print(__doc__, file=sys.stderr)
         return 2
     agentd, scenario = sys.argv[1], sys.argv[2]
     {"storm": storm, "shutdown": shutdown, "cpu_monitor": cpu_monitor, "fifo_safety": fifo_safety,
-     "idle": idle}[scenario](agentd)
+     "idle": idle, "service": service, "watchdog": watchdog, "watchdog_stall": watchdog_stall}[scenario](agentd)
     for e in errors:
         print("FAIL:", e, file=sys.stderr)
     return 1 if errors else 0

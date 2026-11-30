@@ -1,0 +1,23 @@
+#!/bin/sh
+# Test stand-in for `systemctl show ... UNIT...`: prints, for each *.service argument,
+# the state file $FAKE_SYSTEMCTL_STATE/UNIT (KEY=VALUE lines), or not-found.
+# With $FAKE_SYSTEMCTL_ENVLOG set, it also appends any NOTIFY_SOCKET/WATCHDOG_* it inherited.
+[ "$1" = "show" ] || exit 1
+if [ -n "$FAKE_SYSTEMCTL_ENVLOG" ]; then
+    env | grep -E '^(NOTIFY_SOCKET|WATCHDOG_)' >> "$FAKE_SYSTEMCTL_ENVLOG"
+    echo "ran" >> "$FAKE_SYSTEMCTL_ENVLOG"
+fi
+first=1
+for a in "$@"; do
+    case "$a" in
+        *.service)
+            [ "$first" -eq 1 ] || echo
+            first=0
+            if [ -f "$FAKE_SYSTEMCTL_STATE/$a" ]; then
+                cat "$FAKE_SYSTEMCTL_STATE/$a"
+            else
+                printf 'Id=%s\nLoadState=not-found\nActiveState=inactive\n' "$a"
+            fi
+            ;;
+    esac
+done

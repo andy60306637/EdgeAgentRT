@@ -91,8 +91,9 @@ if(EDGEAGENT_PYTHON3)
                          PROPERTIES ENVIRONMENT "PYTHONPATH=${PROJECT_SOURCE_DIR}" TIMEOUT 120)
 
     # M2-3: the threaded daemon (storm, stop mid-task, real CPU monitor, FIFO safety, idle health).
+    # T04/T09: service monitor (fake systemctl), sd_notify watchdog, watchdog withheld on a stalled thread.
     set(_daemon ${EDGEAGENT_PYTHON3} ${PROJECT_SOURCE_DIR}/tests/integration/daemon_check.py $<TARGET_FILE:agentd>)
-    foreach(_scenario storm shutdown cpu_monitor fifo_safety idle)
+    foreach(_scenario storm shutdown cpu_monitor fifo_safety idle service watchdog watchdog_stall)
         add_test(NAME daemon.${_scenario} COMMAND ${_daemon} ${_scenario})
         set_tests_properties(daemon.${_scenario} PROPERTIES ENVIRONMENT "PYTHONPATH=${PROJECT_SOURCE_DIR}" TIMEOUT 120)
     endforeach()

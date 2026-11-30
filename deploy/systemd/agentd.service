@@ -1,20 +1,33 @@
-# Draft unit. Hardening values must be verified on the Jetson image (plan §6.2);
-# never "fix" a sandbox failure by switching to root.
+# agentd as a resident service (M2, T09). Hardening values are verified on the Jetson
+# image (docs/experiments/2026-12-01-t04-t09-service-watchdog.md); never "fix" a sandbox
+# failure by switching to root (plan §6.2).
+#
+# Rule-only by default: the ai-worker and llama-server lifecycle comes with T06/T07.
+# Experiments that start their own agentd must stop this unit first.
 [Unit]
 Description=EdgeAgentRT control plane (agentd)
-After=network.target systemd-journald.service
+After=systemd-journald.service dbus.service
+# Crash-loop guard: at most 5 starts in 5 minutes, then the unit stays failed.
 StartLimitIntervalSec=300
 StartLimitBurst=5
 
 [Service]
-# TODO(M5): switch to Type=notify + WatchdogSec once sd_notify/health monitor exists.
-Type=simple
-ExecStart=/usr/bin/agentd
-User=edgeagent
-Group=edgeagent
+# READY=1 after all module threads run; WATCHDOG=1 only while none of them is stalled
+# (ADR-08). A stalled thread, a hang or a crash ends in a restart.
+Type=notify
+NotifyAccess=main
+WatchdogSec=30s
+TimeoutStartSec=30s
+TimeoutStopSec=15s
 Restart=on-failure
 RestartSec=5s
 
+# Trace records go to stderr, i.e. the journal (rotated by journald). Reports go to the
+# state directory; their rotation comes with T08.
+ExecStart=/usr/bin/agentd --daemon --report-dir /var/lib/edgeagent --event-fifo /run/edgeagent/events.fifo
+
+User=edgeagent
+Group=edgeagent
 RuntimeDirectory=edgeagent
 RuntimeDirectoryMode=0750
 StateDirectory=edgeagent

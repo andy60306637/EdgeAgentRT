@@ -19,6 +19,8 @@ add_library(edgeagent_core
     runtime/src/health.cpp
     runtime/src/agent.cpp
     runtime/src/daemon.cpp
+    runtime/src/service_watch.cpp
+    runtime/src/notify.cpp
     ${PROJECT_SOURCE_DIR}/tools/registry/src/registry.cpp)
 target_include_directories(edgeagent_core
     PUBLIC

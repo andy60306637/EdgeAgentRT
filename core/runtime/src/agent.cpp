@@ -86,15 +86,33 @@ bool normaliseEvent(Json& event, uint64_t seq, std::string& error) {
     return true;
 }
 
+namespace {
+
+std::string base36(uint64_t v) {
+    const char* digits = "0123456789abcdefghijklmnopqrstuvwxyz";
+    std::string out;
+    do {
+        out.insert(out.begin(), digits[v % 36]);
+        v /= 36;
+    } while (v);
+    return out;
+}
+
+}  // namespace
+
 Agent::Agent(AgentConfig config, Tracer& tracer, const ipc::CancelToken* cancel)
     : config_(std::move(config)),
       tracer_(tracer),
       cancel_(cancel),
-      services_("systemctl", cancel),
-      tools_(config_.procRoot, &services_, cancel) {}
+      services_(config_.systemctl, cancel),
+      tools_(config_.procRoot, &services_, cancel) {
+    timespec ts{};
+    clock_gettime(CLOCK_REALTIME, &ts);
+    runId_ = base36(static_cast<uint64_t>(ts.tv_sec) * 1000 + static_cast<uint64_t>(ts.tv_nsec / 1000000));
+}
 
 Json Agent::runTask(const Json& event) {
-    const std::string taskId = "task-" + std::to_string(++taskSeq_);
+    const std::string taskId = "task-" + runId_ + "-" + std::to_string(++taskSeq_);
     const std::string* corrPtr = event.findString("correlation_id");
     const std::string corr = corrPtr ? *corrPtr : taskId;
     std::unique_ptr<ipc::SpawningChannel> channel;

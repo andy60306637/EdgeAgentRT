@@ -54,6 +54,13 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
 - M2-4, on the device: idle agentd at 0.67 % of one core and 1.6 MiB RSS. F01, F02 and F03 diagnosed end to end,
   9/9. SIGTERM during a model exchange under a 1004-event storm exits in 338 ms with exact queue accounting.
   See `docs/experiments/2026-12-01-m2-daemon-on-device.md`.
+- T04: a service monitor thread. It raises `service_failed` on `failed_at_start`, `entered_failed` or
+  `restarted`. Options: `--service-interval-ms`, `--watch-units`, `--systemctl`; `--monitors` now accepts
+  `service`. `tools::runCapture` is shared by the service tool and the monitor.
+- T09: sd_notify without libsystemd: READY, STATUS and STOPPING, plus WATCHDOG=1 only while no thread is stalled.
+  `deploy/systemd/agentd.service` is now `Type=notify` with `WatchdogSec=30s`, and the recipe enables it.
+- Fixed: children no longer inherit `NOTIFY_SOCKET`/`WATCHDOG_*`. Task ids are `task-<run>-<n>`, so a restart no
+  longer overwrites earlier reports.
 
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

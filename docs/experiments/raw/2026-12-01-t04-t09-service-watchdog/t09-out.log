@@ -1,0 +1,18 @@
+=== T09 start start
+=== T09 start done: {"systemctl_start_rc": 0, "systemctl_start_ms": 64, "props": {"Type": "notify", "WatchdogUSec": "30s", "MainPID": "6840", "StatusText": "running", "NRestarts": "0", "User": "edgeagent", "ActiveState": "active", "SubState": "running"}, "child_notifications": ["agentd.service: Got notification message
+=== T09 idle start
+=== T09 idle done: {"elapsed_s": 300.0, "cgroup_cpu_pct_single_core": 1.258, "agentd_cpu_pct_single_core": 0.61, "agentd_rss_kib": 3504, "cgroup_memory_current": "1163264", "health_status": "ok", "watchdog": {"interval_ms": 30000, "fed": 40, "withheld": 0}, "service_poll_errors": 0, "tasks_run": 0}
+=== T09 f03 start
+f03 True 2850 3132 service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+f03 True 2670 2928 service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+f03 True 2695 2927 service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+=== T09 f03 done: {"rows": [{"rep": 1, "truth": {"fault": "F03", "pid": 7161, "active_state": "failed", "result": "exit-code", "exec_main_status": "3", "exec_main_code": "1"}, "ok": true, "why": "names failed service", "source": "service_monitor", "trigger": "entered_failed", "detect_ms": 2850, "report_ms": 3132, "ou
+=== T09 crashloop start
+=== T09 crashloop done: {"window_s": 20, "unit_nrestarts": 6, "events": ["restarted", "restarted", "restarted", "restarted", "restarted"], "tasks": 5}
+=== T09 watchdog start
+=== T09 watchdog done: {"stopped_pid": 6840, "new_pid": 7405, "stop_to_active_again_s": 28.1, "nrestarts_delta": 1, "journal": ["agentd.service: Watchdog timeout (limit 30s)!", "agentd.service: Killing process 6840 (agentd) with signal SIGABRT.", "agentd.service: Main process exited, code=killed, status=6/ABRT", "agentd.s
+=== T09 crash start
+=== T09 crash done: {"crashed_pid": 7405, "active_again": true, "new_pid": 7456, "crash_to_active_s": 5.2, "nrestarts_delta": 1}
+=== T09 stop start
+=== T09 stop done: {"rc": 0, "systemctl_stop_ms": 32, "shutdown_ms": 0, "reason": "signal 15", "props": {"Result": "success", "ExecMainStatus": "0", "ActiveState": "inactive"}}
+=== T09 ALL DONE

@@ -14,7 +14,9 @@
 //   --max-tool-calls N    --task-deadline-ms N    --step-timeout-ms N
 //   --no-rule-first       let the model choose evidence even for known P0 event types
 // Daemon options:
-//   --monitors LIST       comma list of cpu,memory, or "none" (default cpu,memory)
+//   --monitors LIST       comma list of cpu,memory,service, or "none" (default all three)
+//   --service-interval-ms N (2000)   --watch-units U1,U2 (default: the allow-listed units)
+//   --systemctl PATH      systemctl binary for the service monitor and tool (tests)
 //   --cpu-threshold PCT (85)   --cpu-samples N (3)
 //   --mem-available-pct PCT (10)   --mem-samples N (3)
 //   --sample-interval-ms N (1000)  --cooldown-s N (60: re-raise interval of a persisting condition)
@@ -23,6 +25,8 @@
 //
 // Signals: SIGTERM/SIGINT are blocked in every thread and consumed by the main thread
 // with sigtimedwait; stopping cancels every wait, including an in-flight task.
+// Under systemd (Type=notify) agentd sends READY=1/STOPPING=1, and WATCHDOG=1 only while
+// no module thread is stalled (WatchdogSec in deploy/systemd/agentd.service).
 
 #include <pthread.h>
 #include <signal.h>
@@ -58,7 +62,8 @@ void printUsage(const char* prog) {
         "Usage: %s (--event FILE | --daemon | --watch-cpu) [--worker \"CMD ARGS\"] [--trace FILE]\n"
         "          [--report-dir DIR] [--proc-root DIR] [--max-tool-calls N] [--task-deadline-ms N]\n"
         "          [--step-timeout-ms N] [--no-rule-first]\n"
-        "          [--monitors cpu,memory|none] [--cpu-threshold PCT] [--cpu-samples N]\n"
+        "          [--monitors cpu,memory,service|none] [--cpu-threshold PCT] [--cpu-samples N]\n"
+        "          [--service-interval-ms N] [--watch-units U1,U2] [--systemctl PATH]\n"
         "          [--mem-available-pct PCT] [--mem-samples N] [--sample-interval-ms N] [--cooldown-s N]\n"
         "          [--queue-capacity N] [--event-fifo PATH] [--health-interval-s N] [--max-tasks N]\n"
         "       %s --version | --help\n",
@@ -77,6 +82,7 @@ bool parseLong(const char* s, long lo, long hi, long& out) {
 bool parseMonitors(const std::string& list, rt::DaemonConfig& d) {
     d.cpuMonitor = false;
     d.memoryMonitor = false;
+    d.serviceMonitor = false;
     if (list == "none") return true;
     std::stringstream ss(list);
     std::string item;
@@ -85,6 +91,8 @@ bool parseMonitors(const std::string& list, rt::DaemonConfig& d) {
             d.cpuMonitor = true;
         } else if (item == "memory") {
             d.memoryMonitor = true;
+        } else if (item == "service") {
+            d.serviceMonitor = true;
         } else {
             return false;
         }
@@ -150,6 +158,7 @@ int main(int argc, char** argv) {
             opt.daemon = true;
             d.cpuMonitor = true;
             d.memoryMonitor = false;
+            d.serviceMonitor = false;
         } else if (a == "--worker") {
             d.agent.worker = next("--worker");
         } else if (a == "--trace") {
@@ -168,7 +177,7 @@ int main(int argc, char** argv) {
             d.agent.task.step_timeout_ms = num("--step-timeout-ms", 100, 300000);
         } else if (a == "--monitors") {
             if (!parseMonitors(next("--monitors"), d)) {
-                std::fprintf(stderr, "agentd: --monitors takes cpu,memory or none\n");
+                std::fprintf(stderr, "agentd: --monitors takes cpu,memory,service or none\n");
                 return 2;
             }
         } else if (a == "--cpu-threshold") {
@@ -185,6 +194,17 @@ int main(int argc, char** argv) {
             d.reraiseMs = num("--cooldown-s", 0, 3600) * 1000;
         } else if (a == "--queue-capacity") {
             d.queueCapacity = static_cast<std::size_t>(num("--queue-capacity", 1, 4096));
+        } else if (a == "--service-interval-ms") {
+            d.serviceIntervalMs = num("--service-interval-ms", 200, 60000);
+        } else if (a == "--watch-units") {
+            std::stringstream ss(next("--watch-units"));
+            std::string u;
+            d.watchUnits.clear();
+            while (std::getline(ss, u, ',')) {
+                if (!u.empty()) d.watchUnits.push_back(u);
+            }
+        } else if (a == "--systemctl") {
+            d.agent.systemctl = next("--systemctl");
         } else if (a == "--event-fifo") {
             d.eventFifo = next("--event-fifo");
         } else if (a == "--health-interval-s") {
@@ -221,8 +241,9 @@ int main(int argc, char** argv) {
         return 2;
     }
     if (!opt.daemon) return runEventFile(opt, tracer);
-    std::fprintf(stderr, "agentd %s: daemon (cpu monitor %s, memory monitor %s, queue %zu%s%s)\n",
-                 edgeagent::version(), d.cpuMonitor ? "on" : "off", d.memoryMonitor ? "on" : "off", d.queueCapacity,
+    std::fprintf(stderr, "agentd %s: daemon (cpu %s, memory %s, service %s, queue %zu%s%s)\n", edgeagent::version(),
+                 d.cpuMonitor ? "on" : "off", d.memoryMonitor ? "on" : "off", d.serviceMonitor ? "on" : "off",
+                 d.queueCapacity,
                  d.eventFifo.empty() ? "" : ", intake ", d.eventFifo.c_str());
     return rt::runDaemon(d, tracer, stopSignals);
 }

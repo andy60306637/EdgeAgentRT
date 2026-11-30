@@ -6,6 +6,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <cstring>
@@ -16,6 +17,9 @@
 #include "edgeagent/resource/snapshot.hpp"
 #include "edgeagent/runtime/detectors.hpp"
 #include "edgeagent/runtime/health.hpp"
+#include "edgeagent/runtime/notify.hpp"
+#include "edgeagent/runtime/service_watch.hpp"
+#include "edgeagent/tools/registry.hpp"
 #include "edgeagent/version.hpp"
 
 namespace edgeagent::runtime {
@@ -36,6 +40,8 @@ struct Shared {
     std::atomic<uint64_t> eventSeq{0};
     std::atomic<uint64_t> tasksRun{0};
     std::atomic<uint64_t> monitorEvents{0};
+    std::atomic<uint64_t> serviceEvents{0};
+    std::atomic<uint64_t> servicePollErrors{0};
     std::atomic<uint64_t> intakeAccepted{0};
     std::atomic<uint64_t> intakeRejected{0};
 
@@ -72,9 +78,12 @@ void monitorThread(Shared& s) {
     const DaemonConfig& c = s.config;
     ThresholdDetector cpu({c.cpuThresholdPct, c.cpuSamples, c.reraiseMs}, true);
     ThresholdDetector mem({c.memAvailablePct, c.memSamples, c.reraiseMs}, false);
+    const int64_t budget = c.sampleIntervalMs * 3 + 2000;
+    // Beat before the first read: a procfs read that never returns must show up as a
+    // stalled monitor, not as a thread health has never heard of.
+    s.health.beat("monitor", "sampling", budget, monotonicMs());
     ProcfsReader reader(c.agent.procRoot);
     Sample prev = reader.read(systemClock());
-    const int64_t budget = c.sampleIntervalMs * 3 + 2000;
     int64_t next = monotonicMs() + c.sampleIntervalMs;
     for (;;) {
         s.health.beat("monitor", "sampling", budget, monotonicMs());
@@ -104,6 +113,52 @@ void monitorThread(Shared& s) {
         }
     }
     s.health.finished("monitor", monotonicMs());
+}
+
+// ---- services thread ------------------------------------------------------------
+
+void servicesThread(Shared& s, std::vector<std::string> units) {
+    const DaemonConfig& c = s.config;
+    ServiceTracker tracker;
+    const std::vector<std::string> argv = systemctlShowArgv(c.agent.systemctl, units);
+    constexpr int64_t kQueryTimeoutMs = 5000;
+    const int64_t budget = c.serviceIntervalMs * 2 + kQueryTimeoutMs + 2000;
+    std::string lastError;
+    int64_t next = monotonicMs();
+    for (;;) {
+        s.health.beat("services", "polling", budget, monotonicMs());
+        if (!s.stop.sleepUntil(next)) break;
+        next += c.serviceIntervalMs;
+        if (next < monotonicMs()) next = monotonicMs() + c.serviceIntervalMs;
+        const tools::CommandResult r = tools::runCapture(argv, monotonicMs() + kQueryTimeoutMs, &s.stop);
+        if (r.cancelled) break;
+        std::string error;
+        if (!r.error.empty()) {
+            error = r.error;
+        } else if (r.timed_out) {
+            error = "systemctl show timed out";
+        } else if (!r.exited || r.exit_code != 0) {
+            error = "systemctl show failed (exit " + std::to_string(r.exit_code) + ")";
+        }
+        if (!error.empty()) {
+            ++s.servicePollErrors;
+            if (error != lastError) {  // trace changes, not every failed poll
+                Json t = Json::object();
+                t.set("error", Json::string(error));
+                s.trace("service_poll_failed", std::move(t));
+            }
+            lastError = error;
+            continue;
+        }
+        lastError.clear();
+        for (const UnitProps& props : parseSystemctlShow(r.out)) {
+            if (std::optional<Json> ev = tracker.observe(props)) {
+                ++s.serviceEvents;
+                s.submit(std::move(*ev), "service_monitor");
+            }
+        }
+    }
+    s.health.finished("services", monotonicMs());
 }
 
 // ---- intake thread --------------------------------------------------------------
@@ -233,6 +288,8 @@ void schedulerThread(Shared& s, ReportOutput& out) {
 }  // namespace
 
 int runDaemon(const DaemonConfig& config, Tracer& tracer, const sigset_t& stopSignals) {
+    // Before any thread exists: it unsets NOTIFY_SOCKET/WATCHDOG_* (children must not inherit them).
+    SystemdNotifier notifier;
     Shared s(config, tracer);
     ReportOutput out(config.reportDir);
 
@@ -250,6 +307,7 @@ int runDaemon(const DaemonConfig& config, Tracer& tracer, const sigset_t& stopSi
         Json mon = Json::array();
         if (config.cpuMonitor) mon.push(Json::string("cpu"));
         if (config.memoryMonitor) mon.push(Json::string("memory"));
+        if (config.serviceMonitor) mon.push(Json::string("service"));
         t.set("version", Json::string(edgeagent::version()))
             .set("monitors", std::move(mon))
             .set("queue_capacity", Json::integer(static_cast<int64_t>(config.queueCapacity)))
@@ -264,21 +322,46 @@ int runDaemon(const DaemonConfig& config, Tracer& tracer, const sigset_t& stopSi
     if (config.cpuMonitor || config.memoryMonitor) monitor = std::thread(monitorThread, std::ref(s));
     std::thread intake;
     if (rfd >= 0) intake = std::thread(intakeThread, std::ref(s), rfd);
+    std::thread services;
+    if (config.serviceMonitor) {
+        std::vector<std::string> units = config.watchUnits;
+        if (units.empty()) units = tools::allowListedServices();
+        services = std::thread(servicesThread, std::ref(s), std::move(units));
+    }
+
+    notifier.send("READY=1\nSTATUS=running");
+    const int64_t watchdogMs = notifier.watchdogMs();
+    // Feed at a quarter of the interval: one missed check never trips systemd.
+    const int64_t feedEveryMs = watchdogMs > 0 ? std::max<int64_t>(watchdogMs / 4, 100) : 0;
+    int64_t nextFeed = monotonicMs();
+    uint64_t fed = 0;
+    uint64_t withheld = 0;
+    bool withholding = false;
 
     std::string reason;
     int64_t nextHealth = monotonicMs() + config.healthIntervalMs;
     auto writeHealth = [&](const char* kind) {
         std::vector<std::string> stalled;
         Json h = s.health.snapshot(monotonicMs(), &stalled);
+        Json wd = Json::object();
+        wd.set("interval_ms", Json::integer(watchdogMs))
+            .set("fed", Json::integer(static_cast<int64_t>(fed)))
+            .set("withheld", Json::integer(static_cast<int64_t>(withheld)));
+        h.set("watchdog", std::move(wd));
         h.set("queue", s.queue.statsJson())
             .set("tasks_run", Json::integer(static_cast<int64_t>(s.tasksRun.load())))
             .set("monitor_events", Json::integer(static_cast<int64_t>(s.monitorEvents.load())))
+            .set("service_events", Json::integer(static_cast<int64_t>(s.serviceEvents.load())))
+            .set("service_poll_errors", Json::integer(static_cast<int64_t>(s.servicePollErrors.load())))
             .set("intake_accepted", Json::integer(static_cast<int64_t>(s.intakeAccepted.load())))
             .set("intake_rejected", Json::integer(static_cast<int64_t>(s.intakeRejected.load())));
         s.trace(kind, std::move(h));
     };
     for (;;) {
-        timespec wait{0, 200 * 1000 * 1000};
+        // Wake at least every 200 ms, sooner when the next watchdog feed is due.
+        int64_t waitMs = 200;
+        if (feedEveryMs > 0) waitMs = std::max<int64_t>(1, std::min<int64_t>(waitMs, nextFeed - monotonicMs()));
+        timespec wait{static_cast<time_t>(waitMs / 1000), static_cast<long>((waitMs % 1000) * 1000000)};
         const int sig = sigtimedwait(&stopSignals, nullptr, &wait);
         if (sig > 0) {
             reason = std::string("signal ") + std::to_string(sig);
@@ -292,7 +375,39 @@ int runDaemon(const DaemonConfig& config, Tracer& tracer, const sigset_t& stopSi
             writeHealth("health");
             nextHealth += config.healthIntervalMs;
         }
+        if (feedEveryMs > 0 && monotonicMs() >= nextFeed) {
+            nextFeed = monotonicMs() + feedEveryMs;
+            // ADR-08 / plan §6.3: feed only while every module thread makes progress. A
+            // stalled thread stops the feed, and systemd restarts agentd after WatchdogSec.
+            std::vector<std::string> stalled;
+            s.health.snapshot(monotonicMs(), &stalled);
+            if (stalled.empty()) {
+                notifier.send("WATCHDOG=1");
+                ++fed;
+                if (withholding) {
+                    withholding = false;
+                    notifier.send("STATUS=running");
+                    s.trace("watchdog_resumed", Json::object());
+                }
+            } else {
+                ++withheld;
+                if (!withholding) {
+                    withholding = true;
+                    std::string names;
+                    Json arr = Json::array();
+                    for (const auto& n : stalled) {
+                        names += (names.empty() ? "" : ",") + n;
+                        arr.push(Json::string(n));
+                    }
+                    notifier.send("STATUS=degraded: stalled thread(s) " + names);
+                    Json t = Json::object();
+                    t.set("stalled", std::move(arr));
+                    s.trace("watchdog_withheld", std::move(t));
+                }
+            }
+        }
     }
+    notifier.send("STOPPING=1");
 
     // Stop: interrupt every wait (including an in-flight task), reject new events, join
     // the producers before the consumer, then account for what was left.
@@ -300,6 +415,7 @@ int runDaemon(const DaemonConfig& config, Tracer& tracer, const sigset_t& stopSi
     s.stop.cancel();
     s.queue.close();
     if (intake.joinable()) intake.join();
+    if (services.joinable()) services.join();
     if (monitor.joinable()) monitor.join();
     scheduler.join();
     const std::size_t discarded = s.queue.drain();

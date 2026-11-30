@@ -8,13 +8,13 @@ performance benefit is verified; the Evidence section links to measured data whe
 | --- | --- | --- |
 | 01 | Embedded AI Agent Runtime as the product; diagnostics is a reference app | Accepted, text pending |
 | 02 | Event-driven, not chat-driven | Accepted, text pending |
-| 03 | C++ core + Python AI worker | Accepted, text pending (S07) |
-| 04 | Adaptive model lifecycle | Accepted, text pending (S07) |
-| 05 | Local-only inference, rule-only fallback | Accepted, text pending (S07) |
+| 03 | [C++ core + Python AI worker](ADR-03-cpp-core-python-worker.md) | Accepted |
+| 04 | [Adaptive model lifecycle](ADR-04-adaptive-model-lifecycle.md) | Accepted (implementation T06/T07) |
+| 05 | [Local-only inference, rule-only fallback](ADR-05-local-only-inference.md) | Accepted |
 | 06 | Constrained ReAct | Accepted, text pending |
 | 07 | Structured persistent memory (RAM + SQLite + local KB), no vector DB | Accepted, text pending |
-| 08 | Thread-per-module with bounded queues | Accepted, text pending (S07) |
-| 09 | Jetson-specific, no multi-SoC HAL | Accepted, text pending (S07) |
+| 08 | [Thread-per-module with bounded queues](ADR-08-thread-per-module.md) | Accepted (implementation T01–T03) |
+| 09 | [Jetson-specific, no multi-SoC HAL](ADR-09-jetson-specific.md) | Accepted |
 | 10 | Policy-driven autonomy | Accepted, text pending |
 | 11 | Multi-layer recovery + graceful degradation | Accepted, text pending |
 | 12 | Comprehensive system benchmark | Accepted, text pending |

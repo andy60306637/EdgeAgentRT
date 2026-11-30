@@ -1,0 +1,58 @@
+# ADR-04: Adaptive model lifecycle
+
+- Status: Accepted (design); implementation T06/T07
+- Date: 2026-11-30 (decision 2026-11-25; text and evidence S07)
+
+## Context
+
+On a 4 GB unified-memory board the model is the largest single consumer:
+
+- the board idles at 3281 MB MemAvailable (`edgeagentrt-image`, no workload);
+- with Qwen2.5-1.5B Q4_K_M loaded in llama-server (`-ngl 99`, `-c 4096`), MemAvailable drops to about 1.8 GB.
+
+That is about 1.5 GB held whether or not a task is running. The primary workload (for example a GStreamer or
+DeepStream pipeline, see E4) needs that memory more than an idle model does. On the other hand, loading on every
+event costs cold-start latency, and events can come in bursts.
+
+## Decision
+
+agentd's Resource Manager owns the model server's lifecycle:
+
+- **State machine:** UNLOADED → ADMISSION → LOADING → READY ⇄ INFERENCING → EVICTING, with FAILED, BACKOFF and
+  RULE_ONLY (plan §5.2).
+- **Load (admission).** Load only when all of these hold:
+  - memory headroom is enough (MemAvailable/PSI, safety margin calibrated against the primary workload's peak);
+  - thermal state is acceptable;
+  - there is a pending AI task.
+- **Keep or evict.**
+  - Keep the model warm for a keep-alive window after a task (initial 60 s).
+  - Extend the window while events are dense and resources allow.
+  - Evict on idle expiry or memory pressure: cancel inference, stop the server, then **verify** that the process
+    exited and that memory came back.
+- **Damping.** Use hysteresis and cooldown so the model does not flap between loaded and unloaded.
+- **When the model is unavailable,** tasks run on the rule baseline (ADR-05), never block.
+
+## Alternatives considered
+
+- **Always resident:** best latency and simplest. Holds about 1.5 GB permanently, and is the first thing to cause
+  pressure when the primary workload grows.
+- **Strictly on-demand** (load per task, unload at once): smallest time-weighted footprint. Pays a cold load on
+  every event, and is bad for bursts.
+- **Unload through an API only** (for example a slot or KV reset): the process and its CUDA context stay. It does
+  not return the memory, so it does not meet the goal.
+
+## Consequences
+
+- agentd must supervise llama-server as a child or a systemd unit, without two supervisors fighting over
+  restarts (plan §3.2).
+- Every task's latency has a cold or warm component. Reports must split cold-load time from inference time
+  (plan §8.3).
+- E3 compares resident, on-demand and adaptive on the same trace. The adaptive policy is **not** assumed to win.
+
+## Evidence
+
+- **Memory cost of a resident model:** `docs/platform/environment.md`, idle 3281 MB available. S03/S04 runs: about
+  1.80 GB available after loading Qwen3-0.6B Q8_0 or Qwen2.5-1.5B Q4_K_M with `-c 4096`.
+- **Load time and the cold/warm split:** not measured yet. The S06 run used a server started beforehand (warm).
+  To do in T06/T07.
+- **E3 comparison:** pending.

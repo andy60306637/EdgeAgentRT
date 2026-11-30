@@ -40,4 +40,8 @@ Layer revisions are pinned in `yocto/kas/edgeagentrt.yml`.
 ## Evidence
 
 - Image manifest and kernel `.config` of the earlier OE4T build of this board.
-- Baseline memory of `edgeagentrt-image` itself: pending (M1/S01).
+- Baseline memory of `edgeagentrt-image` (S01, 2026-11-30, after a fresh boot, idle):
+  - 321 MB used and 3281 MB available (`free`); tegrastats RAM 288 MB.
+  - The earlier VisionRT-era image used 444 MB and had 3158 MB available, with its camera stack running.
+  - Boot time 12.2 s, against 16.2 s for that image.
+  - Source: `docs/platform/environment.md`.

@@ -6,5 +6,9 @@ licensed under the Apache License, Version 2.0.
 
 Third-party components (llama.cpp, model weights, NVIDIA L4T/CUDA, Yocto
 layers) are NOT distributed in this repository. They are fetched at build
-time under their own licenses; see docs/security/third-party-licenses.md
-(to be completed before public release).
+time under their own licenses; see section 2 of
+docs/security/pre-release-review.md.
+
+This product includes Yocto/OpenEmbedded recipe metadata copied from poky
+(scarthgap, commit 1397cd8503) in yocto/meta-edgeagentrt/recipes-devtools/pseudo/,
+Copyright OpenEmbedded contributors, licensed under the MIT License.

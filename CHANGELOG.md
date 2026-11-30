@@ -29,5 +29,9 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
   - Contradicted or unspecific claims are rejected, with the reason fed back to the worker.
   - Reports gain `observed_facts` and per-hypothesis `grounding`.
 
+- E2-lite held-out evaluation on real P0 faults, using the `demo-worker` fault injector
+  (`benchmarks/runner/e2_p0_eval.py`). On known faults, rule-only scored 28/30 and model + grounding 11/30.
+  See `docs/experiments/2026-12-01-e2-p0-heldout.md`.
+
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

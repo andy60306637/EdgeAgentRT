@@ -1,0 +1,22 @@
+{
+ "label": "qwen2.5-1.5b-instruct-q4_k_m",
+ "prompt": "v2",
+ "repeats": 3,
+ "cases": 14,
+ "modes": {
+  "prompt": {
+   "n": 42,
+   "parse_ok": 42,
+   "schema_ok": 39,
+   "tool_ok": 42,
+   "args_ok": 39
+  },
+  "grammar": {
+   "n": 42,
+   "parse_ok": 42,
+   "schema_ok": 42,
+   "tool_ok": 42,
+   "args_ok": 42
+  }
+ }
+}

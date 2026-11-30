@@ -1,0 +1,22 @@
+{
+ "label": "qwen3-0.6b-q8_0",
+ "prompt": "v2",
+ "repeats": 3,
+ "cases": 14,
+ "modes": {
+  "prompt": {
+   "n": 42,
+   "parse_ok": 42,
+   "schema_ok": 34,
+   "tool_ok": 24,
+   "args_ok": 24
+  },
+  "grammar": {
+   "n": 42,
+   "parse_ok": 42,
+   "schema_ok": 42,
+   "tool_ok": 24,
+   "args_ok": 24
+  }
+ }
+}

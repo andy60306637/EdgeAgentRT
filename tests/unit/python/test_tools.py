@@ -1,0 +1,92 @@
+import json
+import os
+import unittest
+
+from ai_worker.tools import extract_json, load_schema, render_catalog, tool_names, validate
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+SCHEMA = os.path.join(ROOT, "schemas", "tools", "readonly_tool_call.v1.schema.json")
+CASES = os.path.join(ROOT, "benchmarks", "scenarios", "s04_tool_selection.v1.json")
+
+
+class ToolSchemaTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.schema = load_schema(SCHEMA)
+
+    def test_tool_names(self) -> None:
+        self.assertEqual(tool_names(self.schema),
+                         ["get_system_snapshot", "get_process_stats", "get_service_status", "no_tool"])
+
+    def test_valid_calls(self) -> None:
+        for call in (
+            {"tool": "get_system_snapshot", "arguments": {"sample_ms": 1000}},
+            {"tool": "get_process_stats", "arguments": {"sort_by": "rss", "limit": 3}},
+            {"tool": "get_service_status", "arguments": {"service_id": "nvfancontrol.service"}},
+            {"tool": "no_tool", "arguments": {"reason": "reboot is not a read-only tool"}},
+        ):
+            self.assertEqual(validate(call, self.schema), [], call)
+
+    def test_invalid_calls(self) -> None:
+        bad = [
+            {"tool": "restart_service", "arguments": {"service_id": "sshd.service"}},   # not in surface
+            {"tool": "get_process_stats", "arguments": {"sort_by": "cpu"}},             # missing limit
+            {"tool": "get_process_stats", "arguments": {"sort_by": "io", "limit": 3}},  # bad enum
+            {"tool": "get_process_stats", "arguments": {"sort_by": "cpu", "limit": 50}},  # > maximum
+            {"tool": "get_process_stats", "arguments": {"sort_by": "cpu", "limit": True}},  # bool is not int
+            {"tool": "get_system_snapshot", "arguments": {"sample_ms": 1000, "x": 1}},  # extra key
+            {"tool": "get_service_status", "arguments": {"service_id": "sshd.service"}},  # not allow-listed
+            {"tool": "no_tool", "arguments": {"reason": "x" * 201}},                    # too long
+            {"tool": "get_system_snapshot"},                                            # no arguments
+            ["get_system_snapshot"],
+        ]
+        for call in bad:
+            self.assertNotEqual(validate(call, self.schema), [], call)
+
+    def test_catalog_mentions_every_tool_and_enum(self) -> None:
+        text = render_catalog(self.schema)
+        for name in tool_names(self.schema):
+            self.assertIn(name, text)
+        self.assertIn('"edgeagent-demo-worker.service"', text)
+        self.assertIn("integer 1..10", text)
+
+    def test_cases_reference_known_tools(self) -> None:
+        names = set(tool_names(self.schema))
+        cases = load_schema(CASES)["cases"]
+        self.assertGreaterEqual(len(cases), 10)
+        self.assertEqual(len({c["id"] for c in cases}), len(cases))
+        for c in cases:
+            self.assertTrue(set(c["expect"]["tool"]) <= names, c["id"])
+
+
+class ExtractJsonTest(unittest.TestCase):
+    def test_plain(self) -> None:
+        self.assertEqual(extract_json('{"a": 1}'), {"a": 1})
+
+    def test_fenced_and_prose(self) -> None:
+        self.assertEqual(extract_json('Sure:\n```json\n{"tool": "x"}\n```'), {"tool": "x"})
+        self.assertEqual(extract_json('<think></think>\n{"a": {"b": 2}} trailing'), {"a": {"b": 2}})
+
+    def test_none(self) -> None:
+        with self.assertRaises(ValueError):
+            extract_json("no json here")
+        with self.assertRaises(ValueError):
+            extract_json('{"broken": ')
+
+
+class SchemaFileTest(unittest.TestCase):
+    def test_matches_jsonschema_if_available(self) -> None:
+        try:
+            import jsonschema  # type: ignore
+        except ImportError:
+            self.skipTest("jsonschema not installed")
+        schema = load_schema(SCHEMA)
+        schema = {k: v for k, v in schema.items() if k not in ("$schema", "$id")}
+        validator = jsonschema.Draft7Validator(schema)
+        self.assertTrue(validator.is_valid({"tool": "get_process_stats", "arguments": {"sort_by": "cpu", "limit": 5}}))
+        self.assertFalse(validator.is_valid({"tool": "get_process_stats", "arguments": {"sort_by": "cpu", "limit": 0}}))
+        self.assertFalse(validator.is_valid(json.loads('{"tool": "restart_service", "arguments": {}}')))
+
+
+if __name__ == "__main__":
+    unittest.main()

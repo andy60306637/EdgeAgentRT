@@ -176,7 +176,20 @@ static void timeoutAndBudget() {
     CHECK_EQ(field(rep2, "outcome"), std::string("diagnosed"));
 }
 
+static void ruleDoesNotBlameQuietSystem() {
+    std::vector<scheduler::Observation> obs(1);
+    obs[0].evidence_id = "task-1-ev1";
+    obs[0].tool = "get_process_stats";
+    obs[0].result.status = "ok";
+    obs[0].result.data = parse(R"({"sort_by":"cpu","processes":[{"pid":7,"comm":"kworker","cpu_pct_core":1.0,"rss_kb":0}]})");
+    Json h = scheduler::ruleDiagnosis(parse(kCpuEvent), obs);
+    const std::string cause = field(h.items()[0], "cause");
+    CHECK(cause.find("no process is using significant CPU") == 0);
+    CHECK_EQ(field(h.items()[0], "confidence"), std::string("low"));
+}
+
 int main() {
+    ruleDoesNotBlameQuietSystem();
     happyPath();
     ruleOnly();
     policyBlocksModel();

@@ -129,10 +129,16 @@ Json ruleDiagnosis(const Json& event, const std::vector<Observation>& observatio
             const int64_t pid = top.find("pid") ? top.find("pid")->asInt() : -1;
             if (*sortBy == "cpu") {
                 const double pct = top.find("cpu_pct_core") ? top.find("cpu_pct_core")->asDouble() : 0.0;
-                const char* conf = pct >= 50.0 ? "medium" : "low";
-                hyps.push(hypothesis("process '" + comm + "' (pid " + std::to_string(pid) + ") uses " + fmt1(pct) +
-                                         "% of one CPU, the highest on the system",
-                                     conf, {o.evidence_id}, {"whether this load is expected"}));
+                if (pct >= 50.0) {
+                    hyps.push(hypothesis("process '" + comm + "' (pid " + std::to_string(pid) + ") uses " +
+                                             fmt1(pct) + "% of one CPU, the highest on the system",
+                                         "medium", {o.evidence_id}, {"whether this load is expected"}));
+                } else {
+                    // Do not blame the busiest of a quiet system (F12: no fault).
+                    hyps.push(hypothesis("no process is using significant CPU (highest: '" + comm + "' at " +
+                                             fmt1(pct) + "% of one CPU); the CPU event is not confirmed by the evidence",
+                                         "low", {o.evidence_id}, {"a CPU sample taken while the event was active"}));
+                }
             } else {
                 const double mib = top.find("rss_kb") ? static_cast<double>(top.find("rss_kb")->asInt()) / 1024.0 : 0;
                 hyps.push(hypothesis("process '" + comm + "' (pid " + std::to_string(pid) +

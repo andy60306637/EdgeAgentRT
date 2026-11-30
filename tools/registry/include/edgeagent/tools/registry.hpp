@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "edgeagent/ipc/cancel.hpp"
 #include "edgeagent/json.hpp"
 
 namespace edgeagent::tools {
@@ -38,7 +39,7 @@ const ToolSpec* findTool(std::string_view name);
 std::vector<std::string> validateCall(const std::string& tool, const Json& arguments);
 
 struct ToolResult {
-    std::string status = "error";  // ok | error | unsupported | timeout
+    std::string status = "error";  // ok | error | unsupported | timeout | cancelled
     Json data;                     // evidence payload when ok
     std::string error;
 };
@@ -53,17 +54,20 @@ public:
 // `systemctl show <unit> -p ...` via fork/exec with a fixed argv (no shell) and a deadline.
 class SystemctlQuery : public ServiceQuery {
 public:
-    explicit SystemctlQuery(std::string systemctl = "systemctl") : systemctl_(std::move(systemctl)) {}
+    explicit SystemctlQuery(std::string systemctl = "systemctl", const ipc::CancelToken* cancel = nullptr)
+        : systemctl_(std::move(systemctl)), cancel_(cancel) {}
     ToolResult query(const std::string& unit, int64_t deadlineMs) override;
 
 private:
     std::string systemctl_;
+    const ipc::CancelToken* cancel_;
 };
 
 class ToolExecutor {
 public:
-    ToolExecutor(std::string procRoot, ServiceQuery* services)
-        : procRoot_(std::move(procRoot)), services_(services) {}
+    // `cancel` (optional) interrupts sampling windows; the result is then "cancelled".
+    ToolExecutor(std::string procRoot, ServiceQuery* services, const ipc::CancelToken* cancel = nullptr)
+        : procRoot_(std::move(procRoot)), services_(services), cancel_(cancel) {}
     virtual ~ToolExecutor() = default;
     // Arguments must already have passed validateCall(). Virtual for test doubles.
     virtual ToolResult run(const std::string& tool, const Json& arguments, int64_t deadlineMs);
@@ -74,6 +78,7 @@ private:
 
     std::string procRoot_;
     ServiceQuery* services_;
+    const ipc::CancelToken* cancel_;
 };
 
 }  // namespace edgeagent::tools

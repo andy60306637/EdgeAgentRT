@@ -17,13 +17,22 @@ Json parse(const std::string& text) { return parseJson(text).value; }
 
 class ScriptedChannel : public ipc::ReasoningChannel {
 public:
-    // Each entry: a reply template (task_id/step filled in), or "TIMEOUT".
+    // Each entry: a reply template (task_id/step filled in), "TIMEOUT", or "CANCEL"
+    // (cancels `token` and returns kCancelled, as a real channel on that token would).
     std::deque<std::string> script;
     std::vector<Json> requests;
+    ipc::CancelToken* token = nullptr;
 
     ipc::ExchangeResult exchange(const Json& request, int64_t) override {
         requests.push_back(request);
         ipc::ExchangeResult r;
+        if (!script.empty() && script.front() == "CANCEL") {
+            script.pop_front();
+            if (token) token->cancel();
+            r.status = ipc::IoStatus::kCancelled;
+            r.error = "cancelled";
+            return r;
+        }
         if (script.empty() || script.front() == "TIMEOUT") {
             if (!script.empty()) script.pop_front();
             r.status = ipc::IoStatus::kTimeout;
@@ -251,7 +260,42 @@ static void ruleReadsSnapshotTop() {
     CHECK(field(h.items()[0], "cause").find("'demo-worker' (pid 42) uses 199.0%") != std::string::npos);
 }
 
+static void cancellation() {
+    // Cancelled before the task starts: no tools, no exchanges, an explicit outcome.
+    {
+        ipc::CancelToken token;
+        token.cancel();
+        ScriptedChannel ch;
+        ch.script = {kDiagnose};
+        FakeTools tools;
+        scheduler::TaskRunner runner(scheduler::TaskConfig{}, &ch, tools, nullptr, &token);
+        Json rep = runner.run(parse(kCpuEvent), "task-1");
+        CHECK_EQ(field(rep, "outcome"), std::string("cancelled"));
+        CHECK_EQ(field(rep, "fallback_reason"), std::string("cancelled"));
+        CHECK_EQ(tools.calls.size(), 0u);
+        CHECK(ch.requests.empty());
+        CHECK_EQ(rep.find("hypotheses")->items().size(), 1u);  // "unknown: no usable evidence"
+    }
+    // Cancelled while waiting for the model: the rule-first evidence is kept and the
+    // report carries a rule diagnosis of it; nothing runs after the cancel.
+    {
+        ipc::CancelToken token;
+        ScriptedChannel ch;
+        ch.token = &token;
+        ch.script = {"CANCEL", kDiagnose};
+        FakeTools tools;
+        scheduler::TaskRunner runner(scheduler::TaskConfig{}, &ch, tools, nullptr, &token);
+        Json rep = runner.run(parse(kCpuEvent), "task-1");
+        CHECK_EQ(field(rep, "outcome"), std::string("cancelled"));
+        CHECK_EQ(field(rep, "diagnosis_source"), std::string("rule"));
+        CHECK_EQ(tools.calls.size(), 1u);  // rule-first only; no fallback evidence after the cancel
+        CHECK_EQ(ch.requests.size(), 1u);
+        CHECK(field(rep.find("hypotheses")->items()[0], "cause").find("'burn' (pid 42)") != std::string::npos);
+    }
+}
+
 int main() {
+    cancellation();
     ruleFirstEvidence();
     memoryRuleExcludesAgent();
     ruleReadsSnapshotTop();

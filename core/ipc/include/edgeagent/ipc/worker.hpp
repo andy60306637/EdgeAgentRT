@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "edgeagent/ipc/cancel.hpp"
 #include "edgeagent/ipc/frame.hpp"
 #include "edgeagent/json.hpp"
 
@@ -58,11 +59,13 @@ public:
 
 class WorkerChannel : public ReasoningChannel {
 public:
-    explicit WorkerChannel(int fd) : fd_(fd) {}
+    // With `cancel`, an exchange returns kCancelled as soon as the token is cancelled.
+    explicit WorkerChannel(int fd, const CancelToken* cancel = nullptr) : fd_(fd), cancel_(cancel) {}
     ExchangeResult exchange(const Json& request, int64_t deadlineMs) override;
 
 private:
     int fd_;
+    const CancelToken* cancel_;
     FrameDecoder decoder_;
 };
 
@@ -72,8 +75,8 @@ private:
 class SpawningChannel : public ReasoningChannel {
 public:
     using StartHook = std::function<void(bool ok, pid_t pid, const std::string& error)>;
-    SpawningChannel(std::vector<std::string> argv, StartHook onStart)
-        : argv_(std::move(argv)), onStart_(std::move(onStart)) {}
+    SpawningChannel(std::vector<std::string> argv, StartHook onStart, const CancelToken* cancel = nullptr)
+        : argv_(std::move(argv)), onStart_(std::move(onStart)), cancel_(cancel) {}
     ExchangeResult exchange(const Json& request, int64_t deadlineMs) override;
     bool started() const { return attempted_; }
     // Description of how the worker ended ("" if it was never started).
@@ -82,6 +85,7 @@ public:
 private:
     std::vector<std::string> argv_;
     StartHook onStart_;
+    const CancelToken* cancel_;
     bool attempted_ = false;
     std::string startError_;
     WorkerProcess process_;

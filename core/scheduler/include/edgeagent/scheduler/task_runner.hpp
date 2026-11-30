@@ -34,8 +34,12 @@ using TraceSink = std::function<void(const Json&)>;
 class TaskRunner {
 public:
     // `channel` may be null: rule-only operation (no model available).
-    TaskRunner(TaskConfig config, ipc::ReasoningChannel* channel, tools::ToolExecutor& tools, TraceSink trace)
-        : config_(config), channel_(channel), tools_(tools), trace_(std::move(trace)) {}
+    // `cancel` (optional): checked between steps; channels and tools built on the same
+    // token also return at once. A cancelled task ends with outcome "cancelled" and a
+    // rule diagnosis of whatever evidence it already had.
+    TaskRunner(TaskConfig config, ipc::ReasoningChannel* channel, tools::ToolExecutor& tools, TraceSink trace,
+               const ipc::CancelToken* cancel = nullptr)
+        : config_(config), channel_(channel), tools_(tools), trace_(std::move(trace)), cancel_(cancel) {}
 
     // Runs one task for `event` to completion and returns its task_report.
     Json run(const Json& event, const std::string& taskId);
@@ -45,6 +49,7 @@ private:
     ipc::ReasoningChannel* channel_;
     tools::ToolExecutor& tools_;
     TraceSink trace_;
+    const ipc::CancelToken* cancel_;
 };
 
 struct Observation {

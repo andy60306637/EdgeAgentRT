@@ -33,12 +33,11 @@ std::vector<ToolSpec> makeSpecs() {
     return v;
 }
 
-void sleepUntil(int64_t whenMs) {
-    for (;;) {
-        const int64_t left = whenMs - ipc::monotonicMs();
-        if (left <= 0) return;
-        usleep(static_cast<useconds_t>(std::min<int64_t>(left, 100) * 1000));
-    }
+ToolResult cancelledResult() {
+    ToolResult r;
+    r.status = "cancelled";
+    r.error = "cancelled (agentd is stopping)";
+    return r;
 }
 
 }  // namespace
@@ -136,25 +135,35 @@ ToolResult SystemctlQuery::query(const std::string& unit, int64_t deadlineMs) {
     close(pipefd[1]);
     std::string out;
     bool timedOut = false;
+    bool cancelled = false;
     for (;;) {
+        if (cancel_ && cancel_->cancelled()) {
+            cancelled = true;
+            break;
+        }
         const int64_t left = deadlineMs - ipc::monotonicMs();
         if (left <= 0) {
             timedOut = true;
             break;
         }
-        pollfd p{pipefd[0], POLLIN, 0};
-        const int pr = poll(&p, 1, static_cast<int>(std::min<int64_t>(left, 1000)));
+        pollfd p[2] = {{pipefd[0], POLLIN, 0}, {cancel_ ? cancel_->fd() : -1, POLLIN, 0}};
+        const nfds_t nfds = (cancel_ && cancel_->fd() >= 0) ? 2 : 1;
+        const int pr = poll(p, nfds, static_cast<int>(std::min<int64_t>(left, cancel_ && nfds == 1 ? 50 : 1000)));
         if (pr < 0 && errno != EINTR) break;
         if (pr <= 0) continue;
+        if (nfds == 2 && (p[1].revents & POLLIN)) continue;  // cancelled: handled at the top
+        if (!(p[0].revents & (POLLIN | POLLHUP | POLLERR))) continue;
         char buf[1024];
         const ssize_t n = read(pipefd[0], buf, sizeof(buf));
         if (n <= 0) break;
         if (out.size() < 8192) out.append(buf, static_cast<size_t>(n));
     }
     close(pipefd[0]);
-    if (timedOut) kill(pid, SIGKILL);
+    if (timedOut || cancelled) kill(pid, SIGKILL);
     int status = 0;
-    waitpid(pid, &status, 0);
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+    }
+    if (cancelled) return cancelledResult();
     if (timedOut) {
         r.status = "timeout";
         r.error = "systemctl did not answer before the deadline";
@@ -224,7 +233,7 @@ ToolResult ToolExecutor::systemSnapshot(int64_t sampleMs, int64_t deadlineMs) {
     }
     resource::ProcfsReader reader(procRoot_);
     const resource::Sample before = reader.read(resource::systemClock());
-    sleepUntil(ipc::monotonicMs() + sampleMs);
+    if (!ipc::sleepUntil(ipc::monotonicMs() + sampleMs, cancel_)) return cancelledResult();
     const resource::Sample after = reader.read(resource::systemClock());
     const auto snap = resource::computeSnapshot(before, after, {5});
     JsonParseResult parsed = parseJson(resource::toJson(snap));
@@ -247,7 +256,7 @@ ToolResult ToolExecutor::processStats(const std::string& sortBy, int64_t limit, 
     }
     resource::ProcfsReader reader(procRoot_);
     const resource::Sample before = reader.read(resource::systemClock());
-    sleepUntil(ipc::monotonicMs() + kSampleMs);
+    if (!ipc::sleepUntil(ipc::monotonicMs() + kSampleMs, cancel_)) return cancelledResult();
     const resource::Sample after = reader.read(resource::systemClock());
     auto snap = resource::computeSnapshot(before, after, {1u << 20});
     if (!snap.processes.ok()) {

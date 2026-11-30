@@ -43,6 +43,9 @@ add_test(NAME policy.grounding COMMAND test_grounding)
 edgeagent_unit_test(test_event_queue test_event_queue.cpp)
 add_test(NAME event.queue COMMAND test_event_queue)
 
+edgeagent_unit_test(test_cancel test_cancel.cpp)
+add_test(NAME ipc.cancel COMMAND test_cancel)
+
 edgeagent_unit_test(test_task_runner test_task_runner.cpp)
 add_test(NAME scheduler.task_runner COMMAND test_task_runner)
 

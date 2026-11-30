@@ -1,5 +1,7 @@
 #include "edgeagent/ipc/frame.hpp"
 
+#include "edgeagent/ipc/cancel.hpp"
+
 #include <poll.h>
 #include <sys/socket.h>
 #include <time.h>
@@ -22,6 +24,7 @@ const char* ioStatusName(IoStatus status) {
         case IoStatus::kEof: return "eof";
         case IoStatus::kProtocolError: return "protocol_error";
         case IoStatus::kIoError: return "io_error";
+        case IoStatus::kCancelled: return "cancelled";
     }
     return "unknown";
 }
@@ -66,30 +69,37 @@ bool FrameDecoder::pop(std::string& payload) {
 
 namespace {
 
-// Waits for `events` on fd until the absolute deadline. 1 = ready, 0 = timeout, -1 = error.
-int waitFd(int fd, short events, int64_t deadlineMs) {
+// Waits for `events` on fd until the absolute deadline.
+// 1 = ready, 0 = timeout, -1 = error, 2 = cancelled.
+int waitFd(int fd, short events, int64_t deadlineMs, const CancelToken* cancel) {
     for (;;) {
+        if (cancel && cancel->cancelled()) return 2;
         const int64_t left = deadlineMs - monotonicMs();
         if (left <= 0) return 0;
-        pollfd p{fd, events, 0};
-        const int r = poll(&p, 1, static_cast<int>(left > 60000 ? 60000 : left));
+        pollfd p[2] = {{fd, events, 0}, {cancel ? cancel->fd() : -1, POLLIN, 0}};
+        const nfds_t n = (cancel && cancel->fd() >= 0) ? 2 : 1;
+        // Without an eventfd, wake periodically to notice cancelled().
+        const int64_t slice = (cancel && n == 1) ? 50 : 60000;
+        const int r = poll(p, n, static_cast<int>(left > slice ? slice : left));
         if (r < 0) {
             if (errno == EINTR) continue;
             return -1;
         }
         if (r == 0) continue;  // re-check the deadline
+        if (n == 2 && (p[1].revents & POLLIN)) return 2;
         return 1;
     }
 }
 
 }  // namespace
 
-IoStatus writeFrame(int fd, std::string_view payload, int64_t deadlineMs) {
+IoStatus writeFrame(int fd, std::string_view payload, int64_t deadlineMs, const CancelToken* cancel) {
     const std::string frame = encodeFrame(payload);
     if (frame.empty()) return IoStatus::kProtocolError;
     size_t off = 0;
     while (off < frame.size()) {
-        const int w = waitFd(fd, POLLOUT, deadlineMs);
+        const int w = waitFd(fd, POLLOUT, deadlineMs, cancel);
+        if (w == 2) return IoStatus::kCancelled;
         if (w == 0) return IoStatus::kTimeout;
         if (w < 0) return IoStatus::kIoError;
         const ssize_t n = send(fd, frame.data() + off, frame.size() - off, MSG_NOSIGNAL | MSG_DONTWAIT);
@@ -102,11 +112,13 @@ IoStatus writeFrame(int fd, std::string_view payload, int64_t deadlineMs) {
     return IoStatus::kOk;
 }
 
-IoStatus readFrame(int fd, FrameDecoder& decoder, std::string& payload, int64_t deadlineMs) {
+IoStatus readFrame(int fd, FrameDecoder& decoder, std::string& payload, int64_t deadlineMs,
+                   const CancelToken* cancel) {
     for (;;) {
         if (decoder.pop(payload)) return IoStatus::kOk;
         if (decoder.failed()) return IoStatus::kProtocolError;
-        const int w = waitFd(fd, POLLIN, deadlineMs);
+        const int w = waitFd(fd, POLLIN, deadlineMs, cancel);
+        if (w == 2) return IoStatus::kCancelled;
         if (w == 0) return IoStatus::kTimeout;
         if (w < 0) return IoStatus::kIoError;
         char buf[8192];

@@ -42,6 +42,9 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
 - M2-1 (T01): `EventQueue`, a bounded event queue. It never blocks producers, coalesces by type and resource,
   orders by priority, has an urgency-preserving overflow policy and drop accounting, and supports deadline and
   close. Waits use `MonotonicCondVar` (CLOCK_MONOTONIC `pthread_cond_timedwait`).
+- M2-2: `ipc::CancelToken`, a one-shot eventfd that interrupts every blocking wait: worker IPC
+  (`IoStatus::kCancelled`), tool sampling and systemctl (tool status `cancelled`). `TaskRunner` ends a
+  cancelled task with outcome `cancelled` and a rule diagnosis of the evidence it has.
 
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

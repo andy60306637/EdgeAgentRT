@@ -67,4 +67,14 @@ freezing monitoring. The developer is fluent with threads and condition variable
   GCC 11 TSan runtime does not intercept. It produced false "double lock" and race reports. Waits now go through
   `MonotonicCondVar` (`pthread_cond_timedwait` on a CLOCK_MONOTONIC condattr). TSan does intercept that, and its
   deadlines are immune to wall-clock jumps.
-- **Stop/join under load, and TSan on the threaded agentd:** pending (M2-2/M2-3).
+- **M2-2 cancellation (2026-12-01).** `ipc::CancelToken` is a one-shot eventfd. Every blocking wait polls it or
+  sleeps on it:
+  - worker frame I/O, including the lazy spawn;
+  - tool sampling windows;
+  - the systemctl pipe (the child is killed on cancel).
+
+  `TaskRunner` checks it between steps and ends with outcome `cancelled`, plus a rule diagnosis of the evidence
+  already gathered. `tests/unit/test_cancel.cpp` cancels each wait after 100 ms and requires a return within
+  600 ms. The un-cancelled waits are 1–30 s: a silent worker with a 10 s deadline, a 1 s process sample, and a
+  systemctl that hangs for 30 s. Clean under ASan, UBSan and TSan.
+- **Stop/join under load, and TSan on the threaded agentd:** pending (M2-3).

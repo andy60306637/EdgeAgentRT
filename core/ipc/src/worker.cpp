@@ -105,16 +105,16 @@ ExchangeResult WorkerChannel::exchange(const Json& request, int64_t deadlineMs) 
         out.error = "request exceeds frame limit";
         return out;
     }
-    out.status = writeFrame(fd_, payload, deadlineMs);
+    out.status = writeFrame(fd_, payload, deadlineMs, cancel_);
     if (out.status != IoStatus::kOk) {
-        out.error = "write failed";
+        out.error = out.status == IoStatus::kCancelled ? "cancelled" : "write failed";
         return out;
     }
     for (;;) {
         std::string frame;
-        out.status = readFrame(fd_, decoder_, frame, deadlineMs);
+        out.status = readFrame(fd_, decoder_, frame, deadlineMs, cancel_);
         if (out.status != IoStatus::kOk) {
-            out.error = "read failed";
+            out.error = out.status == IoStatus::kCancelled ? "cancelled" : "read failed";
             return out;
         }
         JsonParseResult parsed = parseJson(frame);
@@ -138,9 +138,15 @@ ExchangeResult WorkerChannel::exchange(const Json& request, int64_t deadlineMs) 
 
 ExchangeResult SpawningChannel::exchange(const Json& request, int64_t deadlineMs) {
     if (!attempted_) {
+        if (cancel_ && cancel_->cancelled()) {
+            ExchangeResult r;
+            r.status = IoStatus::kCancelled;
+            r.error = "cancelled before the worker was started";
+            return r;
+        }
         attempted_ = true;
         const bool ok = process_.start(argv_, startError_);
-        if (ok) channel_ = std::make_unique<WorkerChannel>(process_.fd());
+        if (ok) channel_ = std::make_unique<WorkerChannel>(process_.fd(), cancel_);
         if (onStart_) onStart_(ok, process_.pid(), startError_);
     }
     if (!channel_) {

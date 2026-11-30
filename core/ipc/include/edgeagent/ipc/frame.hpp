@@ -16,7 +16,9 @@ constexpr size_t kMaxFrameBytes = 65536;
 
 int64_t monotonicMs();
 
-enum class IoStatus { kOk, kTimeout, kEof, kProtocolError, kIoError };
+enum class IoStatus { kOk, kTimeout, kEof, kProtocolError, kIoError, kCancelled };
+
+class CancelToken;
 const char* ioStatusName(IoStatus status);
 
 // Returns the 4-byte header followed by the payload. The caller must keep
@@ -42,9 +44,11 @@ private:
 
 // Writes one whole frame (send with MSG_NOSIGNAL: a dead peer yields kEof/kIoError,
 // never SIGPIPE).
-IoStatus writeFrame(int fd, std::string_view payload, int64_t deadlineMs);
+// With a CancelToken, a cancel() during the wait returns kCancelled at once.
+IoStatus writeFrame(int fd, std::string_view payload, int64_t deadlineMs, const CancelToken* cancel = nullptr);
 
 // Returns the next frame, reading more from fd as needed.
-IoStatus readFrame(int fd, FrameDecoder& decoder, std::string& payload, int64_t deadlineMs);
+IoStatus readFrame(int fd, FrameDecoder& decoder, std::string& payload, int64_t deadlineMs,
+                   const CancelToken* cancel = nullptr);
 
 }  // namespace edgeagent::ipc

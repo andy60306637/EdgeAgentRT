@@ -10,6 +10,7 @@ add_library(edgeagent_core
     resource/src/snapshot.cpp
     event/src/event_queue.cpp
     ipc/src/frame.cpp
+    ipc/src/cancel.cpp
     ipc/src/worker.cpp
     policy/src/proposal_policy.cpp
     policy/src/grounding.cpp

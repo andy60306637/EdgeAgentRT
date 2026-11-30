@@ -285,6 +285,7 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
     bool workerUsable = channel_ != nullptr;
     std::string workerError;
 
+    auto isCancelled = [&] { return cancel_ && cancel_->cancelled(); };
     auto trace = [&](const char* kind, Json body) {
         body.set("kind", str(kind));
         body.set("task_id", str(taskId));
@@ -348,11 +349,19 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
         std::vector<Json> one{std::move(n)};
         addNotes(one);
         for (const auto& [tool, args] : policy::ruleEvidencePlan(event)) {
-            if (ipc::monotonicMs() < deadline) execute(tool, args, "rule");
+            if (ipc::monotonicMs() < deadline && !isCancelled()) execute(tool, args, "rule");
         }
     }
 
     while (outcome.empty()) {
+        if (isCancelled()) {
+            // Stop now: no more tools or exchanges. Report what was gathered (no I/O needed).
+            fallbackReason = "cancelled";
+            diagnosis = ruleDiagnosis(event, obs);
+            diagnosisSource = "rule";
+            outcome = "cancelled";
+            break;
+        }
         const int64_t now = ipc::monotonicMs();
         if (now >= deadline) {
             if (fallbackReason.empty()) fallbackReason = "task_deadline";
@@ -362,7 +371,9 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
         if (!workerUsable) {
             // RULE path: guarantee at least one piece of evidence, then a rule diagnosis.
             if (obs.empty() && now < deadline) {
-                for (const auto& [tool, args] : policy::ruleEvidencePlan(event)) execute(tool, args, "rule");
+                for (const auto& [tool, args] : policy::ruleEvidencePlan(event)) {
+                    if (!isCancelled()) execute(tool, args, "rule");
+                }
                 continue;
             }
             diagnosis = ruleDiagnosis(event, obs);
@@ -432,7 +443,9 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
         if (ex.status != ipc::IoStatus::kOk) {
             workerUsable = false;
             workerError = std::string(ipc::ioStatusName(ex.status)) + ": " + ex.error;
-            fallbackReason = ex.status == ipc::IoStatus::kTimeout ? "worker_timeout" : "worker_failure";
+            fallbackReason = ex.status == ipc::IoStatus::kTimeout     ? "worker_timeout"
+                             : ex.status == ipc::IoStatus::kCancelled ? "cancelled"
+                                                                      : "worker_failure";
             continue;
         }
 

@@ -14,6 +14,10 @@ S = "${WORKDIR}/git"
 inherit cmake cuda pkgconfig
 
 DEPENDS += "libcublas"
+# ggml-cuda.cu includes <nvml.h> unconditionally but resolves NVML with dlopen at
+# runtime (no link). Jetson has no libnvidia-ml, so the lookup fails and ggml
+# falls back cleanly; only the header is needed at build time.
+DEPENDS += "cuda-nvml"
 
 # Orin (Ampere, compute capability 8.7). Consumed by cuda.bbclass.
 CUDA_ARCHITECTURES = "87"

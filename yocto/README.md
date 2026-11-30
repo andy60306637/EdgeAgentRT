@@ -22,7 +22,8 @@ pip install --user kas            # kas >= 2.6
 yocto/scripts/kas-build.sh dev    # first build: hours; reuse DL_DIR/SSTATE_DIR if you have them
 ```
 
-Outputs: `yocto/work/build/tmp-glibc/deploy/images/p3768-0000-p3767-0004/`
+Outputs: `../build-EdgeAgentRT/tmp-glibc/deploy/images/p3768-0000-p3767-0004/` (TMPDIR
+is kept outside the repo on purpose, see `kas-build.sh`; override with `YOCTO_BUILD_DIR`)
 (`edgeagentrt-image-*.tegraflash.tar.gz`). Unpack it and, with the board in
 recovery mode, run `./initrd-flash` (NVMe rootfs), as with any meta-tegra image.
 On a desktop host, close file-manager windows: the board's partitions get

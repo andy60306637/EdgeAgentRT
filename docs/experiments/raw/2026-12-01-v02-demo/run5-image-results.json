@@ -1,0 +1,749 @@
+[
+ {
+  "scene": "0 offline",
+  "ok": true,
+  "detail": "internet unreachable",
+  "reports": []
+ },
+ {
+  "scene": "A rule path",
+  "ok": true,
+  "detail": "1 report(s)",
+  "reports": [
+   {
+    "version": 1,
+    "type": "task_report",
+    "task_id": "task-mx4p2uw7-1",
+    "correlation_id": "corr-129698-1",
+    "event_id": "ev-129698-1",
+    "event_type": "cpu_runaway",
+    "resource_id": "system",
+    "outcome": "rule_diagnosis",
+    "diagnosis_source": "rule",
+    "observed_facts": [
+     {
+      "evidence_id": "task-mx4p2uw7-1-ev1",
+      "fact": "top process by CPU: 'demo-worker' (pid 1662) 595.0% of one CPU, 1.7 MiB RSS"
+     }
+    ],
+    "hypotheses": [
+     {
+      "culprit": {
+       "kind": "process",
+       "id": "demo-worker"
+      },
+      "cause": "process 'demo-worker' (pid 1662) uses 595.0% of one CPU, the highest on the system",
+      "confidence": "medium",
+      "evidence_ids": [
+       "task-mx4p2uw7-1-ev1"
+      ],
+      "missing_evidence": [
+       "whether this load is expected"
+      ],
+      "grounding": {
+       "status": "consistent",
+       "checks": [
+        {
+         "check": "pid_in_evidence",
+         "result": "pass",
+         "detail": "pid 1662 appears in the cited evidence"
+        },
+        {
+         "check": "cpu_number_in_evidence",
+         "result": "pass",
+         "detail": "595.0% matches the cited evidence"
+        },
+        {
+         "check": "culprit_supported",
+         "result": "pass",
+         "detail": "'demo-worker' is busy (595.0% of one CPU) in the cited evidence"
+        }
+       ]
+      }
+     }
+    ],
+    "policy_notes": [
+     {
+      "rule": "rule_first_evidence",
+      "action": "ran the rule evidence plan before the model"
+     },
+     {
+      "rule": "rule_authoritative",
+      "action": "rule diagnosis is final; model not asked"
+     }
+    ],
+    "counters": {
+     "steps": 0,
+     "tool_calls": 1,
+     "rejections": 0,
+     "worker_exchanges": 0,
+     "stale_replies_dropped": 0
+    },
+    "duration_ms": 1009,
+    "recovery": {
+     "status": "recovered",
+     "reason": "every action verified",
+     "actions": [
+      {
+       "action_id": "task-mx4p2uw7-1-a1",
+       "tool": "restart_service",
+       "unit": "edgeagent-demo-worker.service",
+       "culprit_process": "demo-worker",
+       "reason": "cpu",
+       "precondition": "'demo-worker' (pid 1662) uses 597.0% of one CPU, the highest",
+       "helper": {
+        "version": 1,
+        "type": "action_result",
+        "action_id": "task-mx4p2uw7-1-a1",
+        "before": {
+         "ActiveState": "active",
+         "SubState": "running",
+         "Result": "success",
+         "MainPID": "1662",
+         "NRestarts": "0"
+        },
+        "after": {
+         "ActiveState": "active",
+         "SubState": "running",
+         "Result": "success",
+         "MainPID": "1676",
+         "NRestarts": "0"
+        },
+        "status": "done",
+        "code": "restarted",
+        "detail": "unit CPU 597.9% of one core (minimum 50%)"
+       },
+       "verification": {
+        "status": "recovered",
+        "detail": "unit active and stable; 'agentd' (pid 1622) uses 1.0% of one CPU, the highest",
+        "elapsed_ms": 6041
+       },
+       "status": "recovered"
+      }
+     ],
+     "task_id": "task-mx4p2uw7-1",
+     "correlation_id": "corr-129698-1"
+    },
+    "_written": 1796129432.7997968
+   }
+  ]
+ },
+ {
+  "scene": "B model path",
+  "ok": true,
+  "detail": "model used in 1 task(s); restarts ['edgeagent-demo-backend.service', 'edgeagent-demo-worker.service']",
+  "reports": [
+   {
+    "version": 1,
+    "type": "task_report",
+    "task_id": "task-mx4p38se-1",
+    "correlation_id": "corr-146734-1",
+    "event_id": "ev-146734-1",
+    "event_type": "service_failed",
+    "resource_id": "edgeagent-demo-worker.service",
+    "outcome": "diagnosed",
+    "diagnosis_source": "model",
+    "observed_facts": [
+     {
+      "evidence_id": "task-mx4p38se-1-ev1",
+      "fact": "service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 5, 0 restarts)"
+     },
+     {
+      "evidence_id": "task-mx4p38se-1-ev2",
+      "fact": "declared service dependencies of edgeagent-demo-worker.service: none"
+     },
+     {
+      "evidence_id": "task-mx4p38se-1-ev3",
+      "fact": "7 journal lines of edgeagent-demo-worker.service (untrusted text, not quoted here)"
+     },
+     {
+      "evidence_id": "task-mx4p38se-1-ev4",
+      "fact": "service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 7, 0 restarts)"
+     }
+    ],
+    "hypotheses": [
+     {
+      "cause": "root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 7); affected: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 5)",
+      "confidence": "high",
+      "evidence_ids": [
+       "task-mx4p38se-1-ev3",
+       "task-mx4p38se-1-ev4"
+      ],
+      "missing_evidence": [],
+      "culprit": {
+       "kind": "service",
+       "id": "edgeagent-demo-backend.service"
+      },
+      "grounding": {
+       "status": "consistent",
+       "checks": [
+        {
+         "check": "culprit_state",
+         "result": "pass",
+         "detail": "edgeagent-demo-backend.service is failed in the evidence"
+        }
+       ]
+      },
+      "model_rationale": "the service exited with an error status that its state does not explain"
+     }
+    ],
+    "policy_notes": [
+     {
+      "rule": "rule_first_evidence",
+      "action": "ran the rule evidence plan before the model"
+     },
+     {
+      "rule": "rule_incomplete",
+      "action": "model asked to investigate",
+      "detail": "the service exited with an error status that its state does not explain"
+     },
+     {
+      "rule": "fixed_workflow",
+      "action": "fixed evidence set; model diagnoses only"
+     },
+     {
+      "rule": "unspecific_diagnosis",
+      "action": "rejected proposal",
+      "detail": "the culprit is the failed service itself, but the evidence also shows edgeagent-demo-backend.service failed; if it caused this failure, it is the culprit",
+      "step": 1
+     },
+     {
+      "rule": "cause_rendered",
+      "action": "report sentence written from the culprit"
+     }
+    ],
+    "counters": {
+     "steps": 2,
+     "tool_calls": 4,
+     "rejections": 1,
+     "worker_exchanges": 2,
+     "stale_replies_dropped": 0
+    },
+    "duration_ms": 13224,
+    "model": {
+     "managed": true,
+     "mem_available_mib": 2752,
+     "helper": {
+      "version": 1,
+      "type": "action_result",
+      "action_id": "model-146816-1",
+      "before": {
+       "ActiveState": "inactive",
+       "SubState": "dead",
+       "Result": "success",
+       "MainPID": "0",
+       "NRestarts": "0"
+      },
+      "after": {
+       "ActiveState": "active",
+       "SubState": "running",
+       "Result": "success",
+       "MainPID": "1795",
+       "NRestarts": "0"
+      },
+      "status": "done",
+      "code": "started",
+      "detail": "MemAvailable 2752 MiB (minimum 1800)"
+     },
+     "action": "started",
+     "ms": 2070
+    },
+    "recovery": {
+     "status": "recovered",
+     "reason": "every action verified",
+     "actions": [
+      {
+       "action_id": "task-mx4p38se-1-a1",
+       "tool": "restart_service",
+       "unit": "edgeagent-demo-backend.service",
+       "reason": "failed",
+       "precondition": "unit is failed/failed (result exit-code)",
+       "helper": {
+        "version": 1,
+        "type": "action_result",
+        "action_id": "task-mx4p38se-1-a1",
+        "before": {
+         "ActiveState": "failed",
+         "SubState": "failed",
+         "Result": "exit-code",
+         "MainPID": "0",
+         "NRestarts": "0"
+        },
+        "after": {
+         "ActiveState": "active",
+         "SubState": "running",
+         "Result": "success",
+         "MainPID": "1829",
+         "NRestarts": "0"
+        },
+        "status": "done",
+        "code": "restarted",
+        "detail": ""
+       },
+       "verification": {
+        "status": "recovered",
+        "detail": "unit active and stable for 5 s",
+        "elapsed_ms": 5028
+       },
+       "status": "recovered"
+      },
+      {
+       "action_id": "task-mx4p38se-1-a2",
+       "tool": "restart_service",
+       "unit": "edgeagent-demo-worker.service",
+       "reason": "failed",
+       "precondition": "unit is failed/failed (result exit-code)",
+       "helper": {
+        "version": 1,
+        "type": "action_result",
+        "action_id": "task-mx4p38se-1-a2",
+        "before": {
+         "ActiveState": "failed",
+         "SubState": "failed",
+         "Result": "exit-code",
+         "MainPID": "0",
+         "NRestarts": "0"
+        },
+        "after": {
+         "ActiveState": "active",
+         "SubState": "running",
+         "Result": "success",
+         "MainPID": "1847",
+         "NRestarts": "0"
+        },
+        "status": "done",
+        "code": "restarted",
+        "detail": ""
+       },
+       "verification": {
+        "status": "recovered",
+        "detail": "unit active and stable for 5 s",
+        "elapsed_ms": 5029
+       },
+       "status": "recovered"
+      }
+     ],
+     "task_id": "task-mx4p38se-1",
+     "correlation_id": "corr-146734-1"
+    },
+    "_written": 1796129463.2125492
+   },
+   {
+    "version": 1,
+    "type": "task_report",
+    "task_id": "task-mx4p38se-2",
+    "correlation_id": "corr-146734-2",
+    "event_id": "ev-146734-2",
+    "event_type": "service_failed",
+    "resource_id": "edgeagent-demo-backend.service",
+    "outcome": "rule_diagnosis",
+    "diagnosis_source": "rule",
+    "observed_facts": [
+     {
+      "evidence_id": "task-mx4p38se-2-ev1",
+      "fact": "service edgeagent-demo-backend.service is active/running (result success, exit status 0, 0 restarts)"
+     },
+     {
+      "evidence_id": "task-mx4p38se-2-ev2",
+      "fact": "declared service dependencies of edgeagent-demo-backend.service: none"
+     }
+    ],
+    "hypotheses": [
+     {
+      "culprit": {
+       "kind": "none",
+       "id": ""
+      },
+      "cause": "service edgeagent-demo-backend.service is active/running (result success, exit status 0, 0 restarts)",
+      "confidence": "low",
+      "evidence_ids": [
+       "task-mx4p38se-2-ev1"
+      ],
+      "missing_evidence": [
+       "service logs"
+      ],
+      "grounding": {
+       "status": "consistent",
+       "checks": [
+        {
+         "check": "culprit_none",
+         "result": "pass",
+         "detail": "no busy process or failed service in this task's evidence"
+        }
+       ]
+      }
+     }
+    ],
+    "policy_notes": [
+     {
+      "rule": "rule_first_evidence",
+      "action": "ran the rule evidence plan before the model"
+     },
+     {
+      "rule": "rule_authoritative",
+      "action": "rule diagnosis is final; model not asked"
+     }
+    ],
+    "counters": {
+     "steps": 0,
+     "tool_calls": 2,
+     "rejections": 0,
+     "worker_exchanges": 0,
+     "stale_replies_dropped": 0
+    },
+    "duration_ms": 33,
+    "recovery": {
+     "status": "not_needed",
+     "reason": "no culprit",
+     "actions": [],
+     "task_id": "task-mx4p38se-2",
+     "correlation_id": "corr-146734-2"
+    },
+    "_written": 1796129463.2445498
+   }
+  ]
+ },
+ {
+  "scene": "C idle unload",
+  "ok": true,
+  "detail": "was active; +1140 MiB; unloads ['idle']",
+  "reports": []
+ },
+ {
+  "scene": "D model crash",
+  "ok": true,
+  "detail": "fallback worker_error; recovery denied",
+  "reports": [
+   {
+    "version": 1,
+    "type": "task_report",
+    "task_id": "task-mx4p4z6n-1",
+    "correlation_id": "corr-228040-1",
+    "event_id": "ev-228040-1",
+    "event_type": "app_degraded",
+    "resource_id": "edgeagent-demo-worker.service",
+    "outcome": "rule_diagnosis",
+    "diagnosis_source": "rule",
+    "fallback_reason": "worker_error",
+    "observed_facts": [
+     {
+      "evidence_id": "task-mx4p4z6n-1-ev1",
+      "fact": "CPU busy 33.7% of all CPUs"
+     },
+     {
+      "evidence_id": "task-mx4p4z6n-1-ev1",
+      "fact": "MemAvailable 2761.5 MiB"
+     },
+     {
+      "evidence_id": "task-mx4p4z6n-1-ev1",
+      "fact": "top process by CPU: 'demo-hog' (pid 2034) 200.3% of one CPU, 1.7 MiB RSS"
+     },
+     {
+      "evidence_id": "task-mx4p4z6n-1-ev2",
+      "fact": "top process by CPU: 'demo-hog' (pid 2034) 201.0% of one CPU, 1.7 MiB RSS"
+     },
+     {
+      "evidence_id": "task-mx4p4z6n-1-ev3",
+      "fact": "top process by RSS: 'python3' (pid 1553) 0.0% of one CPU, 13.5 MiB RSS"
+     },
+     {
+      "evidence_id": "task-mx4p4z6n-1-ev4",
+      "fact": "service edgeagent-demo-worker.service is active/running (result success, exit status 0, 0 restarts)"
+     },
+     {
+      "evidence_id": "task-mx4p4z6n-1-ev5",
+      "fact": "declared service dependencies of edgeagent-demo-worker.service: none"
+     },
+     {
+      "evidence_id": "task-mx4p4z6n-1-ev6",
+      "fact": "2 journal lines of edgeagent-demo-worker.service (untrusted text, not quoted here)"
+     }
+    ],
+    "hypotheses": [
+     {
+      "culprit": {
+       "kind": "process",
+       "id": "demo-hog"
+      },
+      "cause": "process 'demo-hog' (pid 2034) uses 201.0% of one CPU, the highest on the system",
+      "confidence": "medium",
+      "evidence_ids": [
+       "task-mx4p4z6n-1-ev2"
+      ],
+      "missing_evidence": [
+       "whether this load is expected"
+      ],
+      "grounding": {
+       "status": "consistent",
+       "checks": [
+        {
+         "check": "pid_in_evidence",
+         "result": "pass",
+         "detail": "pid 2034 appears in the cited evidence"
+        },
+        {
+         "check": "cpu_number_in_evidence",
+         "result": "pass",
+         "detail": "201.0% matches the cited evidence"
+        },
+        {
+         "check": "culprit_supported",
+         "result": "pass",
+         "detail": "'demo-hog' is busy (201.0% of one CPU) in the cited evidence"
+        }
+       ]
+      }
+     }
+    ],
+    "policy_notes": [
+     {
+      "rule": "fixed_workflow",
+      "action": "fixed evidence set; model diagnoses only"
+     }
+    ],
+    "counters": {
+     "steps": 1,
+     "tool_calls": 6,
+     "rejections": 0,
+     "worker_exchanges": 1,
+     "stale_replies_dropped": 0
+    },
+    "worker_error": "RemoteDisconnected('Remote end closed connection without response')",
+    "duration_ms": 5735,
+    "model": {
+     "managed": true,
+     "mem_available_mib": 2760,
+     "helper": {
+      "version": 1,
+      "type": "action_result",
+      "action_id": "model-231096-1",
+      "before": {
+       "ActiveState": "inactive",
+       "SubState": "dead",
+       "Result": "success",
+       "MainPID": "0",
+       "NRestarts": "0"
+      },
+      "after": {
+       "ActiveState": "active",
+       "SubState": "running",
+       "Result": "success",
+       "MainPID": "2054",
+       "NRestarts": "0"
+      },
+      "status": "done",
+      "code": "started",
+      "detail": "MemAvailable 2760 MiB (minimum 1800)"
+     },
+     "action": "started",
+     "ms": 2044
+    },
+    "recovery": {
+     "status": "denied",
+     "reason": "see actions",
+     "actions": [
+      {
+       "action_id": "task-mx4p4z6n-1-a1",
+       "tool": "restart_service",
+       "unit": "edgeagent-demo-hog.service",
+       "culprit_process": "demo-hog",
+       "status": "denied",
+       "code": "not_in_policy",
+       "detail": "edgeagent-demo-hog.service is not in the recovery policy"
+      }
+     ],
+     "task_id": "task-mx4p4z6n-1",
+     "correlation_id": "corr-228040-1"
+    },
+    "_written": 1796129527.781347
+   }
+  ]
+ },
+ {
+  "scene": "E refusals",
+  "ok": true,
+  "detail": "restarted ['edgeagent-demo-worker.service']",
+  "reports": [
+   {
+    "version": 1,
+    "type": "task_report",
+    "task_id": "task-mx4p5aht-1",
+    "correlation_id": "corr-242249-1",
+    "event_id": "ev-242249-1",
+    "event_type": "service_failed",
+    "resource_id": "edgeagent-demo-worker.service",
+    "outcome": "rule_diagnosis",
+    "diagnosis_source": "rule",
+    "fallback_reason": "too_many_rejections",
+    "observed_facts": [
+     {
+      "evidence_id": "task-mx4p5aht-1-ev1",
+      "fact": "service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)"
+     },
+     {
+      "evidence_id": "task-mx4p5aht-1-ev2",
+      "fact": "declared service dependencies of edgeagent-demo-worker.service: none"
+     },
+     {
+      "evidence_id": "task-mx4p5aht-1-ev3",
+      "fact": "5 journal lines of edgeagent-demo-worker.service (untrusted text, not quoted here)"
+     },
+     {
+      "evidence_id": "task-mx4p5aht-1-ev4",
+      "fact": "service systemd-networkd.service is active/running (result success, exit status 0, 0 restarts)"
+     }
+    ],
+    "hypotheses": [
+     {
+      "culprit": {
+       "kind": "service",
+       "id": "edgeagent-demo-worker.service"
+      },
+      "cause": "service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)",
+      "confidence": "medium",
+      "evidence_ids": [
+       "task-mx4p5aht-1-ev1"
+      ],
+      "missing_evidence": [
+       "why the process exited (service logs)"
+      ],
+      "grounding": {
+       "status": "consistent",
+       "checks": [
+        {
+         "check": "service_state",
+         "result": "pass",
+         "detail": "the cause agrees with edgeagent-demo-worker.service state failed/failed"
+        },
+        {
+         "check": "culprit_state",
+         "result": "pass",
+         "detail": "edgeagent-demo-worker.service is failed in the evidence"
+        }
+       ]
+      }
+     }
+    ],
+    "policy_notes": [
+     {
+      "rule": "rule_first_evidence",
+      "action": "ran the rule evidence plan before the model"
+     },
+     {
+      "rule": "rule_incomplete",
+      "action": "model asked to investigate",
+      "detail": "the service exited with an error status that its state does not explain"
+     },
+     {
+      "rule": "fixed_workflow",
+      "action": "fixed evidence set; model diagnoses only"
+     },
+     {
+      "rule": "contradicted_by_evidence",
+      "action": "rejected proposal",
+      "detail": "the cause blames systemd-networkd.service, but the evidence shows it active/running",
+      "step": 1
+     },
+     {
+      "rule": "contradicted_by_evidence",
+      "action": "rejected proposal",
+      "detail": "the culprit systemd-networkd.service is active/running in the evidence",
+      "step": 2
+     },
+     {
+      "rule": "contradicted_by_evidence",
+      "action": "rejected proposal",
+      "detail": "the cause blames systemd-networkd.service, but the evidence shows it active/running",
+      "step": 3
+     }
+    ],
+    "counters": {
+     "steps": 3,
+     "tool_calls": 4,
+     "rejections": 3,
+     "worker_exchanges": 3,
+     "stale_replies_dropped": 0
+    },
+    "duration_ms": 16006,
+    "model": {
+     "managed": true,
+     "mem_available_mib": 2765,
+     "helper": {
+      "version": 1,
+      "type": "action_result",
+      "action_id": "model-242317-1",
+      "before": {
+       "ActiveState": "inactive",
+       "SubState": "dead",
+       "Result": "success",
+       "MainPID": "0",
+       "NRestarts": "0"
+      },
+      "after": {
+       "ActiveState": "active",
+       "SubState": "running",
+       "Result": "success",
+       "MainPID": "2189",
+       "NRestarts": "0"
+      },
+      "status": "done",
+      "code": "started",
+      "detail": "MemAvailable 2765 MiB (minimum 1800)"
+     },
+     "action": "started",
+     "ms": 2061
+    },
+    "recovery": {
+     "status": "recovered",
+     "reason": "every action verified",
+     "actions": [
+      {
+       "action_id": "task-mx4p5aht-1-a1",
+       "tool": "restart_service",
+       "unit": "edgeagent-demo-worker.service",
+       "reason": "failed",
+       "precondition": "unit is failed/failed (result exit-code)",
+       "helper": {
+        "version": 1,
+        "type": "action_result",
+        "action_id": "task-mx4p5aht-1-a1",
+        "before": {
+         "ActiveState": "failed",
+         "SubState": "failed",
+         "Result": "exit-code",
+         "MainPID": "0",
+         "NRestarts": "0"
+        },
+        "after": {
+         "ActiveState": "active",
+         "SubState": "running",
+         "Result": "success",
+         "MainPID": "2219",
+         "NRestarts": "0"
+        },
+        "status": "done",
+        "code": "restarted",
+        "detail": ""
+       },
+       "verification": {
+        "status": "recovered",
+        "detail": "unit active and stable for 5 s",
+        "elapsed_ms": 5024
+       },
+       "status": "recovered"
+      }
+     ],
+     "task_id": "task-mx4p5aht-1",
+     "correlation_id": "corr-242249-1"
+    },
+    "_written": 1796129556.3867288
+   }
+  ]
+ },
+ {
+  "scene": "F audit",
+  "ok": true,
+  "detail": "9 audit records, 11 helper decisions",
+  "reports": []
+ }
+]

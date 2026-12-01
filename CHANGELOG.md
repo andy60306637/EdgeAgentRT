@@ -149,5 +149,9 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
 - The rule's memory diagnosis no longer names a process under 256 MiB as the culprit. After a model unload for
   memory pressure, the report includes MemAvailable before and after.
 
+- v0.2 demo on a freshly flashed `edgeagentrt-image` (commit 5c6c7f4): 7/7. agentd and the helper start at boot
+  with the production flags; only the model file and the demo binaries were added by hand.
+  - Fixed: the demo script now creates `/run/edgeagent-demo` itself (a clean boot does not have it).
+
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

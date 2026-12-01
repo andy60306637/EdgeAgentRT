@@ -88,6 +88,7 @@ def write_unit(unit: str, args: str, memory_max: str = "900M") -> None:
 
 
 def flag(name: str) -> str:
+    os.makedirs(FLAGS, exist_ok=True)  # /run is empty after a boot
     path = os.path.join(FLAGS, name)
     open(path, "w").close()
     return path

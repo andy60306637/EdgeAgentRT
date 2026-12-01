@@ -25,14 +25,17 @@ do_install:append() {
     cp -R --no-preserve=ownership ${S}/ai_worker ${D}${PYTHON_SITEPACKAGES_DIR}/
     find ${D}${PYTHON_SITEPACKAGES_DIR} -name '__pycache__' -prune -exec rm -rf {} +
 
-    # Policy is root-owned and only group-readable: agentd can read it, never rewrite it.
+    # Recovery policy: root-owned, group-readable; agentd can read it, never rewrite it.
+    # Helper config: root only (ADR-21); agentd cannot read or change the helper's allow-list.
     install -d -m 0750 ${D}${sysconfdir}/edgeagentrt
-    install -m 0640 ${S}/configs/policy.example.json ${D}${sysconfdir}/edgeagentrt/policy.json
-    chown -R root:edgeagent ${D}${sysconfdir}/edgeagentrt
+    install -m 0640 ${S}/configs/recovery-policy.json ${D}${sysconfdir}/edgeagentrt/recovery-policy.json
+    install -m 0600 ${S}/configs/helper.json ${D}${sysconfdir}/edgeagentrt/helper.json
+    chown root:edgeagent ${D}${sysconfdir}/edgeagentrt ${D}${sysconfdir}/edgeagentrt/recovery-policy.json
+    chown root:root ${D}${sysconfdir}/edgeagentrt/helper.json
 }
 
 # Separate service accounts (plan §6.2): agentd, ai-worker, llama-server.
-# The privileged action-helper account is added with the helper itself (T05).
+# The action-helper runs as root in a strict sandbox (ADR-21: no polkit on this image).
 USERADD_PACKAGES = "${PN}"
 GROUPADD_PARAM:${PN} = "--system edgeagent"
 USERADD_PARAM:${PN} = " \
@@ -49,9 +52,11 @@ PACKAGES =+ "${PN}-ai-worker"
 
 FILES:${PN} += " \
     ${systemd_system_unitdir}/agentd.service \
+    ${systemd_system_unitdir}/edgeagent-helper.service \
+    ${sbindir}/edgeagent-helper \
     ${datadir}/edgeagentrt \
 "
-CONFFILES:${PN} = "${sysconfdir}/edgeagentrt/policy.json"
+CONFFILES:${PN} = "${sysconfdir}/edgeagentrt/recovery-policy.json ${sysconfdir}/edgeagentrt/helper.json"
 
 FILES:${PN}-ai-worker = "${PYTHON_SITEPACKAGES_DIR}/ai_worker"
 RDEPENDS:${PN}-ai-worker = " \
@@ -62,7 +67,7 @@ RDEPENDS:${PN}-ai-worker = " \
     python3-asyncio \
 "
 
-SYSTEMD_SERVICE:${PN} = "agentd.service"
+SYSTEMD_SERVICE:${PN} = "agentd.service edgeagent-helper.service"
 # Type=notify with a thread-aware watchdog since T09 (2026-12-01): enabled at boot.
 # Experiments that run their own agentd stop this unit first.
 SYSTEMD_AUTO_ENABLE:${PN} = "enable"

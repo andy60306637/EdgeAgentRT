@@ -94,5 +94,18 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
   evidence set and the model only names the culprit. `--react` restores constrained ReAct, and
   `--fixed-workflow` is still accepted. Integration test `m4.fixed_default`.
 
+- M4-1 (T05) recovery:
+  - **agentd decides.** `--recovery-policy` is deny by default: `auto` units only, a cooldown, one attempt per
+    incident, a fresh precondition, and an fsync'ed audit record before acting. agentd verifies the result: the
+    unit is active and stable, and the culprit process no longer dominates. It never retries on its own.
+  - **`edgeagent-helper` acts.** It runs as root in a strict sandbox (ADR-21) and handles one typed operation,
+    `restart_service`. It checks the peer uid, keeps its own allow-list, uses single-use nonces, applies
+    persisted rate limits, and runs its own state or cgroup precondition.
+  - Configs `configs/recovery-policy.json` and `configs/helper.json`, unit `edgeagent-helper.service`, and the
+    recipe that installs them.
+  - demo-worker `once` mode, for a fault that a restart fixes.
+  - Tests `actions.helper_core`, `recovery.gates` and `recovery.*`. The integration tests run the real agentd
+    and the real helper over a socket.
+
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

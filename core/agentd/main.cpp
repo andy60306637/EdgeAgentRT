@@ -14,6 +14,8 @@
 //   --max-tool-calls N    --task-deadline-ms N    --step-timeout-ms N
 //   --no-rule-first       let the model choose evidence even for known P0 event types
 //   --no-rule-authoritative  ask the model even when the rule explains a known event (ablation)
+//   --recovery-policy FILE  enable recovery (M4): restart allow-listed units through edgeagent-helper
+//   --helper-socket PATH  (/run/edgeagent-helper/helper.sock)   --audit-log FILE (/var/lib/edgeagent/audit.jsonl)
 //   --react               let the model choose its own evidence (constrained ReAct). Default since M4:
 //                         fixed workflow, where agentd gathers a fixed evidence set and the model only
 //                         names the culprit (better on held-out v1-v3). --fixed-workflow is accepted.
@@ -67,7 +69,7 @@ void printUsage(const char* prog) {
         "Usage: %s (--event FILE | --daemon | --watch-cpu) [--worker \"CMD ARGS\"] [--trace FILE]\n"
         "          [--report-dir DIR] [--proc-root DIR] [--max-tool-calls N] [--task-deadline-ms N]\n"
         "          [--step-timeout-ms N] [--no-rule-first] [--no-rule-authoritative]\n"
-        "          [--react]\n"
+        "          [--react] [--recovery-policy FILE] [--helper-socket PATH] [--audit-log FILE]\n"
         "          [--monitors cpu,memory,service|none] [--cpu-threshold PCT] [--cpu-samples N]\n"
         "          [--service-interval-ms N] [--watch-units U1,U2] [--systemctl PATH]\n"
         "          [--journalctl PATH]\n"
@@ -183,6 +185,18 @@ int main(int argc, char** argv) {
             d.agent.task.fixed_workflow = true;  // the default; kept for older scripts
         } else if (a == "--react") {
             d.agent.task.fixed_workflow = false;
+        } else if (a == "--recovery-policy") {
+            const std::string path = next("--recovery-policy");
+            std::string err;
+            if (!edgeagent::recovery::loadRecoveryPolicy(path, d.agent.recoveryPolicy, err)) {
+                std::fprintf(stderr, "agentd: invalid recovery policy: %s\n", err.c_str());
+                return 2;
+            }
+            d.agent.recoveryEnabled = true;
+        } else if (a == "--helper-socket") {
+            d.agent.helperSocket = next("--helper-socket");
+        } else if (a == "--audit-log") {
+            d.agent.auditLog = next("--audit-log");
         } else if (a == "--no-rule-authoritative") {
             d.agent.task.rule_authoritative = false;
         } else if (a == "--max-tool-calls") {

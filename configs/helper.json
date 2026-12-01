@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "agentd_user": "edgeagent",
+  "units": [
+    "edgeagent-demo-worker.service",
+    "edgeagent-demo-backend.service"
+  ],
+  "cooldown_s": 60,
+  "max_per_hour": 3,
+  "cpu_min_pct": 50,
+  "memory_min_mib": 200,
+  "restart_timeout_s": 30
+}

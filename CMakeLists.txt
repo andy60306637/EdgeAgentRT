@@ -23,6 +23,7 @@ find_package(Threads REQUIRED)
 
 add_subdirectory(core)
 add_subdirectory(tools)
+add_subdirectory(actions)
 
 if(EDGEAGENT_BUILD_TESTS)
     enable_testing()
@@ -30,7 +31,7 @@ if(EDGEAGENT_BUILD_TESTS)
 endif()
 
 set(EDGEAGENT_SYSTEMD_UNITDIR "lib/systemd/system" CACHE PATH "systemd system unit directory")
-install(FILES deploy/systemd/agentd.service
+install(FILES deploy/systemd/agentd.service deploy/systemd/edgeagent-helper.service
         DESTINATION ${EDGEAGENT_SYSTEMD_UNITDIR}
         COMPONENT runtime)
 install(DIRECTORY schemas/

@@ -247,7 +247,7 @@ void schedulerThread(Shared& s, ReportOutput& out) {
     Agent agent(c.agent, s.tracer, &s.stop);
     // A task can legitimately run up to its deadline; anything longer means a wait
     // escaped its deadline, which the health check must catch.
-    const int64_t busyBudget = c.agent.task.task_deadline_ms + 15000;
+    const int64_t busyBudget = agent.taskBudgetMs() + 15000;
     for (;;) {
         s.health.beat("scheduler", "idle", 5000, monotonicMs());
         std::optional<event::QueuedEvent> q = s.queue.pop(monotonicMs() + 1000);

@@ -15,6 +15,11 @@
 //                                      each refusal; after MAX_FAILS consecutive failures (0 =
 //                                      never) print each LINE and exit like `crash CODE`
 //
+//   demo-worker once FLAG MODE ARGS... [-- HEALTHY_MODE ARGS...]
+//                                      M4: run MODE ARGS only if the file FLAG exists (and remove
+//                                      it), else HEALTHY_MODE (default idle). A fault that a restart
+//                                      fixes, e.g. `once /run/x crash 3 1 -- idle`.
+//
 // Copies of the binary named demo-backend and demo-hog give those roles their own comm.
 // It is run by the evaluation harness as a transient systemd unit, e.g.
 //   systemd-run --unit=edgeagent-demo-worker -p MemoryMax=800M -p Restart=no demo-worker cpu 2
@@ -64,7 +69,8 @@ void idleUntilStopped() {
 int usage() {
     std::fprintf(stderr,
                  "usage: demo-worker idle | cpu THREADS | mem MIB | crash CODE [DELAY_S [LINE...]]\n"
-                 "       | serve PORT DIE_S CODE | client NAME PORT MAX_FAILS CODE [LINE...]\n");
+                 "       | serve PORT DIE_S CODE | client NAME PORT MAX_FAILS CODE [LINE...]\n"
+                 "       | once FLAG MODE ARGS... [-- HEALTHY_MODE ARGS...]\n");
     return 2;
 }
 
@@ -146,9 +152,36 @@ int client(const char* name, long port, long maxFails, long code, int argc, char
 
 }  // namespace
 
+int runMode(int argc, char** argv);
+
 int main(int argc, char** argv) {
     std::signal(SIGTERM, onTerm);
     std::signal(SIGINT, onTerm);
+    if (argc < 2) return usage();
+    if (std::string(argv[1]) == "once" && argc >= 4) {
+        int dash = argc;
+        for (int i = 3; i < argc; ++i) {
+            if (std::string(argv[i]) == "--") {
+                dash = i;
+                break;
+            }
+        }
+        std::vector<char*> args{argv[0]};
+        static char idle[] = "idle";
+        if (unlink(argv[2]) == 0) {  // the flag existed: this run is the faulty one
+            for (int i = 3; i < dash; ++i) args.push_back(argv[i]);
+        } else if (dash + 1 < argc) {
+            for (int i = dash + 1; i < argc; ++i) args.push_back(argv[i]);
+        } else {
+            args.push_back(idle);
+        }
+        args.push_back(nullptr);
+        return runMode(static_cast<int>(args.size()) - 1, args.data());
+    }
+    return runMode(argc, argv);
+}
+
+int runMode(int argc, char** argv) {
     if (argc < 2) return usage();
     const std::string mode = argv[1];
     std::printf("demo-worker pid %d mode %s\n", static_cast<int>(getpid()), mode.c_str());

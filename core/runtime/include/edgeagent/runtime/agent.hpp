@@ -11,6 +11,7 @@
 
 #include "edgeagent/ipc/cancel.hpp"
 #include "edgeagent/json.hpp"
+#include "edgeagent/recovery/recovery.hpp"
 #include "edgeagent/scheduler/task_runner.hpp"
 #include "edgeagent/tools/registry.hpp"
 
@@ -56,6 +57,11 @@ struct AgentConfig {
     std::string systemctl = "systemctl";  // also used by the service monitor
     std::string journalctl = "journalctl";  // get_service_logs
     scheduler::TaskConfig task;
+    // Recovery (M4): enabled when a policy is set. agentd refuses to start on an invalid policy.
+    bool recoveryEnabled = false;
+    recovery::RecoveryPolicy recoveryPolicy;
+    std::string helperSocket = "/run/edgeagent-helper/helper.sock";
+    std::string auditLog = "/var/lib/edgeagent/audit.jsonl";
 };
 
 // Runs one task per event: per-task lazy worker, shared tools, all on one CancelToken.
@@ -64,6 +70,8 @@ class Agent {
 public:
     Agent(AgentConfig config, Tracer& tracer, const ipc::CancelToken* cancel);
     Json runTask(const Json& event);
+    // The longest a runTask() call may take (diagnosis deadline + recovery), for health checks.
+    int64_t taskBudgetMs() const;
 
 private:
     AgentConfig config_;
@@ -71,6 +79,9 @@ private:
     const ipc::CancelToken* cancel_;
     tools::SystemctlQuery services_;
     tools::ToolExecutor tools_;
+    std::unique_ptr<recovery::AuditLog> audit_;
+    std::unique_ptr<recovery::SocketActionExecutor> executor_;
+    std::unique_ptr<recovery::RecoveryManager> recovery_;
     // Task ids are "task-<run>-<seq>". <run> is the agentd start time (base36 ms), so ids
     // and report files (<report-dir>/<task_id>.json) stay unique across restarts:
     // with a bare counter, a restarted agentd overwrote the previous run's reports.

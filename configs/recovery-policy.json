@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "restart_service": {
+    "units": {
+      "edgeagent-demo-worker.service": "auto",
+      "edgeagent-demo-backend.service": "auto"
+    },
+    "max_attempts_per_incident": 1,
+    "cooldown_s": 300,
+    "verify_timeout_s": 30,
+    "stable_s": 5,
+    "allow_model_diagnosis": true
+  }
+}

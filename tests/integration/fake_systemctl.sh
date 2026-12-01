@@ -3,6 +3,13 @@
 # the state file $FAKE_SYSTEMCTL_STATE/UNIT (KEY=VALUE lines), or not-found.
 # With --value (one -p PROP), prints only that property's value, as systemctl does.
 # With $FAKE_SYSTEMCTL_ENVLOG set, it also appends any NOTIFY_SOCKET/WATCHDOG_* it inherited.
+# `systemctl restart UNIT` (M4 helper tests): appends UNIT to $FAKE_SYSTEMCTL_STATE/restarts.log and,
+# if $FAKE_SYSTEMCTL_STATE/UNIT.after exists, makes it the unit's new state.
+if [ "$1" = "restart" ]; then
+    echo "$2" >> "$FAKE_SYSTEMCTL_STATE/restarts.log"
+    [ -f "$FAKE_SYSTEMCTL_STATE/$2.after" ] && cp "$FAKE_SYSTEMCTL_STATE/$2.after" "$FAKE_SYSTEMCTL_STATE/$2"
+    exit 0
+fi
 [ "$1" = "show" ] || exit 1
 if [ -n "$FAKE_SYSTEMCTL_ENVLOG" ]; then
     env | grep -E '^(NOTIFY_SOCKET|WATCHDOG_)' >> "$FAKE_SYSTEMCTL_ENVLOG"

@@ -111,6 +111,20 @@ if(EDGEAGENT_PYTHON3)
         add_test(NAME daemon.${_scenario} COMMAND ${_daemon} ${_scenario})
         set_tests_properties(daemon.${_scenario} PROPERTIES ENVIRONMENT "PYTHONPATH=${PROJECT_SOURCE_DIR}" TIMEOUT 120)
     endforeach()
+    # M4: agentd + edgeagent-helper over a socket, fake systemctl.
+    set(_rec ${EDGEAGENT_PYTHON3} ${PROJECT_SOURCE_DIR}/tests/integration/recovery_check.py
+        $<TARGET_FILE:agentd> $<TARGET_FILE:edgeagent-helper>)
+    foreach(_scenario recovered policy_denied helper_denied peer_denied replay helper_down)
+        add_test(NAME recovery.${_scenario} COMMAND ${_rec} ${_scenario})
+        set_tests_properties(recovery.${_scenario} PROPERTIES TIMEOUT 90)
+    endforeach()
     # The CPU-monitor test loads every core; do not overlap it with timing-sensitive tests.
     set_tests_properties(daemon.cpu_monitor PROPERTIES RUN_SERIAL TRUE)
 endif()
+
+# M4 (T05): the privileged helper's decisions and agentd's recovery gates.
+edgeagent_unit_test(test_helper_core test_helper_core.cpp)
+target_link_libraries(test_helper_core PRIVATE edgeagent_actions)
+add_test(NAME actions.helper_core COMMAND test_helper_core)
+edgeagent_unit_test(test_recovery test_recovery.cpp)
+add_test(NAME recovery.gates COMMAND test_recovery)

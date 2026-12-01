@@ -1,0 +1,44 @@
+== 1.5B/160
+  model (78 attempts): culprit ok, sentence wrong: 26; culprit wrong, sentence ok: 3; culprit wrong, sentence wrong: 49
+    F08: {'culprit wrong, sentence wrong': 5, 'culprit ok, sentence wrong': 10}
+    F09: {'culprit wrong, sentence wrong': 4, 'culprit ok, sentence wrong': 8}
+    F10: {'culprit ok, sentence wrong': 5, 'culprit wrong, sentence wrong': 13}
+    F11: {'culprit wrong, sentence wrong': 27, 'culprit wrong, sentence ok': 3, 'culprit ok, sentence wrong': 3}
+  fixed (50 attempts): culprit ok, sentence ok: 2; culprit ok, sentence wrong: 12; culprit wrong, sentence ok: 1; culprit wrong, sentence wrong: 35
+    F08: {'culprit ok, sentence wrong': 4}
+    F09: {'culprit ok, sentence wrong': 4}
+    F10: {'culprit wrong, sentence wrong': 14, 'culprit wrong, sentence ok': 1, 'culprit ok, sentence wrong': 2}
+    F11: {'culprit wrong, sentence wrong': 21, 'culprit ok, sentence wrong': 2, 'culprit ok, sentence ok': 2}
+== 1.5B/256
+  model (78 attempts): culprit ok, sentence wrong: 25; culprit wrong, sentence ok: 3; culprit wrong, sentence wrong: 50
+    F08: {'culprit wrong, sentence wrong': 5, 'culprit ok, sentence wrong': 10}
+    F09: {'culprit wrong, sentence wrong': 4, 'culprit ok, sentence wrong': 8}
+    F10: {'culprit ok, sentence wrong': 4, 'culprit wrong, sentence wrong': 14}
+    F11: {'culprit wrong, sentence wrong': 27, 'culprit wrong, sentence ok': 3, 'culprit ok, sentence wrong': 3}
+  fixed (55 attempts): culprit ok, sentence ok: 2; culprit ok, sentence wrong: 13; culprit wrong, sentence wrong: 40
+    F08: {'culprit ok, sentence wrong': 5}
+    F09: {'culprit ok, sentence wrong': 4}
+    F10: {'culprit wrong, sentence wrong': 14, 'culprit ok, sentence wrong': 2}
+    F11: {'culprit wrong, sentence wrong': 26, 'culprit ok, sentence wrong': 2, 'culprit ok, sentence ok': 2}
+== 3B/160
+  model (67 attempts): culprit ok, sentence ok: 4; culprit ok, sentence wrong: 10; culprit wrong, sentence ok: 21; culprit wrong, sentence wrong: 32
+    F08: {'culprit wrong, sentence wrong': 5, 'culprit wrong, sentence ok': 7}
+    F09: {'culprit wrong, sentence wrong': 4, 'culprit wrong, sentence ok': 5}
+    F10: {'culprit ok, sentence wrong': 8, 'culprit wrong, sentence wrong': 5, 'culprit wrong, sentence ok': 4}
+    F11: {'culprit ok, sentence wrong': 2, 'culprit ok, sentence ok': 4, 'culprit wrong, sentence wrong': 18, 'culprit wrong, sentence ok': 5}
+  fixed (38 attempts): culprit ok, sentence ok: 3; culprit ok, sentence wrong: 7; culprit wrong, sentence ok: 19; culprit wrong, sentence wrong: 9
+    F08: {'culprit wrong, sentence ok': 9}
+    F09: {'culprit wrong, sentence ok': 3}
+    F10: {'culprit ok, sentence wrong': 3, 'culprit wrong, sentence wrong': 3, 'culprit wrong, sentence ok': 6}
+    F11: {'culprit ok, sentence wrong': 4, 'culprit ok, sentence ok': 3, 'culprit wrong, sentence wrong': 6, 'culprit wrong, sentence ok': 1}
+== 3B/256
+  model (76 attempts): culprit ok, sentence ok: 4; culprit ok, sentence wrong: 12; culprit wrong, sentence ok: 25; culprit wrong, sentence wrong: 35
+    F08: {'culprit wrong, sentence wrong': 5, 'culprit wrong, sentence ok': 10}
+    F09: {'culprit wrong, sentence wrong': 4, 'culprit wrong, sentence ok': 8}
+    F10: {'culprit ok, sentence wrong': 9, 'culprit wrong, sentence wrong': 5, 'culprit wrong, sentence ok': 4}
+    F11: {'culprit ok, sentence wrong': 3, 'culprit ok, sentence ok': 4, 'culprit wrong, sentence wrong': 21, 'culprit wrong, sentence ok': 3}
+  fixed (76 attempts): culprit ok, sentence ok: 4; culprit ok, sentence wrong: 16; culprit wrong, sentence ok: 35; culprit wrong, sentence wrong: 21
+    F08: {'culprit wrong, sentence ok': 15}
+    F09: {'culprit wrong, sentence ok': 12}
+    F10: {'culprit ok, sentence wrong': 9, 'culprit wrong, sentence wrong': 3, 'culprit wrong, sentence ok': 6}
+    F11: {'culprit ok, sentence wrong': 7, 'culprit ok, sentence ok': 4, 'culprit wrong, sentence wrong': 18, 'culprit wrong, sentence ok': 2}

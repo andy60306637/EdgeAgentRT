@@ -1,0 +1,17 @@
+9442c144e9be640fbf298012f40e60ee628c2136543531137c3ffdd4f71ce2c3  benchmarks/scenarios/e2_m3_eval.heldout.v2.json
+57afe7c41b9d955a89c93918d4b1f6be01377f19db8dfcb4ba5e9db70c2d3828  agentd
+1e9ca1342d45a4ab0c7df3d8cb8fdcd494a2b0f327cc76b5a4b43cf6f704f90d  ai_worker/planner.py
+281c80612562ff5cde932db583d46c823a7a67398060f61e69113691c22c852c  ai_worker/__main__.py
+mem before load: Mem:            3602         311        3338          23          73        3291
+mem after load (qwen2.5-3b-instruct-q4_k_m.gguf): Mem:            3602        2862         200          23         708         740
+=== ARM heldout2-3b-160 max_tokens=160 start Tue Dec  1 05:41:00 UTC 2026
+=== ARM heldout2-3b-160 done Tue Dec  1 06:14:44 UTC 2026: === E2-M3 DONE 126 rows
+mem before load: Mem:            3602         307        3344          23          71        3295
+mem after load (qwen2.5-3b-instruct-q4_k_m.gguf): Mem:            3602        2858         210          23         703         744
+=== ARM heldout2-3b-256 max_tokens=256 start Tue Dec  1 06:14:53 UTC 2026
+=== ARM heldout2-3b-256 done Tue Dec  1 06:54:01 UTC 2026: === E2-M3 DONE 126 rows
+mem before load: Mem:            3602         311        3339          26          74        3290
+mem after load (qwen2.5-1.5b-instruct-q4_k_m.gguf): Mem:            3602        1873         641          26        1259        1729
+=== ARM heldout2-15b-256 max_tokens=256 start Tue Dec  1 06:54:07 UTC 2026
+=== ARM heldout2-15b-256 done Tue Dec  1 07:13:35 UTC 2026: === E2-M3 DONE 126 rows
+=== ALL ARMS DONE Tue Dec  1 07:13:35 UTC 2026

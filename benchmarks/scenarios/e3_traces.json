@@ -1,0 +1,239 @@
+{
+ "version": 1,
+ "note": "E3 baselines (H3). Frozen before any run; see docs/experiments/2026-12-01-e3-lifecycle-baselines.md. Every event is app_degraded (no rule explains it, so each needs the model). Resources alternate so consecutive events never coalesce in the queue.",
+ "traces": {
+  "low": {
+   "duration_s": 1200,
+   "description": "sparse: one event every 6 min",
+   "events": [
+    {
+     "at_s": 60,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "health probe failed 3 of the last 10 checks"
+    },
+    {
+     "at_s": 420,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "request latency p95 above 2 s for 1 min"
+    },
+    {
+     "at_s": 780,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "output queue not drained for 30 s"
+    },
+    {
+     "at_s": 1140,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "heartbeat missed twice"
+    }
+   ]
+  },
+  "high": {
+   "duration_s": 1200,
+   "description": "dense: one event every 40 s",
+   "events": [
+    {
+     "at_s": 30,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "health probe failed 3 of the last 10 checks"
+    },
+    {
+     "at_s": 70,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "request latency p95 above 2 s for 1 min"
+    },
+    {
+     "at_s": 110,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "output queue not drained for 30 s"
+    },
+    {
+     "at_s": 150,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "heartbeat missed twice"
+    },
+    {
+     "at_s": 190,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "health probe failed 3 of the last 10 checks"
+    },
+    {
+     "at_s": 230,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "request latency p95 above 2 s for 1 min"
+    },
+    {
+     "at_s": 270,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "output queue not drained for 30 s"
+    },
+    {
+     "at_s": 310,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "heartbeat missed twice"
+    },
+    {
+     "at_s": 350,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "health probe failed 3 of the last 10 checks"
+    },
+    {
+     "at_s": 390,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "request latency p95 above 2 s for 1 min"
+    },
+    {
+     "at_s": 430,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "output queue not drained for 30 s"
+    },
+    {
+     "at_s": 470,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "heartbeat missed twice"
+    },
+    {
+     "at_s": 510,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "health probe failed 3 of the last 10 checks"
+    },
+    {
+     "at_s": 550,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "request latency p95 above 2 s for 1 min"
+    },
+    {
+     "at_s": 590,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "output queue not drained for 30 s"
+    },
+    {
+     "at_s": 630,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "heartbeat missed twice"
+    },
+    {
+     "at_s": 670,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "health probe failed 3 of the last 10 checks"
+    },
+    {
+     "at_s": 710,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "request latency p95 above 2 s for 1 min"
+    },
+    {
+     "at_s": 750,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "output queue not drained for 30 s"
+    },
+    {
+     "at_s": 790,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "heartbeat missed twice"
+    },
+    {
+     "at_s": 830,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "health probe failed 3 of the last 10 checks"
+    },
+    {
+     "at_s": 870,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "request latency p95 above 2 s for 1 min"
+    },
+    {
+     "at_s": 910,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "output queue not drained for 30 s"
+    },
+    {
+     "at_s": 950,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "heartbeat missed twice"
+    },
+    {
+     "at_s": 990,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "health probe failed 3 of the last 10 checks"
+    },
+    {
+     "at_s": 1030,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "request latency p95 above 2 s for 1 min"
+    },
+    {
+     "at_s": 1070,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "output queue not drained for 30 s"
+    },
+    {
+     "at_s": 1110,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "heartbeat missed twice"
+    },
+    {
+     "at_s": 1150,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "health probe failed 3 of the last 10 checks"
+    }
+   ]
+  },
+  "burst": {
+   "duration_s": 1200,
+   "description": "two bursts of 5 events 15 s apart, 9 min of quiet between",
+   "events": [
+    {
+     "at_s": 60,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "health probe failed 3 of the last 10 checks"
+    },
+    {
+     "at_s": 75,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "request latency p95 above 2 s for 1 min"
+    },
+    {
+     "at_s": 90,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "output queue not drained for 30 s"
+    },
+    {
+     "at_s": 105,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "heartbeat missed twice"
+    },
+    {
+     "at_s": 120,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "health probe failed 3 of the last 10 checks"
+    },
+    {
+     "at_s": 660,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "request latency p95 above 2 s for 1 min"
+    },
+    {
+     "at_s": 675,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "output queue not drained for 30 s"
+    },
+    {
+     "at_s": 690,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "heartbeat missed twice"
+    },
+    {
+     "at_s": 705,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "health probe failed 3 of the last 10 checks"
+    },
+    {
+     "at_s": 720,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "request latency p95 above 2 s for 1 min"
+    }
+   ]
+  }
+ }
+}

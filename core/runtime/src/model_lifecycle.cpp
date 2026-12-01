@@ -7,10 +7,12 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include "edgeagent/ipc/frame.hpp"
 
@@ -104,6 +106,18 @@ int64_t HelperModelControl::memAvailableMib() {
     return -1;
 }
 
+int64_t keepAliveFor(const ModelConfig& c, const std::deque<int64_t>& gaps, int startsLastHour) {
+    if (startsLastHour * 2 >= c.startsPerHour) return c.maxKeepAliveMs;
+    if (gaps.empty()) return c.minKeepAliveMs;
+    std::vector<int64_t> v(gaps.begin(), gaps.end());
+    std::sort(v.begin(), v.end());
+    const size_t n = v.size();
+    const int64_t median = n % 2 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
+    const int64_t want = median + median / 2;
+    if (want > c.maxKeepAliveMs) return c.minKeepAliveMs;
+    return std::max(want, c.minKeepAliveMs);
+}
+
 ModelLifecycle::ModelLifecycle(ModelConfig config, ModelControl& control, std::function<void(const Json&)> trace,
                                const ipc::CancelToken* cancel)
     : config_(config), control_(control), trace_(std::move(trace)), cancel_(cancel) {
@@ -130,6 +144,13 @@ bool ModelLifecycle::acquire(std::string& reason, Json& record) {
     record.set("managed", Json::boolean(config_.managed));
     if (!config_.managed) return true;
     const int64_t t0 = ipc::monotonicMs();
+    if (lastReleaseMs_ >= 0) {
+        const int64_t gap = std::max<int64_t>(0, now() - lastReleaseMs_);
+        gaps_.push_back(gap);
+        if (gaps_.size() > kGapHistory) gaps_.pop_front();
+        record.set("idle_gap_ms", Json::integer(gap));
+        lastReleaseMs_ = -1;
+    }
     auto done = [&](bool ok, const std::string& action, const std::string& why) {
         record.set("action", str(action)).set("ms", Json::integer(ipc::monotonicMs() - t0));
         if (!why.empty()) record.set("detail", str(why));
@@ -169,6 +190,8 @@ bool ModelLifecycle::acquire(std::string& reason, Json& record) {
     record.set("helper", r);
     const std::string hs = r.findString("status") ? *r.findString("status") : "error";
     const std::string code = r.findString("code") ? *r.findString("code") : "";
+    // The helper counts every start it accepted towards its hourly cap, whether or not it loaded.
+    if (hs != "denied") starts_.push_back(now());
     if (hs != "done") {
         // The helper's own memory check refusing is admission, not a failure to back off from.
         if (code == "precondition_failed") return done(false, "admission_denied", "helper: " + code);
@@ -180,7 +203,7 @@ bool ModelLifecycle::acquire(std::string& reason, Json& record) {
         if (control_.healthy(std::min(deadline, ipc::monotonicMs() + 2000))) {
             state_ = State::kReady;
             nextBackoffMs_ = config_.backoffMs;
-            lastUseMs_ = ipc::monotonicMs();
+            lastUseMs_ = now();
             return done(true, code == "already_running" ? "adopted" : "started", "");
         }
         if (!ipc::sleepUntil(ipc::monotonicMs() + 500, cancel_)) {
@@ -197,20 +220,40 @@ bool ModelLifecycle::acquire(std::string& reason, Json& record) {
 void ModelLifecycle::release() {
     if (!inUse_) return;
     inUse_ = false;
-    lastUseMs_ = ipc::monotonicMs();
+    lastUseMs_ = now();
+    lastReleaseMs_ = lastUseMs_;
 }
 
-void ModelLifecycle::tick() {
-    if (!config_.managed || state_ != State::kReady || inUse_) return;
-    if (ipc::monotonicMs() - lastUseMs_ >= config_.keepAliveMs) unload("idle");
+int ModelLifecycle::startsLastHour() {
+    const int64_t t = now();
+    while (!starts_.empty() && starts_.front() <= t - 3600000) starts_.pop_front();
+    return static_cast<int>(starts_.size());
+}
+
+int64_t ModelLifecycle::keepAliveMs() const {
+    if (!config_.adaptive) return config_.keepAliveMs;
+    const int64_t t = now();
+    int recent = 0;
+    for (int64_t s : starts_) recent += s > t - 3600000;
+    return keepAliveFor(config_, gaps_, recent);
+}
+
+void ModelLifecycle::tick(bool workPending) {
+    startsLastHour();  // ages the start history even while nothing runs
+    if (!config_.managed || state_ != State::kReady || inUse_ || workPending) return;
+    if (now() - lastUseMs_ >= keepAliveMs()) unload("idle");
 }
 
 bool ModelLifecycle::unload(const std::string& why) {
     if (!config_.managed || state_ != State::kReady) return false;
+    const int64_t idle = now() - lastUseMs_;
+    const int64_t window = keepAliveMs();
     Json r = control_.stop(ipc::monotonicMs() + 20000);
     state_ = State::kUnloaded;
     Json t = Json::object();
     t.set("why", str(why)).set("helper", r);
+    t.set("idle_ms", Json::integer(idle)).set("keepalive_ms", Json::integer(window));
+    t.set("policy", str(config_.adaptive ? "adaptive" : "fixed"));
     traceRecord("model_unloaded", std::move(t));
     return true;
 }

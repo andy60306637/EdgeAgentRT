@@ -1,4 +1,4 @@
-# Model lifecycle: the model server on demand (M4-3, T06; ADR-04)
+# Model lifecycle: the model server on demand (M4-3, T06; T07; ADR-04)
 
 The model is the largest consumer on the board, about 1.6 GB of a 3.6 GB system. It runs only while
 a task needs it.
@@ -17,7 +17,8 @@ task needs the model (the rule cannot explain the event)
    ▼
  READY → worker spawned → exchanges → task ends → release (keep-alive starts)
 
-scheduler loop, every second: idle >= keep-alive (60 s) → stop_model
+scheduler loop, every second: no event waiting and idle >= keep-alive → stop_model
+   (never while an event is queued: the next task would only start it again)
 memory_pressure event: stop_model before the diagnosis (the agent gives its own memory back first)
 shutdown: stop_model
 ```
@@ -38,8 +39,32 @@ shutdown: stop_model
   - The model unit can never be a `restart_service` target.
 - **agentd `ModelLifecycle`** (`core/runtime/model_lifecycle.*`).
   - Flags: `--model-managed`, `--model-port`, `--model-need-mib`, `--model-margin-mib`,
-    `--model-keepalive-s`, `--model-load-timeout-s`.
+    `--model-load-timeout-s`, and the keep-alive flags below.
   - It uses its own helper client without the task's cancel token, so a shutdown can still stop the model.
+
+## Keep-alive (T07)
+
+**Adaptive, the default.**
+- Idle gaps are measured from a task's release of the model to the next task's acquire. The last
+  5 are kept. Queued work gives a gap of about 0.
+- The window is 1.5 × their median, if that is at most `--model-keepalive-max-s` (300).
+  - Beyond that, the next task is too far away to be worth the memory, so the window is
+    `--model-keepalive-min-s` (0).
+  - With no gap known yet, it is also the minimum.
+- Once starts in the last hour reach half of `--model-starts-per-hour` (30, the helper's cap), the
+  window is the maximum. It stays there until those starts age out, so the helper's cap is never
+  what stops the model.
+- `--model-keepalive-s N` fixes the window at N s instead.
+
+**Why.** E3 (`docs/experiments/2026-12-01-e3-lifecycle-baselines.md`):
+- a cold start costs about 2.1 s;
+- a fixed window just under the event gap pays both memory and cold starts;
+- D0 restarted the model between queued tasks.
+
+**Evaluation:** `docs/experiments/2026-12-02-e3b-adaptive-lifecycle.md`.
+
+**Trace.** `model_unloaded` carries `why`, `policy`, `keepalive_ms` and `idle_ms`. `report.model`
+carries `idle_gap_ms` when a previous task used the model.
 
 ## Report
 
@@ -55,9 +80,9 @@ shutdown: stop_model
 The trace adds `model_acquire`, `model_unloaded`, `model_backoff` and `model_unhealthy`. A task that never
 reaches the model has no `model` section: the rule-authoritative P0 events never start it.
 
-## Not in T06 (T07)
+## Not done yet
 
-- An adaptive keep-alive (from event density).
+- A keep-alive that also reads memory headroom (E4).
 - Thermal admission.
 - PSI-based pressure.
 - Cancelling an in-flight inference on the server side.

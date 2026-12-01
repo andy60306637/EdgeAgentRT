@@ -30,10 +30,23 @@ def summarise(run: dict, duration_s: float) -> dict:
     avail = [x[2] for x in s]
     power = [x[3] for x in s if x[3] is not None]
     by_id = {r.get("event_id"): r for r in run["reports"]}
-    lat, model_used = [], 0
+    lat, model_used, absorbed, lost = [], 0, 0, 0
+    # E3b: an event merged into a queued one with the same type and resource has no report of its
+    # own. Its latency is that of the report that covered it: the earliest one on the same resource,
+    # written after the event arrived, whose event was dequeued with coalesced > 0 (agentd trace).
+    merged = {m.get("event_id") for m in run["model_trace"]
+              if m.get("kind") == "event_dequeued" and m.get("coalesced", 0) > 0}
+    resource = {e["event_id"]: e.get("resource") for e in run["injected"]}
     for e in run["injected"]:
         r = by_id.get(e["event_id"])
         if r is None:
+            cover = sorted((x["_written_s"] for x in run["reports"] if x.get("event_id") in merged
+                            and x.get("resource_id") == e.get("resource") and x["_written_s"] > e["t"]))
+            if not cover or e.get("resource") is None:
+                lost += 1
+                continue
+            absorbed += 1
+            lat.append(cover[0] - e["t"])
             continue
         lat.append(r["_written_s"] - e["t"])
     starts = [m for m in run["model_trace"] if m.get("kind") == "model_acquire" and m.get("action") == "started"]
@@ -45,6 +58,7 @@ def summarise(run: dict, duration_s: float) -> dict:
     return {
         "run": run["run"], "trace": run["trace"], "arm": run["arm"],
         "events": len(run["injected"]), "reports": len(run["reports"]), "model_used": model_used,
+        "absorbed": absorbed, "lost": lost,
         "llm_mib_mean": round(sum(llm) / len(llm), 1) if llm else None,
         "loaded_frac": round(sum(1 for v in llm if v > RESIDENT_MIB) / len(llm), 3) if llm else None,
         "avail_mean": round(sum(avail) / len(avail)) if avail else None,
@@ -70,12 +84,12 @@ def main() -> int:
     for path in sorted(glob.glob(os.path.join(a.dir, "*.json"))):
         with open(path) as f:
             run = json.load(f)
-        if run.get("trace") not in spec:
+        if not isinstance(run, dict) or run.get("trace") not in spec:  # summary.json, other traces
             continue
         rows.append(summarise(run, spec[run["trace"]]["duration_s"]))
-    order = {"R": 0, "D0": 1, "D60": 2, "D300": 3}
+    order = {"R": 0, "D0": 1, "Q0": 2, "D60": 3, "D300": 4, "A": 5}
     rows.sort(key=lambda r: (list(spec).index(r["trace"]), order.get(r["arm"], 9)))
-    cols = ["trace", "arm", "events", "reports", "model_used", "llm_mib_mean", "loaded_frac", "avail_mean", "avail_min",
+    cols = ["trace", "arm", "events", "reports", "absorbed", "lost", "model_used", "llm_mib_mean", "loaded_frac", "avail_mean", "avail_min",
             "cold_starts", "start_ms_mean", "not_acquired", "lat_p50", "lat_p95", "lat_max", "power_mw"]
     print("| " + " | ".join(cols) + " |")
     print("|" + "---|" * len(cols))

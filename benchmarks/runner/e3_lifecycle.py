@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""E3 (H3) baselines on the board: the model server resident vs on demand with a fixed keep-alive,
-replaying the same frozen event traces. Pre-registration: docs/experiments/2026-12-01-e3-lifecycle-baselines.md.
+"""E3 (H3) on the board: the model server resident vs on demand, replaying frozen event traces.
+Pre-registrations: docs/experiments/2026-12-01-e3-lifecycle-baselines.md (fixed keep-alive baselines) and
+docs/experiments/2026-12-02-e3b-adaptive-lifecycle.md (T07: arms A and Q0, and event_dequeued in the trace).
 
 Runs on the board as root (stdlib only). For each (trace, arm):
   1. clean state: agentd, helper and the model server stopped; helper history cleared; page cache dropped;
@@ -42,6 +43,10 @@ ARMS = {
     "D0": ["--model-managed", "--model-keepalive-s", "0"],
     "D60": ["--model-managed", "--model-keepalive-s", "60"],
     "D300": ["--model-managed", "--model-keepalive-s", "300"],
+    # E3b (T07). Q0 has D0's flags; the name marks the T07 build, which never unloads while an
+    # event is queued. A is the adaptive keep-alive, agentd's default.
+    "Q0": ["--model-managed", "--model-keepalive-s", "0"],
+    "A": ["--model-managed"],
 }
 
 
@@ -152,7 +157,7 @@ def agentd_trace(since: str) -> list[dict]:
             except ValueError:
                 continue
             if r.get("kind") in ("model_acquire", "model_unloaded", "model_start_failed", "worker_started",
-                                 "agentd_started", "agentd_stopping", "queue_overflow"):
+                                 "agentd_started", "agentd_stopping", "queue_overflow", "event_dequeued"):
                 out.append(r)
     return out
 
@@ -174,7 +179,7 @@ def run_one(trace_name: str, trace: dict, arm: str, out_dir: str) -> dict:
              "event_id": f"e3-{run_id}-{i}", "data": {"symptom": ev["symptom"]}}
         with open(FIFO, "w") as f:
             f.write(json.dumps(e) + "\n")
-        injected.append({"event_id": e["event_id"], "t": round(time.time() - t0, 2)})
+        injected.append({"event_id": e["event_id"], "t": round(time.time() - t0, 2), "resource": ev["resource"]})
     while time.time() - t0 < trace["duration_s"]:
         time.sleep(0.5)
     # Drain: let the last task finish (no new events), then stop sampling.
@@ -209,7 +214,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--traces", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--arms", default="R,D0,D60,D300")
+    ap.add_argument("--arms", default="R,D0,D60,D300", help="the order for the first trace; it rotates per trace")
     ap.add_argument("--only", default="", help="trace:arm pairs, comma separated")
     a = ap.parse_args()
     with open(a.traces) as f:

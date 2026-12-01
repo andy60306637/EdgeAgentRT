@@ -173,6 +173,14 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
   - D0 unloads between queued tasks, which is the worst case in bursts. A fixed keep-alive just under the event
     gap pays both memory and cold starts.
   - These two findings set the T07 starting point.
+- T07 adaptive model lifecycle:
+  - agentd never unloads the model while an event is queued (E3's D0 restarted it between queued tasks);
+  - the keep-alive is adaptive by default: 1.5 x the median of the last 5 idle gaps, within
+    `--model-keepalive-max-s` (300), else `--model-keepalive-min-s` (0);
+  - it is held at the maximum once starts reach half of `--model-starts-per-hour` (30, the helper's cap);
+  - `--model-keepalive-s N` keeps a fixed window;
+  - the `model_unloaded` trace says which policy and window applied.
+  - Evaluation E3b is pre-registered with a held-out trace (`docs/experiments/2026-12-02-e3b-adaptive-lifecycle.md`).
 
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

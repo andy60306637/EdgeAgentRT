@@ -80,7 +80,7 @@ public:
     ~Agent();
     Json runTask(const Json& event);
     // Between tasks (scheduler thread): stops an idle model, expires undecided approvals.
-    void tick();
+    void tick(bool workPending = false);  // workPending: an event is waiting (no idle unload)
     // A granted operator approval, executed as its own task; nullopt when none is waiting.
     std::optional<Json> runApproved();
     // The longest a runTask() call may take (diagnosis deadline + recovery), for health checks.

@@ -1,7 +1,8 @@
 # ADR-04: Adaptive model lifecycle
 
 - Status: Accepted. T06 (M4-3, 2026-12-01) implements admission, on-demand start, keep-alive, idle and pressure
-  eviction and backoff. Adaptive keep-alive and thermal admission remain T07.
+  eviction and backoff. T07 (2026-12-02) adds the adaptive keep-alive (evaluation E3b). Thermal admission and a
+  keep-alive that reads memory headroom remain open.
 - Date: 2026-11-30 (decision 2026-11-25; text and evidence S07)
 
 ## Context
@@ -69,7 +70,11 @@ agentd's Resource Manager owns the model server's lifecycle:
   - The default setting cost −460 MiB MemAvailable over 154 replayed requests; `--cache-ram 0` cost −94 MiB.
   - Latency was the same in both, and 153/154 answers matched.
   - A finite limit (256 MiB) bounds the cache, but freed memory is not returned to the system.
-- **E3 comparison:** pending.
+- **E3 comparison (fixed keep-alives):** `docs/experiments/2026-12-01-e3-lifecycle-baselines.md`.
+  - A cold start costs about 2.1 s, or 3.1 s with the page cache dropped.
+  - On-demand with a keep-alive of 0 saved 90–97 % of the model memory for about +3.2 s per event.
+  - Fixed windows lose when the event gap is just over them.
+- **E3b (adaptive):** `docs/experiments/2026-12-02-e3b-adaptive-lifecycle.md`.
 
 ## Implementation (T06, 2026-12-01)
 
@@ -81,7 +86,9 @@ See `docs/architecture/model-lifecycle.md`.
   there is one supervisor and agentd decides.
 - **Admission.** MemAvailable must be at least `need` (1600 MiB, measured) plus a margin (512 MiB). The helper
   repeats its own check (1800 MiB).
-- **Keep-alive.** Fixed at 60 s. Adaptive extension is T07.
+- **Keep-alive.** T06: fixed at 60 s. T07: adaptive by default, from the recent idle gaps
+  (1.5 × median, within 300 s, else 0), held at the maximum when starts reach half the helper's hourly cap.
+  It is never unloaded while an event is queued. `--model-keepalive-s N` fixes it.
 - **Eviction.** On idle expiry, on a `memory_pressure` event (before the diagnosis), and at shutdown.
 - **Failures.** A failed start or load backs off: 60 s, doubling, up to 10 min. A server that died between
   tasks is cleaned up and started fresh. Throughout, tasks fall back to the rule (`model_unavailable`).

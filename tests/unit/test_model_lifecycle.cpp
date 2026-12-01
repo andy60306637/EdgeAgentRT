@@ -1,6 +1,8 @@
 // On-demand model lifecycle (M4-3, T06): admission, start, reuse, idle unload, backoff after a
 // failed start or load, recovery from a crashed server, unload under memory pressure.
+// T07: no idle unload while work is pending; the adaptive keep-alive.
 
+#include <deque>
 #include <string>
 #include <vector>
 
@@ -54,6 +56,7 @@ ModelConfig config() {
     c.needMib = 1600;
     c.marginMib = 512;
     c.loadTimeoutMs = 3000;
+    c.adaptive = false;  // the T06 tests use a fixed window; the T07 ones switch it on
     c.keepAliveMs = 60000;
     c.backoffMs = 100;
     c.maxBackoffMs = 400;
@@ -188,7 +191,145 @@ static void cancelledLoad() {
     CHECK(!f.running);
 }
 
+static void keepAlivePolicy() {
+    CHECK(ModelConfig{}.adaptive);  // the default
+    ModelConfig c = config();       // min 0, max 300 s, 30 starts per hour
+    c.adaptive = true;
+    using G = std::deque<int64_t>;
+    CHECK_EQ(runtime::keepAliveFor(c, G{}, 0), int64_t{0});             // nothing known yet
+    CHECK_EQ(runtime::keepAliveFor(c, G{18000}, 0), int64_t{27000});    // dense: hold through the gap
+    CHECK_EQ(runtime::keepAliveFor(c, G{338000}, 0), int64_t{0});       // sparse: 507 s > 300 s
+    CHECK_EQ(runtime::keepAliveFor(c, G{200000}, 0), int64_t{300000});  // 300 s exactly is still held
+    CHECK_EQ(runtime::keepAliveFor(c, G{0, 0, 0, 600000}, 0), int64_t{0});  // after a queued burst
+    CHECK_EQ(runtime::keepAliveFor(c, G{10000, 20000, 900000}, 0), int64_t{30000});  // median, not mean
+    CHECK_EQ(runtime::keepAliveFor(c, G{10000, 30000}, 0), int64_t{30000});          // even count: mean of two
+    CHECK_EQ(runtime::keepAliveFor(c, G{338000}, 14), int64_t{0});
+    CHECK_EQ(runtime::keepAliveFor(c, G{338000}, 15), int64_t{300000});  // half the helper's cap
+    c.minKeepAliveMs = 5000;
+    CHECK_EQ(runtime::keepAliveFor(c, G{1000}, 0), int64_t{5000});
+    CHECK_EQ(runtime::keepAliveFor(c, G{338000}, 0), int64_t{5000});
+}
+
+static void pendingWorkKeepsModel() {
+    FakeControl f;
+    ModelConfig c = config();
+    c.adaptive = false;
+    c.keepAliveMs = 0;  // E3's D0
+    ModelLifecycle m(c, f, nullptr, nullptr);
+    std::string why;
+    Json rec;
+    CHECK(m.acquire(why, rec));
+    m.release();
+    m.tick(true);  // the next event is already queued
+    CHECK(m.ready());
+    CHECK(m.acquire(why, rec));
+    CHECK_EQ(action(rec), std::string("reused"));
+    m.release();
+    m.tick(false);
+    CHECK(!m.ready());
+    CHECK_EQ(f.count("start"), 1);
+    // Memory pressure still unloads, pending work or not (it is not an idle unload).
+    CHECK(m.acquire(why, rec));
+    m.release();
+    CHECK(m.unload("memory_pressure"));
+}
+
+static void adaptiveFollowsGaps() {
+    FakeControl f;
+    int64_t t = 1000000;
+    std::vector<Json> traced;
+    ModelConfig c = config();
+    c.adaptive = true;
+    ModelLifecycle m(c, f, [&](const Json& r) { traced.push_back(r); }, nullptr);
+    m.setClock([&] { return t; });
+    std::string why;
+    Json rec;
+    // First task: no gap known, window 0: unloaded at the first idle tick.
+    CHECK(m.acquire(why, rec));
+    CHECK(rec.find("idle_gap_ms") == nullptr);
+    m.release();
+    m.tick();
+    CHECK(!m.ready());
+    // Next event 18 s later: the gap is recorded; the window becomes 27 s.
+    t += 18000;
+    CHECK(m.acquire(why, rec));
+    CHECK_EQ(action(rec), std::string("started"));
+    CHECK(rec.find("idle_gap_ms") != nullptr);
+    CHECK_EQ(m.keepAliveMs(), int64_t{27000});
+    m.release();
+    t += 20000;
+    m.tick();
+    CHECK(m.ready());  // 20 s < 27 s
+    CHECK(m.acquire(why, rec));
+    CHECK_EQ(action(rec), std::string("reused"));
+    m.release();
+    // Then the events stop. The gaps are now {18 s, 20 s}: window 1.5 x 19 s = 28.5 s.
+    CHECK_EQ(m.keepAliveMs(), int64_t{28500});
+    t += 28000;
+    m.tick();
+    CHECK(m.ready());
+    t += 1000;
+    m.tick();
+    CHECK(!m.ready());
+    CHECK_EQ(f.count("start"), 2);
+    // The unload trace says why and with which window.
+    const Json& last = traced.back();
+    CHECK(last.findString("kind") && *last.findString("kind") == "model_unloaded");
+    CHECK(last.findString("policy") && *last.findString("policy") == "adaptive");
+    CHECK(last.find("keepalive_ms") != nullptr && last.find("idle_ms") != nullptr);
+    // A long gap (sparse events) brings the window back towards 0.
+    t += 1000000;
+    CHECK(m.acquire(why, rec));
+    m.release();
+    t += 1000000;
+    CHECK(m.acquire(why, rec));
+    m.release();
+    CHECK_EQ(m.keepAliveMs(), int64_t{0});  // median of {18 s, 20 s, ~1029 s, 1000 s} -> 510 s, x1.5 > 300 s
+}
+
+static void startBudgetHolds() {
+    FakeControl f;
+    int64_t t = 5000000;
+    ModelConfig c = config();
+    c.adaptive = true;
+    c.startsPerHour = 4;  // hold from the 2nd start in an hour
+    ModelLifecycle m(c, f, nullptr, nullptr);
+    m.setClock([&] { return t; });
+    std::string why;
+    Json rec;
+    CHECK(m.acquire(why, rec));
+    m.release();
+    m.tick();
+    CHECK(!m.ready());
+    t += 400000;  // sparse
+    CHECK(m.acquire(why, rec));
+    m.release();
+    CHECK_EQ(m.keepAliveMs(), int64_t{300000});  // 2 starts this hour = half the cap
+    t += 299000;
+    m.tick();
+    CHECK(m.ready());
+    t += 1000;
+    m.tick();
+    CHECK(!m.ready());
+    // An hour later the starts have aged out and the sparse gaps decide again.
+    t += 3600000;
+    m.tick();
+    CHECK_EQ(m.keepAliveMs(), int64_t{0});
+    // The helper refusing a start (its cap, or memory) is not counted as a start.
+    FakeControl g;
+    g.startStatus = "denied";
+    g.startCode = "rate_limit";
+    ModelLifecycle m2(c, g, nullptr, nullptr);
+    m2.setClock([&] { return t; });
+    CHECK(!m2.acquire(why, rec));
+    CHECK_EQ(m2.keepAliveMs(), int64_t{0});
+}
+
 int main() {
+    keepAlivePolicy();
+    pendingWorkKeepsModel();
+    adaptiveFollowsGaps();
+    startBudgetHolds();
     unmanaged();
     admissionStartReuseIdle();
     idleUnload();

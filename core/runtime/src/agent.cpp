@@ -144,8 +144,8 @@ Agent::~Agent() {
     if (model_) model_->unload("shutdown");
 }
 
-void Agent::tick() {
-    if (model_) model_->tick();
+void Agent::tick(bool workPending) {
+    if (model_) model_->tick(workPending);
     if (recovery_) recovery_->expireApprovals();
 }
 

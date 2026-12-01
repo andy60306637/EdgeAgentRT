@@ -18,7 +18,12 @@
 //   --helper-socket PATH  (/run/edgeagent-helper/helper.sock)   --audit-log FILE (/var/lib/edgeagent/audit.jsonl)
 //   --model-managed       start/stop the model server on demand through edgeagent-helper (T06)
 //   --model-port N (8080)  --model-need-mib N (1600)  --model-margin-mib N (512)
-//   --model-keepalive-s N (60)  --model-load-timeout-s N (90)
+//   --model-load-timeout-s N (90)
+//   Keep-alive (T07): adaptive by default. The window follows the recent idle gaps between tasks
+//   (1.5 x their median, within --model-keepalive-max-s N (300), else --model-keepalive-min-s N (0)),
+//   and holds at the maximum once starts reach half of --model-starts-per-hour N (30, the helper's
+//   cap). --model-keepalive-s N fixes the window at N s instead (the E3 baselines).
+//   Never unloaded while an event is waiting.
 //   --react               let the model choose its own evidence (constrained ReAct). Default since M4:
 //                         fixed workflow, where agentd gathers a fixed evidence set and the model only
 //                         names the culprit (better on held-out v1-v3). --fixed-workflow is accepted.
@@ -76,7 +81,8 @@ void printUsage(const char* prog) {
         "          [--step-timeout-ms N] [--no-rule-first] [--no-rule-authoritative]\n"
         "          [--react] [--recovery-policy FILE] [--helper-socket PATH] [--audit-log FILE]\n"
         "          [--model-managed] [--model-port N] [--model-need-mib N] [--model-margin-mib N]\n"
-        "          [--model-keepalive-s N] [--model-load-timeout-s N]\n"
+        "          [--model-keepalive-s N | --model-keepalive-min-s N --model-keepalive-max-s N]\n"
+        "          [--model-starts-per-hour N] [--model-load-timeout-s N]\n"
         "          [--monitors cpu,memory,service|none] [--cpu-threshold PCT] [--cpu-samples N]\n"
         "          [--service-interval-ms N] [--watch-units U1,U2] [--systemctl PATH]\n"
         "          [--journalctl PATH]\n"
@@ -211,6 +217,13 @@ int main(int argc, char** argv) {
             d.agent.model.marginMib = num("--model-margin-mib", 0, 4096);
         } else if (a == "--model-keepalive-s") {
             d.agent.model.keepAliveMs = num("--model-keepalive-s", 0, 3600) * 1000;
+            d.agent.model.adaptive = false;
+        } else if (a == "--model-keepalive-min-s") {
+            d.agent.model.minKeepAliveMs = num("--model-keepalive-min-s", 0, 3600) * 1000;
+        } else if (a == "--model-keepalive-max-s") {
+            d.agent.model.maxKeepAliveMs = num("--model-keepalive-max-s", 0, 3600) * 1000;
+        } else if (a == "--model-starts-per-hour") {
+            d.agent.model.startsPerHour = static_cast<int>(num("--model-starts-per-hour", 1, 120));
         } else if (a == "--model-load-timeout-s") {
             d.agent.model.loadTimeoutMs = num("--model-load-timeout-s", 1, 600) * 1000;
         } else if (a == "--helper-socket") {
@@ -270,6 +283,10 @@ int main(int argc, char** argv) {
             printUsage(argv[0]);
             return 2;
         }
+    }
+    if (d.agent.model.minKeepAliveMs > d.agent.model.maxKeepAliveMs) {
+        std::fprintf(stderr, "agentd: --model-keepalive-min-s is above --model-keepalive-max-s\n");
+        return 2;
     }
     if (opt.eventFile.empty() == !opt.daemon) {
         std::fprintf(stderr, "agentd: give exactly one of --event FILE or --daemon (--watch-cpu)\n");

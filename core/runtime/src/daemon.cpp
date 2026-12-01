@@ -342,7 +342,9 @@ void schedulerThread(Shared& s, ReportOutput& out) {
     for (;;) {
         s.health.beat("scheduler", "idle", 5000, monotonicMs());
         std::optional<event::QueuedEvent> q = s.queue.pop(monotonicMs() + 1000);
-        agent.tick();  // idle model unload (T06), approval expiry; bounded by the helper deadline
+        // Idle model unload (T06/T07) and approval expiry; bounded by the helper deadline. With an
+        // event in hand the model is not idle: unloading it now would only mean starting it again.
+        agent.tick(q.has_value());
         // Granted approvals (ADR-22) run between tasks, each as its own report.
         for (;;) {
             s.health.beat("scheduler", "busy", busyBudget, monotonicMs());

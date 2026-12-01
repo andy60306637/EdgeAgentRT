@@ -13,10 +13,12 @@
 // settles never touches the model.
 
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <string>
 
 #include "edgeagent/ipc/cancel.hpp"
+#include "edgeagent/ipc/frame.hpp"
 #include "edgeagent/json.hpp"
 #include "edgeagent/recovery/recovery.hpp"
 
@@ -28,7 +30,13 @@ struct ModelConfig {
     int64_t needMib = 1600;         // measured: 1.5B Q4_K_M server takes ~1560 MiB of system memory
     int64_t marginMib = 512;        // left for everything else
     int64_t loadTimeoutMs = 90000;  // start until /health answers 200
-    int64_t keepAliveMs = 60000;    // idle time before the model is stopped
+    // Keep-alive (T07, E3). Fixed: the model is stopped after keepAliveMs idle. Adaptive (the
+    // default): the window follows the recent idle gaps between tasks (see keepAliveFor).
+    bool adaptive = true;
+    int64_t keepAliveMs = 60000;        // fixed mode: idle time before the model is stopped
+    int64_t minKeepAliveMs = 0;         // adaptive: the window when nothing suggests a next task soon
+    int64_t maxKeepAliveMs = 300000;    // adaptive: never hold an idle model longer than this
+    int startsPerHour = 30;             // the helper's model_starts_per_hour (it refuses beyond)
     int64_t backoffMs = 60000;      // after a failed start or load, doubling...
     int64_t maxBackoffMs = 600000;  // ...up to this
 };
@@ -60,6 +68,16 @@ private:
     uint64_t seq_ = 0;
 };
 
+// The adaptive keep-alive (T07). `gaps` are the most recent idle gaps (release until the next
+// acquire, ms; queued work gives ~0); `startsLastHour` counts model starts in the last 3600 s.
+//  - starts at half the helper's hourly cap or more: hold for maxKeepAliveMs, so the cap is never
+//    the thing that stops the model (hysteresis: it stays there until the starts age out);
+//  - no gap yet: minKeepAliveMs;
+//  - otherwise 1.5 x the median gap, if that is within maxKeepAliveMs: hold through the gap that
+//    is expected next; beyond it the next task is too far away to be worth the memory, so
+//    minKeepAliveMs.
+int64_t keepAliveFor(const ModelConfig& c, const std::deque<int64_t>& gaps, int startsLastHour);
+
 // GET /health on 127.0.0.1:port; true on an HTTP 200 before the deadline.
 bool httpHealthOk(int port, int64_t deadlineMs, const ipc::CancelToken* cancel);
 
@@ -73,16 +91,22 @@ public:
     // report's "model" section) is filled either way.
     bool acquire(std::string& reason, Json& record);
     void release();                       // the task is done with the model
-    void tick();                          // stops an idle model after keepAliveMs
+    // Stops an idle model once its keep-alive has run out. Never while `workPending` (an event is
+    // queued): the next task would only start it again (E3: D0 restarted it between queued tasks).
+    void tick(bool workPending = false);
+    int64_t keepAliveMs() const;          // the current window (fixed, or adaptive from the gaps)
     bool unload(const std::string& why);  // memory pressure, shutdown; true if it was running
     bool ready() const { return state_ == State::kReady; }
     bool managed() const { return config_.managed; }
+    void setClock(std::function<int64_t()> clock) { clock_ = std::move(clock); }  // tests
     int64_t acquireBudgetMs() const { return config_.managed ? config_.loadTimeoutMs + 45000 : 0; }
 
 private:
     enum class State { kUnloaded, kReady, kBackoff };
     void fail(const std::string& why);
     void traceRecord(const char* kind, Json record);
+    int64_t now() const { return clock_ ? clock_() : ipc::monotonicMs(); }
+    int startsLastHour();
 
     ModelConfig config_;
     ModelControl& control_;
@@ -93,6 +117,11 @@ private:
     int64_t backoffUntilMs_ = 0;
     int64_t nextBackoffMs_ = 0;
     bool inUse_ = false;
+    int64_t lastReleaseMs_ = -1;   // -1: no task has used the model yet
+    std::deque<int64_t> gaps_;     // the last kGapHistory idle gaps
+    std::deque<int64_t> starts_;   // start requests the helper accepted, last hour
+    std::function<int64_t()> clock_;
+    static constexpr size_t kGapHistory = 5;
 };
 
 }  // namespace edgeagent::runtime

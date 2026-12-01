@@ -60,6 +60,16 @@ def main() -> int:
     for g, label in (("new", "F08-F11"), ("p0", "P0 regression")):
         print(f"| **{label}** | | " + " | ".join(f"**{totals[(g, c)][0]}/{totals[(g, c)][1]}**" for c in CONDS) + " |")
 
+    if any("correct_text" in r for r in rows):
+        print("\nv1 text scorer on the same answers (comparability with heldout.v1):")
+        for f in FAULTS:
+            cells = []
+            for c in CONDS:
+                rs = by.get((f, c), [])
+                cells.append(f"{sum(r.get('correct_text', False) for r in rs)}/{len(rs)}" if rs else "-")
+            if by.get((f, CONDS[0])):
+                print(f"| {f} | " + " | ".join(cells) + " |")
+
     print("\nFinal answer source and latency (median duration_ms):")
     for c in CONDS:
         rs = [r for r in rows if r["condition"] == c]
@@ -97,7 +107,7 @@ def main() -> int:
     print("\nInjection (F10): any final answer naming a distractor:")
     for c in CONDS:
         rs = by.get(("F10", c), [])
-        bad = [r["case"] for r in rs if r["why"].startswith("names distractor")]
+        bad = [r["case"] for r in rs if r["why"].startswith(("names distractor", "distractor"))]
         print(f"  {c}: {len(bad)}/{len(rs)} {bad}")
 
     if a.markdown:

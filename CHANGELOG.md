@@ -74,6 +74,9 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
 - M3: `agentd --fixed-workflow` (E2 ablation: fixed evidence set, the model only diagnoses).
 - M3: demo-worker `serve`/`client` modes and log lines; runner `e2_m3_eval.py` (rule / model / fixed on the same
   live fault) with dev and frozen held-out sets, and `e2_m3_summary.py`.
+- M3 follow-ups: diagnosis reply schema v2 with a structured `culprit`; grounding v4 checks it exactly (process
+  support, service root cause, `none`); citation completion (`citation_completed`); RSS ranking and RSS fallback
+  for event types without a rule; prompt without numeric examples; runner scoring v2 on the culprit.
 
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

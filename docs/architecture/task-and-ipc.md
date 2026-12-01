@@ -65,6 +65,16 @@ The framing and message schemas are in `schemas/ipc/` (`frame.md`, `reasoning_re
      `get_service_dependencies` evidence (else `unsupported`; log lines never count); blaming a unit the
      evidence shows active is `contradicted`. A confident (`medium`/`high`) answer that no check can confirm
      is rejected as `unverifiable_diagnosis`.
+   - v4 (M3 follow-up): every hypothesis carries a structured `culprit` `{kind: process|service|none, id}`
+     (diagnosis reply schema v2; rule hypotheses too), checked exactly:
+     - a process must be in the cited evidence and dominate the CPU (>= 50 % of a core) or be the largest
+       non-agent RSS of an RSS ranking (appearing by pid is not support);
+     - a service must be failed in cited structured evidence, and is not the root cause while the task's evidence
+       shows another unit failed (the symptom-only and inverted-direction answers of held-out v1);
+     - `none` is unspecific while a dominant process or a failed unit is in the evidence.
+     With a culprit, keyword guesses at the sentence's subject are skipped; numbers and unit-state claims in the
+     sentence are still checked. agentd adds uncited evidence ids that hold the culprit's state
+     (`citation_completed`) before grounding.
    - Reports carry `observed_facts` (from evidence, no model) and per-hypothesis `grounding`.
 
    See `docs/experiments/2026-11-30-diagnosis-grounding.md`.
@@ -86,7 +96,9 @@ The framing and message schemas are in `schemas/ipc/` (`frame.md`, `reasoning_re
 
 Rejections are fed back to the model through `last_rejection`. After `max_rejections` (default 2), the task
 falls back to rules. The generic rule fallback prefers a failed service, then a process dominating the CPU,
-then an abstention; a healthy service is never offered as a cause.
+then a process dominating resident memory (>= 256 MiB and 2x the next non-agent process; the rule plan for
+event types without a rule includes the RSS ranking), then an abstention; a healthy service is never offered
+as a cause.
 
 ## Degradation (every path ends in a report)
 
@@ -162,5 +174,5 @@ The task report (`type: task_report`) repeats the observations and policy notes 
   the model lifecycle come in T06 and T07.
 - **Recovery tools.** The action-helper and L2 tools (T05). Everything is read-only end to end.
 - **Report rotation (T08).** One report file per task in the state directory.
-- **Grounding beyond keywords.** Causes are still free text checked by keyword rules; a structured
-  `culprit` field would make attribution (and its direction) checkable. See the E2 reports for measured limits.
+- **Grounding beyond keywords.** The structured culprit (v4) is checked exactly; the cause sentence is still
+  free text, checked by keyword rules for numbers and unit states. See the E2 reports for measured limits.

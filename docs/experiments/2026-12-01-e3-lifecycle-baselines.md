@@ -111,4 +111,118 @@ little to gain on these traces. That would be reported as such, and T07 rescoped
 
 ## Results
 
-(after the runs)
+Run 2026-12-01, 13:39–17:41 UTC, 12 runs in the pre-registered order:
+- low: R, D0, D60, D300
+- high: D0, D60, D300, R
+- burst: D60, D300, R, D0
+
+The harness and traces on the board had the pre-registered hashes (`8ea354f0…`, `21b8dc75…`). No
+run was repeated or dropped. There were no deviations.
+
+**Raw data:** `raw/2026-12-01-e3-lifecycle-baselines/`. It holds one JSON per run, `full.log` and
+`summary.json`, which is the output of `e3_summary.py`.
+
+### Per run
+
+| Trace | Arm | `llm_mib_mean` | `loaded_frac` | `avail_mean` | `avail_min` | Cold starts | `start_ms_mean` | `lat_p50` | `lat_p95` | `lat_max` | `power_mw` |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| low | R | 1451.3 | 1.000 | 1636 | 1621 | 0 | | 21.4 | 22.8 | 22.8 | 5016 |
+| low | D0 | 38.4 | 0.076 | 2727 | 1600 | 4 | 2317 | 24.6 | 25.9 | 25.9 | 5053 |
+| low | D60 | 137.7 | 0.252 | 2524 | 1603 | 4 | 2315 | 24.6 | 25.9 | 25.9 | 5054 |
+| low | D300 | 530.6 | 0.849 | 1824 | 1583 | 4 | 2317 | 24.4 | 25.3 | 25.3 | 5040 |
+| high | R | 1457.2 | 1.000 | 1620 | 1604 | 0 | | 22.1 | 22.7 | 23.3 | 8098 |
+| high | D0 | 139.3 | 0.554 | 2108 | 1361 | 29 | 2102 | 25.3 | 25.8 | 26.4 | 8440 |
+| high | D60 | 1416.3 | 0.972 | 1665 | 1599 | 1 | 3069 | 21.8 | 23.6 | 25.3 | 8052 |
+| high | D300 | 1414.7 | 0.972 | 1668 | 1604 | 1 | 3067 | 21.8 | 22.8 | 25.9 | 8082 |
+| burst | R | 1453.3 | 1.000 | 1627 | 1609 | 0 | | 34.5 | 49.3 | 49.3 | 5733 |
+| burst | D0 | 59.8 | 0.182 | 2591 | 1508 | 10 | 2163 | 44.6 | 65.5 | 65.5 | 5832 |
+| burst | D60 | 237.5 | 0.282 | 2477 | 1590 | 2 | 2565 | 38.2 | 53.1 | 53.1 | 5783 |
+| burst | D300 | 572.4 | 0.672 | 2027 | 1594 | 2 | 2564 | 35.3 | 47.2 | 47.2 | 5684 |
+
+Notes on the table:
+- Memory is in MiB, latency in seconds and power in mW.
+- In every run, events = reports = `model_used`, and `not_acquired` = 0.
+
+**Every task ended the same way.** All 166 tasks asked the model, had its answer rejected three
+times and ended on a rule diagnosis (`too_many_rejections`). This is the known weakness. The arms
+differ only in when the model is loaded, not in what it contributes.
+
+### Model memory saved and latency added, against R
+
+| Trace | D0 saved | D0 Δp50 | D60 saved | D60 Δp50 | D300 saved | D300 Δp50 |
+|---|---|---|---|---|---|---|
+| low | 97.4 % | +3.2 s | 90.5 % | +3.2 s | 63.4 % | +3.0 s |
+| high | 90.4 % | +3.2 s | 2.8 % | −0.3 s | 2.9 % | −0.3 s |
+| burst | 95.9 % | +10.1 s | 83.7 % | +3.7 s | 60.6 % | +0.8 s |
+
+"Saved" is the saving in `llm_mib_mean`. Δp50 is `lat_p50` minus that of R.
+
+### Predictions
+
+| | Verdict | Detail |
+|---|---|---|
+| P1 | **Not held, strictly** | Held on low and burst. On high, D300 (1414.7) is 1.6 MiB below D60 (1416.3). Both arms had one cold start and the same `loaded_frac`, so this is a tie (0.1 %), not a reversal. But the prediction said ≥ |
+| P2 | **Held** | D0 0.076, D60 0.252, D300 0.849 |
+| P3 | **Held** | D60 and D300: 1 cold start each, `loaded_frac` 0.972. D0: 29 cold starts |
+| P4 | **Held** | low +3.2 s, high +3.2 s |
+| P5 | **Held as written** | D60 saves 90.5 % on low and 2.8 % on high. But see finding 1: D0 is a stronger baseline than this prediction assumed |
+| P6 | **Held** | `not_acquired` 0 in every run. The lowest `avail_min` was 1361 MiB (high-D0) |
+
+### Findings
+
+1. **A cold start is cheap on this board, so D0 is a strong baseline.**
+   - The first start after the page cache is dropped takes about 3.07 s. Every later start takes
+     about 2.06 s, because the GGUF is still in the page cache.
+   - A task takes about 22 s, because of the three rejected answers. So a cold start per event adds
+     about 3.2 s to p50, roughly 15 %.
+   - For that, D0 saves 90–97 % of the model memory on every trace. On high it also costs 4.2 %
+     more board power (8440 against 8098 mW), from 29 loads.
+   - P5's wording holds: D60 is good on low and useless on high. But a policy that is always D0
+     is never far from the best memory. What an adaptive policy can still win is latency: about
+     3 s per event on dense traces, and the queueing loss in bursts (finding 3). It cannot win much
+     memory.
+2. **Fixed keep-alive is worst when the gap is just over it.**
+   - On low, events are 360 s apart. D300 kept the model loaded 85 % of the time and still
+     cold-started on every event (4 of 4).
+   - So it paid both costs: 531 MiB mean and the same latency as D0.
+   - D60 on low has the same problem at a smaller scale: 4 cold starts and 138 MiB for nothing.
+3. **D0 unloads between queued tasks.**
+   - In the bursts, events arrive every 15 s and tasks take about 22 s, so tasks queue.
+   - D0 stopped the model after each task even when the next task was already waiting. It then
+     started it again for that task: 10 starts for 10 events.
+   - That is why its burst latency is the worst (p95 65.5 s against R's 49.3 s).
+   - The fix is cheap and needs no prediction: do not unload while the queue is not empty.
+4. **A resident model costs memory, not power.**
+   - On low, R used the least power of the four arms (5016 mW, against 5040–5054 for the others).
+     The resident server is idle between tasks.
+   - The real cost of residency is about 1.1 GB of MemAvailable (`avail_mean` 1636 against 2727 on
+     low).
+   - That cost matters only when something else needs the memory. A VisionRT-class workload
+     (about 2.6 GB) does.
+5. **MemAvailable dips during a model load, but not dangerously.**
+   - The lowest point of each D run is during a load. While the server reads the GGUF, page cache
+     and the new process are both counted.
+   - The lowest of all was 1361 MiB. With the R arm, the lowest point is during inference.
+   - The dip goes below the 2112 MiB admission threshold, but it comes after the admission check,
+     during the load. No start was refused.
+
+### What this means for T07
+
+- On these traces with no other workload, an adaptive lifecycle has little memory to gain over D0.
+  It has about 3 s per event of latency to gain on dense traces.
+- Two cheap rules capture most of what is left, and neither needs a forecast:
+  - **No unload while the queue is not empty.** This fixes finding 3.
+  - **A short keep-alive, or 0, by default.** This avoids the trap in finding 2.
+- The case for something more adaptive depends on memory pressure from another workload (E4). The
+  policy should then key on MemAvailable as well as on the event rate. Residency costs nothing
+  when memory is free, and a lot when it is not.
+- If cold starts stop being cheap under pressure (no page cache for the GGUF), that also has to
+  be measured in E4. Here even the uncached start was 3.07 s.
+
+### Not settled by this run
+
+- Each arm and trace pair was run once. The differences that matter here are large (cold-start
+  counts, memory factors of 10). The ±0.3 s latency differences on high are within noise.
+- Latency is dominated by the three model rejections. If the prompt fix lands and tasks get
+  shorter, a cold start becomes a larger share of the latency. Finding 1 would then have to be
+  measured again.

@@ -165,6 +165,14 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
     - on the device: S5, S6 and A1–A4 6/6, S1–S4 regression 4/4, and the v0.2 demo with the
       approval in scene B 7/7 twice (`docs/experiments/2026-12-01-m4-approval.md`);
     - on the host: 52 CTest under plain, ASan, UBSan and TSan.
+- E3 (H3) lifecycle baselines on the device: the model server resident (R) vs on demand with a keep-alive of
+  0, 60 and 300 s, on three frozen 1200 s traces (`docs/experiments/2026-12-01-e3-lifecycle-baselines.md`).
+  - Predictions: 5 of 6 held. P1 failed strictly on a 0.1 % tie between D60 and D300 on the dense trace.
+  - A cold start costs about 2.1 s (3.1 s uncached), so D0 saves 90–97 % of the model memory for about +3.2 s
+    per event.
+  - D0 unloads between queued tasks, which is the worst case in bursts. A fixed keep-alive just under the event
+    gap pays both memory and cold starts.
+  - These two findings set the T07 starting point.
 
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

@@ -287,6 +287,91 @@ bool serviceDiagnosis(const Observation& o, const Observation* deps, Json& hyps)
     return selfExplained;
 }
 
+// "U is active/sub (result r, exit status n)" from a status result or a dependency entry;
+// empty when the evidence holds no state for the unit.
+std::string unitStateText(const std::string& unit, const std::vector<Observation>& obs) {
+    for (auto it = obs.rbegin(); it != obs.rend(); ++it) {
+        if (it->result.status != "ok") continue;
+        const Json* src = nullptr;
+        if (it->tool == "get_service_status") {
+            const std::string* sid = it->result.data.findString("service_id");
+            if (sid && *sid == unit) src = &it->result.data;
+        } else if (it->tool == "get_service_dependencies") {
+            const Json* deps = it->result.data.find("dependencies");
+            for (const Json& d : deps && deps->isArray() ? deps->items() : std::vector<Json>{}) {
+                if (d.findString("unit") && *d.findString("unit") == unit) src = &d;
+            }
+        }
+        if (!src) continue;
+        const auto get = [&](const char* k) { return src->findString(k) ? *src->findString(k) : std::string("?"); };
+        std::string s = unit + " is " + get("active_state") + "/" + get("sub_state") + " (result " + get("result");
+        if (const Json* st = src->find("exec_main_status"); st && st->isInt()) {
+            s += ", exit status " + std::to_string(st->asInt());
+        }
+        return s + ")";
+    }
+    return "";
+}
+
+// The report sentence for an accepted model hypothesis, written by agentd from the verified
+// culprit and the evidence (M3 A'). In M3 option C both models got the culprit field and their
+// own sentence inconsistent (1.5B inverted the sentence, 3B the field), and only the field is
+// checked; the reader should not have to trust the unchecked half. Empty: keep the model's text.
+std::string renderCause(const Json& event, const Json& h, const std::vector<Observation>& obs) {
+    const Json* who = h.find("culprit");
+    const std::string* kind = who ? who->findString("kind") : nullptr;
+    const std::string* id = who ? who->findString("id") : nullptr;
+    if (!kind || !id) return "";
+    if (*kind == "none") return "no single cause identified in the evidence";
+    if (*kind == "service") {
+        const std::string root = unitStateText(*id, obs);
+        if (root.empty()) return "";
+        const std::string* res = event.findString("resource_id");
+        const std::string affected = (res && *res != *id) ? unitStateText(*res, obs) : "";
+        return "root cause: service " + root + (affected.empty() ? "" : "; affected: service " + affected);
+    }
+    // Process: the evidence that makes it the culprit, CPU first, then resident memory.
+    std::string fallback;
+    for (auto it = obs.rbegin(); it != obs.rend(); ++it) {
+        if (it->result.status != "ok") continue;
+        const Json* list = processList(*it);
+        if (!list) continue;
+        const Json* mine = nullptr;
+        const Json* topCpu = nullptr;
+        const Json* topRss = nullptr;
+        for (const Json& p : list->items()) {
+            const std::string comm = p.findString("comm") ? *p.findString("comm") : "";
+            const double cpu = p.find("cpu_pct_core") ? p.find("cpu_pct_core")->asDouble() : 0.0;
+            const int64_t rss = p.find("rss_kb") ? p.find("rss_kb")->asInt() : 0;
+            if (comm == *id && (!mine || cpu > (mine->find("cpu_pct_core") ? mine->find("cpu_pct_core")->asDouble() : 0.0))) {
+                mine = &p;
+            }
+            if (!topCpu || cpu > (topCpu->find("cpu_pct_core") ? topCpu->find("cpu_pct_core")->asDouble() : 0.0)) {
+                topCpu = &p;
+            }
+            if (!isAgentProcess(comm) && (!topRss || rss > (topRss->find("rss_kb") ? topRss->find("rss_kb")->asInt() : 0))) {
+                topRss = &p;
+            }
+        }
+        if (!mine) continue;
+        const double cpu = mine->find("cpu_pct_core") ? mine->find("cpu_pct_core")->asDouble() : 0.0;
+        const double mib = mine->find("rss_kb") ? static_cast<double>(mine->find("rss_kb")->asInt()) / 1024.0 : 0.0;
+        if (mine == topCpu && cpu >= 50.0) {
+            return "root cause: process " + procText(*mine) + " uses " + fmt1(cpu) + "% of one CPU, the highest on the system";
+        }
+        const std::string* sortBy = it->result.data.findString("sort_by");
+        if (mine == topRss && sortBy && *sortBy == "rss") {
+            return "root cause: process " + procText(*mine) + " holds " + fmt1(mib) +
+                   " MiB of resident memory, the most outside the agent";
+        }
+        if (fallback.empty()) {
+            fallback = "root cause: process " + procText(*mine) + " (" + fmt1(cpu) + "% of one CPU, " + fmt1(mib) +
+                       " MiB resident)";
+        }
+    }
+    return fallback;
+}
+
 }  // namespace
 
 RuleAssessment ruleAssess(const Json& event, const std::vector<Observation>& observations) {
@@ -886,7 +971,21 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
                 }
                 continue;
             }
-            diagnosis = std::move(grounded);
+            // The report states the verified culprit in agentd's words; the model's sentence is kept
+            // as its rationale.
+            Json rendered = Json::array();
+            for (Json hh : grounded.items()) {
+                const std::string sentence = renderCause(event, hh, obs);
+                if (!sentence.empty()) {
+                    if (const std::string* own = hh.findString("cause")) hh.set("model_rationale", str(*own));
+                    hh.set("cause", str(sentence));
+                    std::vector<Json> rn(1, Json::object());
+                    rn[0].set("rule", str("cause_rendered")).set("action", str("report sentence written from the culprit"));
+                    addNotes(rn);
+                }
+                rendered.push(std::move(hh));
+            }
+            diagnosis = std::move(rendered);
             diagnosisSource = "model";
             outcome = "diagnosed";
             continue;

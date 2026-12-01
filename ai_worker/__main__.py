@@ -53,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--llm-url", help="local llama-server base URL, e.g. http://127.0.0.1:8080")
     s.add_argument("--mock-behavior", default="normal")
     s.add_argument("--schema-dir", default=None)
-    s.add_argument("--max-tokens", type=int, default=160,
+    s.add_argument("--max-tokens", type=int, default=256,
                    help="generation cap per model reply (a reply cut off at the cap fails schema validation)")
     args = parser.parse_args(argv)
     if args.version:

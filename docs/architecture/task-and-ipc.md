@@ -75,6 +75,13 @@ The framing and message schemas are in `schemas/ipc/` (`frame.md`, `reasoning_re
      With a culprit, keyword guesses at the sentence's subject are skipped; numbers and unit-state claims in the
      sentence are still checked. agentd adds uncited evidence ids that hold the culprit's state
      (`citation_completed`) before grounding.
+   - Rendered cause (M3 A'): once a model hypothesis with a culprit is accepted, the report's `cause` is
+     written by agentd from the culprit and the evidence that holds it (`cause_rendered`). Examples: "root cause:
+     service B is failed/failed (result ..., exit status n); affected: service A is ...", or "root cause: process
+     'x' (pid n) uses c% of one CPU, the highest on the system". The model's sentence is kept as
+     `model_rationale`. In M3 option C both model sizes got the field and their sentence inconsistent, and only
+     the field is checked. The worker prompt defines the culprit by role, shows no example answers, and is
+     linted in the unit tests: no quoted phrases, no example values, no causal connectives.
    - Reports carry `observed_facts` (from evidence, no model) and per-hypothesis `grounding`.
 
    See `docs/experiments/2026-11-30-diagnosis-grounding.md`.
@@ -174,5 +181,6 @@ The task report (`type: task_report`) repeats the observations and policy notes 
   the model lifecycle come in T06 and T07.
 - **Recovery tools.** The action-helper and L2 tools (T05). Everything is read-only end to end.
 - **Report rotation (T08).** One report file per task in the state directory.
-- **Grounding beyond keywords.** The structured culprit (v4) is checked exactly; the cause sentence is still
-  free text, checked by keyword rules for numbers and unit states. See the E2 reports for measured limits.
+- **Grounding beyond keywords.** The structured culprit (v4) is checked exactly, and the report sentence of an
+  accepted model answer is rendered from it. The model's own rationale is free text, checked by keyword rules for
+  numbers and unit states only. See the E2 reports for measured limits.

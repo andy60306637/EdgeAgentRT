@@ -482,6 +482,59 @@ static void citationCompleted() {
     bool noted = false;
     for (const Json& n : rep.find("policy_notes")->items()) noted = noted || field(n, "rule") == "citation_completed";
     CHECK(noted);
+    // M3 A': the report sentence is agentd's, from the verified culprit; the model's is kept.
+    CHECK_EQ(field(h, "cause"), std::string("root cause: service edgeagent-demo-backend.service is failed/failed "
+                                            "(result exit-code); affected: service edgeagent-demo-worker.service "
+                                            "is failed/failed (result exit-code)"));
+    CHECK_EQ(field(h, "model_rationale"), std::string("edgeagent-demo-backend.service failed"));
+}
+
+class QuietTools : public FakeTools {
+public:
+    tools::ToolResult run(const std::string& tool, const Json& arguments, int64_t deadline) override {
+        if (tool != "get_process_stats") return FakeTools::run(tool, arguments, deadline);
+        calls.push_back(tool + arguments.dump());
+        tools::ToolResult r;
+        r.status = "ok";
+        r.data = parse(R"({"sort_by":"cpu","processes":[{"pid":7,"comm":"idle-ish","cpu_pct_core":1.0,"rss_kb":900}]})");
+        return r;
+    }
+};
+
+static void causeRendered() {
+    // A process culprit: the sentence states the value that makes it the culprit, whatever the
+    // model wrote (here a sentence that has the direction backwards).
+    const char* diag = R"({"type":"diagnosis","hypotheses":[{"cause":"system is slow so burn runs",
+                         "culprit":{"kind":"process","id":"burn"},"confidence":"high",
+                         "evidence_ids":["task-1-ev1"],"missing_evidence":[]}]})";
+    ScriptedChannel ch;
+    ch.script = {kProposeCpu, diag};
+    FakeTools tools;
+    Json rep = runWith(&ch, tools, kCpuEvent);
+    CHECK_EQ(field(rep, "diagnosis_source"), std::string("model"));
+    const Json& h = rep.find("hypotheses")->items()[0];
+    CHECK_EQ(field(h, "cause"), std::string("root cause: process 'burn' (pid 42) uses 99.5% of one CPU, the highest on the system"));
+    CHECK_EQ(field(h, "model_rationale"), std::string("system is slow so burn runs"));
+    bool noted = false;
+    for (const Json& n : rep.find("policy_notes")->items()) noted = noted || field(n, "rule") == "cause_rendered";
+    CHECK(noted);
+    // No culprit, on a quiet system: a fixed abstention sentence.
+    const char* none = R"({"type":"diagnosis","hypotheses":[{"cause":"nothing stands out",
+                         "culprit":{"kind":"none","id":""},"confidence":"low",
+                         "evidence_ids":["task-1-ev1"],"missing_evidence":[]}]})";
+    ScriptedChannel ch2;
+    ch2.script = {kProposeCpu, none};
+    QuietTools tools2;
+    Json rep2 = runWith(&ch2, tools2, kCpuEvent);
+    CHECK_EQ(field(rep2, "diagnosis_source"), std::string("model"));
+    CHECK_EQ(field(rep2.find("hypotheses")->items()[0], "cause"), std::string("no single cause identified in the evidence"));
+    // A hypothesis without a culprit (older workers) keeps its own text.
+    ScriptedChannel ch3;
+    ch3.script = {kProposeCpu, kDiagnose};
+    FakeTools tools3;
+    Json rep3 = runWith(&ch3, tools3, kCpuEvent);
+    CHECK_EQ(field(rep3.find("hypotheses")->items()[0], "cause"), std::string("burn hogs CPU"));
+    CHECK(rep3.find("hypotheses")->items()[0].find("model_rationale") == nullptr);
 }
 
 static void memoryRuleExcludesAgent() {
@@ -558,6 +611,7 @@ int main() {
     ruleCulprits();
     malformedCulpritRejected();
     citationCompleted();
+    causeRendered();
     memoryRuleExcludesAgent();
     ruleReadsSnapshotTop();
     ruleDoesNotBlameQuietSystem();

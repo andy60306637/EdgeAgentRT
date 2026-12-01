@@ -1,0 +1,25 @@
+| Fault | rule dev8 | rule dev9 | model dev8 | model dev9 | fixed dev8 | fixed dev9 |
+|---|---|---|---|---|---|---|
+| **F08-F11** | 0/0 | 6/11 | 8/11 | 7/11 | 10/11 | 10/11 |
+| **P0** | 0/0 | 1/1 | 1/1 | 1/1 | 1/1 | 1/1 |
+| F08-F11 under 120 s deadline | 0/0 | 6/11 | 8/11 | 7/11 | 10/11 | 10/11 |
+
+[model]
+  dev8  model-written 5, right culprit 5, accepted-but-wrong 0, sentence also right (v1 text) 1/5
+        fallbacks {'too_many_rejections': 5}
+        latency (non-authoritative, n=10): median 18.9 s, p90 20.3 s, over 120 s: 0
+        F11 hog cases 0/2; model requested get_process_stats in 0
+  dev9  model-written 5, right culprit 5, accepted-but-wrong 0, sentence also right (v1 text) 5/5
+        fallbacks {'too_many_rejections': 5}
+        latency (non-authoritative, n=10): median 15.7 s, p90 18.6 s, over 120 s: 0
+        F11 hog cases 1/2; model requested get_process_stats in 2
+
+[fixed]
+  dev8  model-written 5, right culprit 5, accepted-but-wrong 0, sentence also right (v1 text) 2/5
+        fallbacks {'too_many_rejections': 5}
+        latency (non-authoritative, n=10): median 12.3 s, p90 21.3 s, over 120 s: 0
+        F11 hog cases 2/2; model requested get_process_stats in 0
+  dev9  model-written 6, right culprit 6, accepted-but-wrong 0, sentence also right (v1 text) 6/6
+        fallbacks {'too_many_rejections': 4}
+        latency (non-authoritative, n=10): median 9.9 s, p90 20.9 s, over 120 s: 0
+        F11 hog cases 2/2; model requested get_process_stats in 0

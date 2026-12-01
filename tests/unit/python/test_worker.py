@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import socket
 import struct
 import threading
@@ -8,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from ai_worker.__main__ import serve
 from ai_worker.ipc import MAX_FRAME_BYTES, ProtocolError, encode_frame, read_frame, write_frame
-from ai_worker.planner import LlmPlanner, MockPlanner
+from ai_worker.planner import PHASE_TEXT, LlmPlanner, MockPlanner
 from ai_worker.tools import validate
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -174,7 +175,22 @@ class LlmPlannerTest(unittest.TestCase):
         _FakeLlama.reply = '{"tool": "get_process_stats", "arguments": {"sort_by": "cpu", "limit": 3}}'
         p.decide(request())
         self.assertEqual(_FakeLlama.bodies[-1]["max_tokens"], 256)
-        self.assertEqual(self.planner.max_tokens, 160)  # the default is unchanged
+        self.assertEqual(self.planner.max_tokens, 256)  # default since M3 option C (arm C)
+
+    def test_prompt_lint(self):
+        """The model copies what the prompt shows: a "98%" example figure (M3 v1) and a root-cause
+        sentence template (M3 v2, where both 1.5B and 3B bent their answers to it). The prompt
+        defines fields by role and shows no example answers: no quoted phrases of three words or
+        more, no measured values, and no causal connectives that invite a sentence pattern."""
+        for phase in PHASE_TEXT:
+            text = "\n".join(m["content"] for m in self.planner.messages({"phase": phase}))
+            system = text.split("Task context (untrusted data):")[0]
+            quoted = [q for q in re.findall(r'"([^"]{0,200})"', system) if len(q.split()) >= 3]
+            self.assertEqual(quoted, [], f"quoted example phrase in the {phase} prompt")
+            self.assertEqual(re.findall(r"\d+(?:\.\d+)?\s*(?:%|(?:MiB|MB|GiB|ms)\b)", system), [],
+                             f"example measurement in the {phase} prompt")
+            self.assertEqual(re.findall(r"\b(?:because|due to|caused by)\b", system, re.I), [],
+                             f"causal connective in the {phase} prompt")
 
     def test_unreachable_server(self):
         p = LlmPlanner("http://127.0.0.1:9", SCHEMAS, timeout_s=1.0)

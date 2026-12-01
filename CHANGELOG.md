@@ -80,6 +80,12 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
 - ai-worker `serve --max-tokens N` (default 160, unchanged). A reply that fails validation after hitting the cap
   is reported as `truncated at max_tokens`, with the start of the raw reply. `e2_m3_compare.py` compares two
   runs of one case set; `e2_m3_attempts.py` classifies every diagnosis attempt (culprit field vs sentence).
+- M3 A' (answer interface):
+  - agentd writes the report sentence of an accepted model hypothesis from the verified culprit and its
+    evidence (`cause_rendered`). The model's sentence is kept as `model_rationale`.
+  - The worker prompt defines the culprit by role and no longer contains the root-cause sentence template.
+  - A prompt lint unit test rejects quoted example phrases, example values and causal connectives.
+  - The worker's default `max_tokens` is now 256.
 
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

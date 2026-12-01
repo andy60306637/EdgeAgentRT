@@ -4,7 +4,7 @@
 #
 # Model (T06): when the rule cannot explain an event, agentd starts the model server on demand
 # through edgeagent-helper (admission: MemAvailable >= model + margin), runs the ai-worker as its
-# child, and stops the model when idle (adaptive keep-alive, T07) or on memory pressure. Without the model (no file,
+# child, and stops the model when idle (fixed 60 s keep-alive; E3b) or on memory pressure. Without the model (no file,
 # not admitted, failed to load) every task still ends with the rule diagnosis.
 # Recovery (M4): allow-listed units are restarted through edgeagent-helper (ADR-21);
 # every request is written to the audit log first (no audit record, no action).

@@ -126,4 +126,118 @@ FIFO order, and its memory numbers are only relative.
 
 ## Results
 
-(after the runs)
+Run 2026-12-01, 18:22–21:33 UTC (board clock), 9 runs in the pre-registered order, from
+`run_e3b.sh`. The harness and both trace files on the board had the pre-registered hashes
+(`018a7715…`, `21b8dc75…`, `22f35799…`). No run was repeated or dropped.
+
+**Raw data:** `raw/2026-12-02-e3b-adaptive-lifecycle/`: one JSON per run, `e3b.log`, `run_e3b.sh`,
+and `summary.json` (the `e3_summary.py` rows of both trace files).
+
+**Verdict: Q4 failed, so by the decision rule agentd's default keep-alive is a fixed 60 s again.**
+The adaptive keep-alive stays in agentd behind `--model-keepalive-adaptive`. The no-unload rule
+stays: it is independent of the window and did what it was meant to (Q1).
+
+### Per run
+
+| Trace | Arm | `llm_mib_mean` | `loaded_frac` | `avail_mean` | `avail_min` | Cold starts | `lat_p50` | `lat_p95` | `lat_max` | `power_mw` |
+|---|---|---|---|---|---|---|---|---|---|---|
+| low | A | 38.5 | 0.077 | 2710 | 1598 | 4 | 24.9 | 25.9 | 25.9 | 5035 |
+| high | A | 277.9 | 0.958 | 1662 | 1577 | 2 | 22.2 | 24.8 | 25.8 | 8124 |
+| burst | Q0 | 150.3 | 0.184 | 2591 | 1592 | 2 | 38.6 | 53.8 | 53.8 | 5750 |
+| burst | A | 156.2 | 0.192 | 2582 | 1589 | 2 | 39.6 | 53.6 | 53.6 | 5773 |
+| mixed | R | 1457.9 | 1.000 | 1598 | 1578 | 0 | 22.6 | 53.7 | 65.4 | 7738 |
+| mixed | Q0 | 131.0 | 0.483 | 2212 | 1445 | 14 | 25.5 | 43.9 | 54.7 | 7848 |
+| mixed | D60 | 345.7 | 0.843 | 1792 | 1549 | 4 | 23.7 | 51.4 | 62.5 | 7703 |
+| mixed | D300 | 1417.6 | 0.973 | 1648 | 1589 | 1 | 24.7 | 44.7 | 57.9 | 7954 |
+| mixed | A | 178.6 | 0.667 | 1984 | 1464 | 10 | 25.4 | 52.1 | 63.8 | 7842 |
+
+Notes:
+- Memory in MiB, latency in seconds, power in mW. E3's rows for R, D0, D60 and D300 on low, high
+  and burst are in the E3 report.
+- `not_acquired` = 0 and `lost` = 0 in every run.
+- On `mixed`, every arm had 26 reports for 28 events. The other 2 were absorbed (merged into a
+  queued event on the same resource) and counted at the covering report's latency.
+- As in E3, every task asked the model and ended on the rule after three rejected answers.
+
+### `llm_mib_mean` understates the model memory of any arm that restarts the model
+
+Found while checking Q2. The column is the model unit's cgroup `memory.current`.
+- The first start in a run reads about 1410 MiB. Any later start reads about 230 MiB, while
+  MemAvailable drops by the same ~1.6 GB as for the first start.
+- Why: after the first start the GGUF stays in the page cache, and those pages stay charged to the
+  parent cgroup when the unit stops. A later instance of the unit only gets charged its own
+  anonymous memory.
+- Example: high:A unloaded after the first event (no gap known yet), started again for the second
+  and then held the model for the rest of the run (`loaded_frac` 0.958, `avail_mean` 1662, the same
+  as E3's D60 at 1665). `llm_mib_mean` reads 277.9.
+- E3 has the same fault. Its memory savings for D0, and for D60 on low and burst, are overstated.
+  The correction is in the E3 report.
+
+Predictions are scored below on the pre-registered metric, as written. Two estimates that do not
+have the fault were added afterwards (`benchmarks/runner/e3_memcost.py`, not pre-registered):
+- `loaded_est`: `loaded_frac` × 1611 MiB, the measured footprint (T06). Warm starts still pass the
+  100 MiB threshold, so `loaded_frac` is sound. It leaves out the page cache that stays after an
+  unload, so it is a lower bound.
+- `avail_cost`: MemAvailable given up against the idle board (3262 MiB). It counts that cache
+  (about 480 MiB once the model has been loaded once) as a cost, so it is an upper bound. Whether a
+  workload under pressure gets it back is E4's question.
+
+| Trace | Arm | `loaded_est` | `avail_cost` |
+|---|---|---|---|
+| low | A | 123 | 552 |
+| high | A | 1544 | 1600 |
+| burst | Q0 | 296 | 671 |
+| burst | A | 309 | 680 |
+| mixed | R | 1611 | 1664 |
+| mixed | Q0 | 778 | 1050 |
+| mixed | D60 | 1359 | 1470 |
+| mixed | D300 | 1568 | 1614 |
+| mixed | A | 1074 | 1278 |
+
+For E3's D0 on burst: `loaded_est` 294, `avail_cost` 671.
+
+### Predictions
+
+| | Verdict | Detail |
+|---|---|---|
+| Q1 | **Not held, strictly** | 2 cold starts (≤ 3) and `lat_p95` 53.8 s (≤ 55.3) held. `llm_mib_mean` 150.3 is 0.3 MiB over 150. The miss is the metric fault: Q0 kept its first, uncached start through the burst, while E3's D0 restarted warm. On both sound estimates Q0 holds the same memory as D0 (296 / 671 against 294 / 671) |
+| Q2 | **Not held** | low:A held (38.5 MiB, 4 cold starts). burst:A: 156.2 MiB, over 150 (2 cold starts held). high:A: 277.9 MiB, far under the ≥ 1300 predicted; this is the metric fault, since by `loaded_frac` and `avail_mean` it behaved like D60 as intended, with 2 cold starts (≤ 3) |
+| Q3 | **Not held** | high 22.2 s (≤ 22.8) and low 24.9 s (≤ 25.6) held. burst 39.6 s is 0.4 s over 39.2 |
+| Q4 | **Not held** | Memory held: 178.6 < 345.7 MiB, and also on both sound estimates (1074 < 1359, 1278 < 1470). Cold starts held: 10 < 14. Latency failed: `lat_p50` 25.4 s against D60's 23.7 + 1.5 = 25.2 s |
+| Q5 | **Held** | `not_acquired` 0 and `lost` 0 in every run. Lowest `avail_min` 1445 MiB (mixed-Q0) |
+
+Q2 and Q3 were on the traces the policy was designed against. Their misses are small, but they
+are misses as written.
+
+### Findings
+
+1. **The no-unload rule works.** On burst, Q0 against E3's D0: 2 cold starts instead of 10,
+   `lat_p50` 38.6 s instead of 44.6, `lat_p95` 53.8 s instead of 65.5, and the same memory on both
+   sound estimates. It stays.
+2. **The adaptive window failed because queued work entered the gap history.**
+   - In mixed-A, the dense phase queued tasks between 482 and 558 s. Each queued task gave a gap
+     of about 3.1 s (its own evidence collection). After that run of tasks, all 5 remembered gaps
+     were about 3 s, so the window was about 4.7 s.
+   - The next real gaps were 14–30 s. 5 of A's 9 restarts came after a window of 8.2 s or less
+     set this way.
+   - A gap that begins while the next event is already waiting measures service, not arrivals.
+     The design recorded it anyway. The pre-registration noted the 3 s value, but neither it nor
+     the host simulation caught what it does to the median.
+3. **The miss is small, and the rule was fixed in advance.** A's `lat_p50` was 0.2 s outside the
+   margin, from one run per arm. That is within what a rerun could move. The decision rule did not
+   allow for that, so it is applied as written.
+4. **On `mixed`, no arm dominates.** Against D60, A gave up 1.7 s of `lat_p50` for 285–192 MiB less
+   (the two sound estimates). Q0 saved more memory again, for 1.8 s. D300 cost almost as much as R
+   and was not faster than D60.
+5. **E3's "D0 saves 90–97 %" is wrong for the dense trace.** On high, D0 restarted for each event
+   and was loaded 55 % of the time: it saved 30–45 %, not 90 %. See the E3 correction.
+
+### What changes
+
+- agentd's default keep-alive is fixed at 60 s again (`ModelConfig::adaptive = false`).
+  `--model-keepalive-adaptive` turns the E3b policy on, for further experiments.
+- The harness's arm A now passes that flag, so it still means what it meant in E3b.
+- A successor policy would record a gap only when nothing was queued at release (arrival gaps, not
+  service gaps). It is designed after seeing this data, so it would need a new pre-registration
+  and a new held-out trace. Not started.
+- Memory comparisons from now on use `loaded_est` and `avail_cost`, not `llm_mib_mean` alone.

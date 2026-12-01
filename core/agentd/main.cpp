@@ -19,11 +19,11 @@
 //   --model-managed       start/stop the model server on demand through edgeagent-helper (T06)
 //   --model-port N (8080)  --model-need-mib N (1600)  --model-margin-mib N (512)
 //   --model-load-timeout-s N (90)
-//   Keep-alive (T07): adaptive by default. The window follows the recent idle gaps between tasks
-//   (1.5 x their median, within --model-keepalive-max-s N (300), else --model-keepalive-min-s N (0)),
-//   and holds at the maximum once starts reach half of --model-starts-per-hour N (30, the helper's
-//   cap). --model-keepalive-s N fixes the window at N s instead (the E3 baselines).
-//   Never unloaded while an event is waiting.
+//   Keep-alive: fixed, --model-keepalive-s N (60). Never unloaded while an event is waiting (T07).
+//   --model-keepalive-adaptive (T07, opt-in; E3b did not support it as the default): the window
+//   follows the recent idle gaps between tasks (1.5 x their median, within --model-keepalive-max-s N
+//   (300), else --model-keepalive-min-s N (0)), and holds at the maximum once starts reach half of
+//   --model-starts-per-hour N (30, the helper's cap).
 //   --react               let the model choose its own evidence (constrained ReAct). Default since M4:
 //                         fixed workflow, where agentd gathers a fixed evidence set and the model only
 //                         names the culprit (better on held-out v1-v3). --fixed-workflow is accepted.
@@ -81,7 +81,8 @@ void printUsage(const char* prog) {
         "          [--step-timeout-ms N] [--no-rule-first] [--no-rule-authoritative]\n"
         "          [--react] [--recovery-policy FILE] [--helper-socket PATH] [--audit-log FILE]\n"
         "          [--model-managed] [--model-port N] [--model-need-mib N] [--model-margin-mib N]\n"
-        "          [--model-keepalive-s N | --model-keepalive-min-s N --model-keepalive-max-s N]\n"
+        "          [--model-keepalive-s N | --model-keepalive-adaptive [--model-keepalive-min-s N]\n"
+        "          [--model-keepalive-max-s N]]\n"
         "          [--model-starts-per-hour N] [--model-load-timeout-s N]\n"
         "          [--monitors cpu,memory,service|none] [--cpu-threshold PCT] [--cpu-samples N]\n"
         "          [--service-interval-ms N] [--watch-units U1,U2] [--systemctl PATH]\n"
@@ -218,6 +219,8 @@ int main(int argc, char** argv) {
         } else if (a == "--model-keepalive-s") {
             d.agent.model.keepAliveMs = num("--model-keepalive-s", 0, 3600) * 1000;
             d.agent.model.adaptive = false;
+        } else if (a == "--model-keepalive-adaptive") {
+            d.agent.model.adaptive = true;
         } else if (a == "--model-keepalive-min-s") {
             d.agent.model.minKeepAliveMs = num("--model-keepalive-min-s", 0, 3600) * 1000;
         } else if (a == "--model-keepalive-max-s") {

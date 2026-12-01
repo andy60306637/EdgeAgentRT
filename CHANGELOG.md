@@ -181,6 +181,17 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
   - `--model-keepalive-s N` keeps a fixed window;
   - the `model_unloaded` trace says which policy and window applied.
   - Evaluation E3b is pre-registered with a held-out trace (`docs/experiments/2026-12-02-e3b-adaptive-lifecycle.md`).
+- E3b results (T07):
+  - Q4, the held-out test, failed: the adaptive keep-alive used less memory than 60 s fixed and started
+    the model less often than 0 s, but its median latency was 0.2 s over the margin. Q1–Q3 failed strictly
+    by small amounts; Q5 (safety) held.
+  - By the pre-registered rule, the default keep-alive is a fixed 60 s again; the adaptive one is opt-in
+    (`--model-keepalive-adaptive`). Cause: queued tasks fill the gap history with ~3 s gaps.
+  - The no-unload-while-queued rule stays: on the burst trace, 2 cold starts instead of 10 and p95 53.8 s
+    instead of 65.5, for the same memory.
+  - Found that the model unit's cgroup memory reads ~230 MiB for a start with the GGUF already cached.
+    E3's memory savings are corrected (D0 on the dense trace: 30–45 %, not 90 %), and
+    `benchmarks/runner/e3_memcost.py` gives the two sound estimates.
 
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

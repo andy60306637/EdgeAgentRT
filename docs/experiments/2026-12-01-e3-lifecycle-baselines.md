@@ -157,6 +157,9 @@ differ only in when the model is loaded, not in what it contributes.
 
 "Saved" is the saving in `llm_mib_mean`. Δp50 is `lat_p50` minus that of R.
 
+**Corrected 2026-12-02:** the "saved" columns for D0, and for D60 and D300 on low and burst,
+are overstated. See "Correction (2026-12-02)" at the end.
+
 ### Predictions
 
 | | Verdict | Detail |
@@ -226,3 +229,38 @@ differ only in when the model is loaded, not in what it contributes.
 - Latency is dominated by the three model rejections. If the prompt fix lands and tasks get
   shorter, a cold start becomes a larger share of the latency. Finding 1 would then have to be
   measured again.
+
+## Correction (2026-12-02, found in E3b)
+
+The text above is left as it was. This section corrects it.
+
+**What was wrong.** `llm_mib_mean` is the model unit's cgroup `memory.current`. Only the first
+start in a run is charged the GGUF's page cache (about 1410 MiB). Every later start reads about
+230 MiB, because those pages stay charged to the parent cgroup after the unit stops. MemAvailable
+shows each later start costs the same ~1.6 GB. So the column understates the memory of every arm
+that restarts the model: D0 everywhere, and D60 and D300 on low and burst. Details:
+`2026-12-02-e3b-adaptive-lifecycle.md`.
+
+**Corrected savings against R.** Two estimates, from `benchmarks/runner/e3_memcost.py`:
+- *time loaded*: `loaded_frac` × 1611 MiB. `loaded_frac` is not affected. This leaves out the page
+  cache that stays after an unload, so it is the most a policy could save;
+- *MemAvailable*: the drop from the idle board (3262 MiB). This counts that cache (about 480 MiB)
+  as a cost, so it is the least.
+
+| Trace | D0 saved | D60 saved | D300 saved |
+|---|---|---|---|
+| low | 67–92 % (was 97.4) | 55–75 % (was 90.5) | 12–15 % (was 63.4) |
+| high | 30–45 % (was 90.4) | 3 % (was 2.8) | 3 % (was 2.9) |
+| burst | 59–82 % (was 95.9) | 52–72 % (was 83.7) | 24–33 % (was 60.6) |
+
+Each range is MemAvailable first, then time loaded.
+
+**What changes in the findings.**
+- **Finding 1 is wrong on high.** D0 restarted for each event and was loaded 55 % of the time, so
+  it saved 30–45 %, not 90 %. "D0 is never far from the best memory" holds on sparse traces only.
+  On a dense trace, D0 pays a cold start per event and still holds the model about half the time.
+- **P5** ("D60 saves ≥ 60 % on low") holds on time loaded (75 %) and fails on MemAvailable (55 %).
+- **P1** is unchanged: the order R ≥ D300 ≥ D60 ≥ D0 holds on both estimates on low and burst, and
+  on high D60 and D300 are still tied.
+- Findings 2–5 do not depend on the column and stand. Finding 2's "531 MiB" for low-D300 is
+  1368–1438 MiB on the corrected estimates, which makes the point stronger.

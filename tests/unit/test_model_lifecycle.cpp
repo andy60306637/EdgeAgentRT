@@ -56,7 +56,7 @@ ModelConfig config() {
     c.needMib = 1600;
     c.marginMib = 512;
     c.loadTimeoutMs = 3000;
-    c.adaptive = false;  // the T06 tests use a fixed window; the T07 ones switch it on
+    c.adaptive = false;  // the default (E3b); the T07 adaptive tests switch it on
     c.keepAliveMs = 60000;
     c.backoffMs = 100;
     c.maxBackoffMs = 400;
@@ -192,7 +192,8 @@ static void cancelledLoad() {
 }
 
 static void keepAlivePolicy() {
-    CHECK(ModelConfig{}.adaptive);  // the default
+    CHECK(!ModelConfig{}.adaptive);  // fixed 60 s is the default (E3b)
+    CHECK_EQ(ModelConfig{}.keepAliveMs, int64_t{60000});
     ModelConfig c = config();       // min 0, max 300 s, 30 starts per hour
     c.adaptive = true;
     using G = std::deque<int64_t>;

@@ -44,7 +44,13 @@ shutdown: stop_model
 
 ## Keep-alive (T07)
 
-**Adaptive, the default.**
+**Fixed 60 s, the default** (`--model-keepalive-s N` to change it). In every mode the model is
+never unloaded for idleness while an event is queued (E3: D0 restarted it between queued tasks;
+E3b: 2 cold starts instead of 10 on the burst trace).
+
+**Adaptive, opt-in (`--model-keepalive-adaptive`).** It was the default until E3b, where it failed
+its held-out test by 0.2 s of median latency. Queued tasks fill the gap history with ~3 s gaps, and
+the window then drops below the next real gap. It is kept for experiments.
 - Idle gaps are measured from a task's release of the model to the next task's acquire. The last
   5 are kept. Queued work gives a short gap: the next task's evidence collection before its first
   model exchange, about 3 s.
@@ -55,14 +61,15 @@ shutdown: stop_model
 - Once starts in the last hour reach half of `--model-starts-per-hour` (30, the helper's cap), the
   window is the maximum. It stays there until those starts age out, so the helper's cap is never
   what stops the model.
-- `--model-keepalive-s N` fixes the window at N s instead.
 
 **Why.** E3 (`docs/experiments/2026-12-01-e3-lifecycle-baselines.md`):
 - a cold start costs about 2.1 s;
 - a fixed window just under the event gap pays both memory and cold starts;
 - D0 restarted the model between queued tasks.
 
-**Evaluation:** `docs/experiments/2026-12-02-e3b-adaptive-lifecycle.md`.
+**Evaluation:** `docs/experiments/2026-12-02-e3b-adaptive-lifecycle.md`. It also found that the
+unit's cgroup `memory.current` reads only ~230 MiB for a start with the GGUF already cached;
+compare memory with time loaded and MemAvailable instead (`benchmarks/runner/e3_memcost.py`).
 
 **Trace.** `model_unloaded` carries `why`, `policy`, `keepalive_ms` and `idle_ms`. `report.model`
 carries `idle_gap_ms` when a previous task used the model.

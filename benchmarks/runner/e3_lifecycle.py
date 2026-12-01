@@ -44,9 +44,11 @@ ARMS = {
     "D60": ["--model-managed", "--model-keepalive-s", "60"],
     "D300": ["--model-managed", "--model-keepalive-s", "300"],
     # E3b (T07). Q0 has D0's flags; the name marks the T07 build, which never unloads while an
-    # event is queued. A is the adaptive keep-alive, agentd's default.
+    # event is queued. A is the adaptive keep-alive (agentd's default during E3b).
     "Q0": ["--model-managed", "--model-keepalive-s", "0"],
-    "A": ["--model-managed"],
+    # E3b ran A as the default (no flag). The default is fixed 60 s since E3b, so the flag
+    # keeps this arm what it was.
+    "A": ["--model-managed", "--model-keepalive-adaptive"],
 }
 
 

@@ -1,0 +1,12 @@
+{"run": "low-A", "events": 4, "reports": 4, "starts": 4, "samples": 1201}
+{"run": "high-A", "events": 29, "reports": 29, "starts": 2, "samples": 1201}
+{"run": "burst-A", "events": 10, "reports": 10, "starts": 2, "samples": 1201}
+{"run": "burst-Q0", "events": 10, "reports": 10, "starts": 2, "samples": 1201}
+=== E3 DONE
+{"run": "mixed-Q0", "events": 28, "reports": 26, "starts": 14, "samples": 1321}
+{"run": "mixed-D60", "events": 28, "reports": 26, "starts": 4, "samples": 1321}
+{"run": "mixed-A", "events": 28, "reports": 26, "starts": 10, "samples": 1321}
+{"run": "mixed-D300", "events": 28, "reports": 26, "starts": 1, "samples": 1321}
+{"run": "mixed-R", "events": 28, "reports": 26, "starts": 0, "samples": 1321}
+=== E3 DONE
+=== E3B ALL DONE

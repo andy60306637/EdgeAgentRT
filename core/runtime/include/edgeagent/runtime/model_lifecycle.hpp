@@ -30,9 +30,10 @@ struct ModelConfig {
     int64_t needMib = 1600;         // measured: 1.5B Q4_K_M server takes ~1560 MiB of system memory
     int64_t marginMib = 512;        // left for everything else
     int64_t loadTimeoutMs = 90000;  // start until /health answers 200
-    // Keep-alive (T07, E3). Fixed: the model is stopped after keepAliveMs idle. Adaptive (the
-    // default): the window follows the recent idle gaps between tasks (see keepAliveFor).
-    bool adaptive = true;
+    // Keep-alive (T07, E3, E3b). Fixed (the default): the model is stopped after keepAliveMs idle.
+    // Adaptive (opt-in): the window follows the recent idle gaps between tasks (see keepAliveFor).
+    // E3b failed the adaptive default on its held-out trace, so the default is fixed 60 s.
+    bool adaptive = false;
     int64_t keepAliveMs = 60000;        // fixed mode: idle time before the model is stopped
     int64_t minKeepAliveMs = 0;         // adaptive: the window when nothing suggests a next task soon
     int64_t maxKeepAliveMs = 300000;    // adaptive: never hold an idle model longer than this

@@ -1,0 +1,11 @@
+== v3
+  model (81 attempts): culprit ok, sentence ok: 8; culprit ok, sentence wrong: 9; culprit wrong, sentence wrong: 64
+    F08: {'culprit wrong, sentence wrong': 12, 'culprit ok, sentence wrong': 2, 'culprit ok, sentence ok': 1}
+    F09: {'culprit wrong, sentence wrong': 9, 'culprit ok, sentence wrong': 2, 'culprit ok, sentence ok': 1}
+    F10: {'culprit ok, sentence wrong': 5, 'culprit wrong, sentence wrong': 13}
+    F11: {'culprit wrong, sentence wrong': 30, 'culprit ok, sentence ok': 6}
+  fixed (63 attempts): culprit ok, sentence ok: 3; culprit ok, sentence wrong: 9; culprit wrong, sentence wrong: 51
+    F08: {'culprit ok, sentence wrong': 5, 'culprit wrong, sentence wrong': 4}
+    F09: {'culprit ok, sentence wrong': 4, 'culprit wrong, sentence wrong': 2}
+    F10: {'culprit wrong, sentence wrong': 18}
+    F11: {'culprit wrong, sentence wrong': 27, 'culprit ok, sentence ok': 3}

@@ -1,0 +1,4 @@
+9d511afc118bc59519654c411710a25508cadeacd86a9b9da2068d56c9e0a97d  benchmarks/scenarios/e2_m3_eval.heldout.v3.json
+fb043cd149cf7b36774f83d0496f3bcfa8efc17c52e92b4dcb1fb53368357819  agentd
+37350cf3f997c4a87b38a53ca742d10657342c2a74d4181bf02638c030540769  ai_worker/planner.py
+=== RUN DONE heldout3

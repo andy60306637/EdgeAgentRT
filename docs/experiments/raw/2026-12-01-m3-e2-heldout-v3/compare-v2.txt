@@ -1,0 +1,33 @@
+| Fault | rule v2-256 | rule v3 | model v2-256 | model v3 | fixed v2-256 | fixed v3 |
+|---|---|---|---|---|---|---|
+| F08 | 3/8 | 3/8 | 8/8 | 6/8 | 8/8 | 8/8 |
+| F09 | 2/6 | 2/6 | 6/6 | 5/6 | 6/6 | 6/6 |
+| F10 | 3/6 | 3/6 | 3/6 | 3/6 | 4/6 | 3/6 |
+| F11 | 9/12 | 9/12 | 6/12 | 6/12 | 12/12 | 12/12 |
+| F01 | 2/2 | 2/2 | 2/2 | 2/2 | 2/2 | 2/2 |
+| F02 | 2/2 | 2/2 | 2/2 | 2/2 | 2/2 | 2/2 |
+| F03 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 |
+| F12 | 2/2 | 2/2 | 2/2 | 2/2 | 2/2 | 2/2 |
+| **F08-F11** | 17/32 | 17/32 | 23/32 | 20/32 | 30/32 | 29/32 |
+| **P0** | 10/10 | 10/10 | 10/10 | 10/10 | 10/10 | 10/10 |
+| F08-F11 under 120 s deadline | 17/32 | 17/32 | 23/32 | 20/32 | 30/32 | 29/32 |
+
+[model]
+  v2-256 model-written 14, right culprit 14, accepted-but-wrong 0, sentence also right (v1 text) 0/14
+        fallbacks {'too_many_rejections': 15}
+        latency (non-authoritative, n=29): median 18.5 s, p90 20.5 s, over 120 s: 0
+        F11 hog cases 0/6; model requested get_process_stats in 0
+  v3    model-written 11, right culprit 11, accepted-but-wrong 0, sentence also right (v1 text) 11/11
+        fallbacks {'too_many_rejections': 18}
+        latency (non-authoritative, n=29): median 17.4 s, p90 18.9 s, over 120 s: 0
+        F11 hog cases 0/6; model requested get_process_stats in 0
+
+[fixed]
+  v2-256 model-written 15, right culprit 15, accepted-but-wrong 0, sentence also right (v1 text) 2/15
+        fallbacks {'too_many_rejections': 14}
+        latency (non-authoritative, n=29): median 11.6 s, p90 20.9 s, over 120 s: 0
+        F11 hog cases 6/6; model requested get_process_stats in 0
+  v3    model-written 14, right culprit 14, accepted-but-wrong 0, sentence also right (v1 text) 14/14
+        fallbacks {'too_many_rejections': 15}
+        latency (non-authoritative, n=29): median 13.7 s, p90 20.2 s, over 120 s: 0
+        F11 hog cases 6/6; model requested get_process_stats in 0

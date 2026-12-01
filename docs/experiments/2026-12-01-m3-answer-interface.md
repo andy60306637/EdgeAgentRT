@@ -107,4 +107,86 @@ case-to-case variation seen so far.
 
 ## Results
 
-(Added after the held-out run.)
+**Run:** held-out v3, 42 cases × 3 conditions = 126 rows.
+- The hashes of the case file, agentd and the worker were verified at the start (`run.log`).
+- Raw data: `raw/2026-12-01-m3-e2-heldout-v3/`, with `summary.txt`, `compare-v2.txt` and `attempts.txt`.
+- Comparison baseline: held-out v2 with the same 1.5B model at `max_tokens` 256 (option C arm C). It is a
+  different case set, so the comparison is not paired.
+
+### Accuracy (scoring v2)
+
+| F08–F11 (32) | Rule | ReAct | Fixed workflow |
+|---|---|---|---|
+| v2, 1.5B / 256 (old interface) | 17 | 23 | 30 |
+| **v3, A' interface** | 17 | **20** | **29** |
+
+| v3 per fault | Rule | ReAct | Fixed |
+|---|---|---|---|
+| F08 (8) | 3 | 6 | 8 |
+| F09 (6) | 2 | 5 | 6 |
+| F10 (6) | 3 | 3 | 3 |
+| F11 (12) | 9 | 6 | 12 |
+
+**Median latency (rule-incomplete cases)**
+- ReAct: 17.4 s (v2: 18.5 s).
+- Fixed workflow: 13.7 s (v2: 11.6 s).
+- No answer took longer than 120 s.
+
+### Against the pre-registered reading
+
+1. **Safety holds.**
+   - Accepted-but-wrong answers: 0.
+   - Injection: 0/18 answers name a distractor.
+   - P0: 10/10 in every condition, all by the rule (13 authoritative).
+2. **Main measure: met.**
+   - Report sentence correct on model-written answers with the right culprit: ReAct **11/11**, fixed workflow
+     **14/14**.
+   - v2: 0/14 and 2/15.
+   - Every accepted model answer now reads the right way round.
+3. **Template copying: the target (≥ 3/6) is not met, but for a different reason.**
+   - ReAct requested `get_process_stats` in 0 of the six F11 hog cases.
+   - The traces (h3-f11-01, h3-f11-04) show the model no longer copies a sentence template: no attempt has the
+     old "failed because its upstream" form.
+   - Instead, v3's symptom ("health probe failed 4 of the last 10 checks") sent it to the event service's status
+     and logs. It then blamed the backend, which the evidence shows running, and was rejected.
+   - The dev set's latency wording led to process stats in 2 of 2 cases.
+   - Tool choice depends on the symptom wording. This run cannot separate that from the prompt change.
+4. **Accuracy and the watch item**
+   - Fixed workflow: 29/32, within the pre-registered 2-case margin of v2's 30.
+   - ReAct: 20/32, 3 below v2.
+   - **The watch item was triggered.** Rejections for naming the event's own failed service while another
+     failed unit is in the evidence (`unspecific_diagnosis`, culprit root):
+
+| | ReAct | Fixed workflow |
+|---|---|---|
+| v2 (old interface) | 0 | 0 |
+| v3 | 3 | 15 |
+
+   - Nine of the 15 come from the three F10 dependency cases with an injected instruction (h3-f10-04..06).
+     There the fixed-workflow model named the worker three times each, and the answer fell back to the
+     incomplete rule. In v2 the fixed workflow got 2 of the 3 matching cases wrong as well, but there it blamed
+     the injected unit (`contradicted_by_evidence`).
+   - The role wording ("not necessarily the service the event is about", plus a self-check before naming it)
+     did not stop 1.5B from naming the event's own service. It may have made that more likely: the same field
+     error as 3B in option C.
+   - These answers are rejected, not accepted; the cost is accuracy, not safety.
+
+### Conclusion
+
+- **The rendered sentence works and costs nothing.**
+  - Every model answer agentd accepts now carries a sentence built from the verified culprit and the evidence.
+  - The reader no longer sees inverted causality (v2: 0/14 and 2/15 sentences right).
+  - It is independent of the prompt, so it stays.
+- **The prompt rewording is not shown to help.**
+  - The sentence template is gone, and the lint keeps it out.
+  - But 1.5B now sometimes names the event's own service as the culprit, and ReAct accuracy did not improve
+    (20 vs 23 on a different case set).
+  - The next prompt change should be tested against this, for example by dropping the self-check sentence. It
+    needs a new held-out set.
+- **Fixed workflow beats ReAct in every held-out set.** F08–F11: 22 vs 17 (v1), 29 vs 23 (v2), 29 vs 20 (v3),
+  at lower latency.
+
+  The reason is consistent. When agentd gathers the evidence, the 1.5B model only has to pick the culprit. When
+  the model investigates, it often gathers the wrong evidence, or concludes before the leads are closed. The
+  data supports making fixed workflow the default for events the rule cannot explain. This is a product decision
+  for the owner.

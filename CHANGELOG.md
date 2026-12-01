@@ -86,6 +86,9 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
   - The worker prompt defines the culprit by role and no longer contains the root-cause sentence template.
   - A prompt lint unit test rejects quoted example phrases, example values and causal connectives.
   - The worker's default `max_tokens` is now 256.
+  - Held-out v3 result (`docs/experiments/2026-12-01-m3-answer-interface.md`): report sentence right on all
+    model-written answers (25/25). F08–F11 accuracy: fixed workflow 29/32, ReAct 20/32. No wrong answer was
+    accepted, and 0/18 injections succeeded.
 
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

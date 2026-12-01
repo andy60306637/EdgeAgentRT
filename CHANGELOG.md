@@ -107,5 +107,16 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
   - Tests `actions.helper_core`, `recovery.gates` and `recovery.*`. The integration tests run the real agentd
     and the real helper over a socket.
 
+- M4-2: recovery verified on the device (`docs/experiments/2026-12-01-m4-recovery-on-device.md`, harness
+  `benchmarks/runner/m4_e2e.py`). It ran under agentd.service and edgeagent-helper.service with their production
+  sandboxes and passed 6/6 scenarios:
+  - F03, one-time crash: recovered.
+  - F03, crash loop: one restart, reported `not_recovered`, the next attempt refused by cooldown.
+  - F01 CPU hog: recovered; the helper confirmed the load through the unit's cgroup.
+  - F02 memory hog: recovered; the helper confirmed it through the unit's cgroup.
+  - F08 dependency: recovered.
+  - F08 cascade: recovered, root cause first.
+  - The helper refused root (peer), was unreachable for nobody (EACCES) and refused a replayed request.
+
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

@@ -1,0 +1,52 @@
+Started EdgeAgentRT action helper (restarts allow-listed units for agentd).
+{"kind":"helper_started","socket":"/run/edgeagent-helper/helper.sock","agentd_uid":996,"units":["edgeagent-demo-worker.service","edgeagent-demo-backend.service"],"mono_ms":66767793}
+{"kind":"helper_decision","peer_uid":0,"peer_pid":27369,"result":{"version":1,"type":"action_result","action_id":"manual-a1","status":"denied","code":"peer_not_allowed","detail":"caller uid 0 is not agentd"},"mono_ms":66790689}
+{"kind":"helper_decision","peer_uid":996,"peer_pid":27376,"result":{"version":1,"type":"action_result","action_id":"manual-a1","status":"denied","code":"bad_request","detail":"nonce: 16..64 of [A-Za-z0-9_-]"},"mono_ms":66790864}
+{"kind":"helper_decision","peer_uid":996,"peer_pid":27393,"result":{"version":1,"type":"action_result","action_id":"manual-a2","before":{"ActiveState":"failed","SubState":"failed","Result":"exit-code","MainPID":"0","NRestarts":"0"},"after":{"ActiveState":"active","SubState":"running","Result":"success","MainPID":"27396","NRestarts":"0"},"status":"done","code":"restarted","detail":""},"mono_ms":66799656}
+{"kind":"helper_decision","peer_uid":996,"peer_pid":27407,"result":{"version":1,"type":"action_result","action_id":"manual-a2","status":"denied","code":"replay","detail":"nonce already used"},"mono_ms":66802790}
+{"kind":"helper_stopped","mono_ms":66889103}
+Stopping EdgeAgentRT action helper (restarts allow-listed units for agentd)...
+edgeagent-helper.service: Deactivated successfully.
+Stopped EdgeAgentRT action helper (restarts allow-listed units for agentd).
+Started EdgeAgentRT action helper (restarts allow-listed units for agentd).
+{"kind":"helper_started","socket":"/run/edgeagent-helper/helper.sock","agentd_uid":996,"units":["edgeagent-demo-worker.service","edgeagent-demo-backend.service"],"mono_ms":66889169}
+{"kind":"helper_decision","peer_uid":996,"peer_pid":27479,"result":{"version":1,"type":"action_result","action_id":"task-mx4gl304-1-a1","before":{"ActiveState":"failed","SubState":"failed","Result":"exit-code","MainPID":"0","NRestarts":"0"},"after":{"ActiveState":"active","SubState":"running","Result":"success","MainPID":"27536","NRestarts":"0"},"status":"done","code":"restarted","detail":""},"mono_ms":66895282}
+{"kind":"helper_stopped","mono_ms":66901078}
+Stopping EdgeAgentRT action helper (restarts allow-listed units for agentd)...
+edgeagent-helper.service: Deactivated successfully.
+Stopped EdgeAgentRT action helper (restarts allow-listed units for agentd).
+Started EdgeAgentRT action helper (restarts allow-listed units for agentd).
+{"kind":"helper_started","socket":"/run/edgeagent-helper/helper.sock","agentd_uid":996,"units":["edgeagent-demo-worker.service","edgeagent-demo-backend.service"],"mono_ms":66901144}
+{"kind":"helper_decision","peer_uid":996,"peer_pid":27597,"result":{"version":1,"type":"action_result","action_id":"task-mx4glc8n-1-a1","before":{"ActiveState":"failed","SubState":"failed","Result":"exit-code","MainPID":"0","NRestarts":"0"},"after":{"ActiveState":"active","SubState":"running","Result":"success","MainPID":"27656","NRestarts":"0"},"status":"done","code":"restarted","detail":""},"mono_ms":66907277}
+{"kind":"helper_stopped","mono_ms":66950010}
+Stopping EdgeAgentRT action helper (restarts allow-listed units for agentd)...
+edgeagent-helper.service: Deactivated successfully.
+Stopped EdgeAgentRT action helper (restarts allow-listed units for agentd).
+Started EdgeAgentRT action helper (restarts allow-listed units for agentd).
+{"kind":"helper_started","socket":"/run/edgeagent-helper/helper.sock","agentd_uid":996,"units":["edgeagent-demo-worker.service","edgeagent-demo-backend.service"],"mono_ms":66950072}
+{"kind":"helper_decision","peer_uid":996,"peer_pid":27747,"result":{"version":1,"type":"action_result","action_id":"task-mx4gmdzu-1-a1","before":{"ActiveState":"active","SubState":"running","Result":"success","MainPID":"27795","NRestarts":"0"},"after":{"ActiveState":"active","SubState":"running","Result":"success","MainPID":"27809","NRestarts":"0"},"status":"done","code":"restarted","detail":"unit CPU 598.5% of one core (minimum 50%)"},"mono_ms":66961153}
+{"kind":"helper_stopped","mono_ms":66967961}
+Stopping EdgeAgentRT action helper (restarts allow-listed units for agentd)...
+edgeagent-helper.service: Deactivated successfully.
+Stopped EdgeAgentRT action helper (restarts allow-listed units for agentd).
+Started EdgeAgentRT action helper (restarts allow-listed units for agentd).
+{"kind":"helper_started","socket":"/run/edgeagent-helper/helper.sock","agentd_uid":996,"units":["edgeagent-demo-worker.service","edgeagent-demo-backend.service"],"mono_ms":66968023}
+{"kind":"helper_decision","peer_uid":996,"peer_pid":27880,"result":{"version":1,"type":"action_result","action_id":"task-mx4gmrup-1-a1","before":{"ActiveState":"active","SubState":"running","Result":"success","MainPID":"27921","NRestarts":"0"},"after":{"ActiveState":"active","SubState":"running","Result":"success","MainPID":"27930","NRestarts":"0"},"status":"done","code":"restarted","detail":"unit memory 705 MiB (minimum 200)"},"mono_ms":66981797}
+{"kind":"helper_stopped","mono_ms":66988958}
+Stopping EdgeAgentRT action helper (restarts allow-listed units for agentd)...
+edgeagent-helper.service: Deactivated successfully.
+Stopped EdgeAgentRT action helper (restarts allow-listed units for agentd).
+edgeagent-helper.service: Start request repeated too quickly.
+edgeagent-helper.service: Failed with result 'start-limit-hit'.
+Failed to start EdgeAgentRT action helper (restarts allow-listed units for agentd).
+Started EdgeAgentRT action helper (restarts allow-listed units for agentd).
+{"kind":"helper_started","socket":"/run/edgeagent-helper/helper.sock","agentd_uid":996,"units":["edgeagent-demo-worker.service","edgeagent-demo-backend.service"],"mono_ms":67009088}
+{"kind":"helper_decision","peer_uid":996,"peer_pid":28115,"result":{"version":1,"type":"action_result","action_id":"task-mx4gnnj6-1-a1","before":{"ActiveState":"failed","SubState":"failed","Result":"exit-code","MainPID":"0","NRestarts":"0"},"after":{"ActiveState":"active","SubState":"running","Result":"success","MainPID":"28178","NRestarts":"0"},"status":"done","code":"restarted","detail":""},"mono_ms":67015198}
+{"kind":"helper_stopped","mono_ms":67054189}
+Stopping EdgeAgentRT action helper (restarts allow-listed units for agentd)...
+edgeagent-helper.service: Deactivated successfully.
+Stopped EdgeAgentRT action helper (restarts allow-listed units for agentd).
+Started EdgeAgentRT action helper (restarts allow-listed units for agentd).
+{"kind":"helper_started","socket":"/run/edgeagent-helper/helper.sock","agentd_uid":996,"units":["edgeagent-demo-worker.service","edgeagent-demo-backend.service"],"mono_ms":67054267}
+{"kind":"helper_decision","peer_uid":996,"peer_pid":28346,"result":{"version":1,"type":"action_result","action_id":"task-mx4gome0-1-a1","before":{"ActiveState":"failed","SubState":"failed","Result":"exit-code","MainPID":"0","NRestarts":"0"},"after":{"ActiveState":"active","SubState":"running","Result":"success","MainPID":"28405","NRestarts":"0"},"status":"done","code":"restarted","detail":""},"mono_ms":67060386}
+{"kind":"helper_decision","peer_uid":996,"peer_pid":28346,"result":{"version":1,"type":"action_result","action_id":"task-mx4gome0-1-a2","before":{"ActiveState":"failed","SubState":"failed","Result":"exit-code","MainPID":"0","NRestarts":"0"},"after":{"ActiveState":"active","SubState":"running","Result":"success","MainPID":"28431","NRestarts":"0"},"status":"done","code":"restarted","detail":""},"mono_ms":67065492}

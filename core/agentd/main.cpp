@@ -16,6 +16,9 @@
 //   --no-rule-authoritative  ask the model even when the rule explains a known event (ablation)
 //   --recovery-policy FILE  enable recovery (M4): restart allow-listed units through edgeagent-helper
 //   --helper-socket PATH  (/run/edgeagent-helper/helper.sock)   --audit-log FILE (/var/lib/edgeagent/audit.jsonl)
+//   --model-managed       start/stop the model server on demand through edgeagent-helper (T06)
+//   --model-port N (8080)  --model-need-mib N (1600)  --model-margin-mib N (512)
+//   --model-keepalive-s N (60)  --model-load-timeout-s N (90)
 //   --react               let the model choose its own evidence (constrained ReAct). Default since M4:
 //                         fixed workflow, where agentd gathers a fixed evidence set and the model only
 //                         names the culprit (better on held-out v1-v3). --fixed-workflow is accepted.
@@ -70,6 +73,8 @@ void printUsage(const char* prog) {
         "          [--report-dir DIR] [--proc-root DIR] [--max-tool-calls N] [--task-deadline-ms N]\n"
         "          [--step-timeout-ms N] [--no-rule-first] [--no-rule-authoritative]\n"
         "          [--react] [--recovery-policy FILE] [--helper-socket PATH] [--audit-log FILE]\n"
+        "          [--model-managed] [--model-port N] [--model-need-mib N] [--model-margin-mib N]\n"
+        "          [--model-keepalive-s N] [--model-load-timeout-s N]\n"
         "          [--monitors cpu,memory,service|none] [--cpu-threshold PCT] [--cpu-samples N]\n"
         "          [--service-interval-ms N] [--watch-units U1,U2] [--systemctl PATH]\n"
         "          [--journalctl PATH]\n"
@@ -193,6 +198,18 @@ int main(int argc, char** argv) {
                 return 2;
             }
             d.agent.recoveryEnabled = true;
+        } else if (a == "--model-managed") {
+            d.agent.model.managed = true;
+        } else if (a == "--model-port") {
+            d.agent.model.port = static_cast<int>(num("--model-port", 1, 65535));
+        } else if (a == "--model-need-mib") {
+            d.agent.model.needMib = num("--model-need-mib", 0, 1048576);
+        } else if (a == "--model-margin-mib") {
+            d.agent.model.marginMib = num("--model-margin-mib", 0, 4096);
+        } else if (a == "--model-keepalive-s") {
+            d.agent.model.keepAliveMs = num("--model-keepalive-s", 0, 3600) * 1000;
+        } else if (a == "--model-load-timeout-s") {
+            d.agent.model.loadTimeoutMs = num("--model-load-timeout-s", 1, 600) * 1000;
         } else if (a == "--helper-socket") {
             d.agent.helperSocket = next("--helper-socket");
         } else if (a == "--audit-log") {

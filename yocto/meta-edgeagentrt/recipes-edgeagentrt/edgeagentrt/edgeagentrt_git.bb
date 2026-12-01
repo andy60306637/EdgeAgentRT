@@ -53,6 +53,7 @@ PACKAGES =+ "${PN}-ai-worker"
 FILES:${PN} += " \
     ${systemd_system_unitdir}/agentd.service \
     ${systemd_system_unitdir}/edgeagent-helper.service \
+    ${systemd_system_unitdir}/edgeagent-llm.service \
     ${sbindir}/edgeagent-helper \
     ${datadir}/edgeagentrt \
 "
@@ -68,6 +69,7 @@ RDEPENDS:${PN}-ai-worker = " \
 "
 
 SYSTEMD_SERVICE:${PN} = "agentd.service edgeagent-helper.service"
+# edgeagent-llm.service is installed but never enabled: agentd starts it on demand (T06).
 # Type=notify with a thread-aware watchdog since T09 (2026-12-01): enabled at boot.
 # Experiments that run their own agentd stop this unit first.
 SYSTEMD_AUTO_ENABLE:${PN} = "enable"

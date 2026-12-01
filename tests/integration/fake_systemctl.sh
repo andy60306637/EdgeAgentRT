@@ -3,11 +3,18 @@
 # the state file $FAKE_SYSTEMCTL_STATE/UNIT (KEY=VALUE lines), or not-found.
 # With --value (one -p PROP), prints only that property's value, as systemctl does.
 # With $FAKE_SYSTEMCTL_ENVLOG set, it also appends any NOTIFY_SOCKET/WATCHDOG_* it inherited.
-# `systemctl restart UNIT` (M4 helper tests): appends UNIT to $FAKE_SYSTEMCTL_STATE/restarts.log and,
+# `systemctl restart|start UNIT` (M4 helper tests): appends UNIT to $FAKE_SYSTEMCTL_STATE/restarts.log and,
 # if $FAKE_SYSTEMCTL_STATE/UNIT.after exists, makes it the unit's new state.
-if [ "$1" = "restart" ]; then
+if [ "$1" = "restart" ] || [ "$1" = "start" ]; then
     echo "$2" >> "$FAKE_SYSTEMCTL_STATE/restarts.log"
+    echo "$1 $2" >> "$FAKE_SYSTEMCTL_STATE/commands.log"
     [ -f "$FAKE_SYSTEMCTL_STATE/$2.after" ] && cp "$FAKE_SYSTEMCTL_STATE/$2.after" "$FAKE_SYSTEMCTL_STATE/$2"
+    exit 0
+fi
+# `systemctl stop UNIT` (T06 model tests): the unit becomes inactive.
+if [ "$1" = "stop" ]; then
+    echo "stop $2" >> "$FAKE_SYSTEMCTL_STATE/commands.log"
+    printf 'Id=%s\nLoadState=loaded\nActiveState=inactive\nSubState=dead\nResult=success\n' "$2" > "$FAKE_SYSTEMCTL_STATE/$2"
     exit 0
 fi
 [ "$1" = "show" ] || exit 1

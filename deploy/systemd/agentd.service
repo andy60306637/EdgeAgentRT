@@ -2,7 +2,10 @@
 # image (docs/experiments/2026-12-01-t04-t09-service-watchdog.md); never "fix" a sandbox
 # failure by switching to root (plan §6.2).
 #
-# Rule-only by default: the ai-worker and llama-server lifecycle comes with T06/T07.
+# Model (T06): when the rule cannot explain an event, agentd starts the model server on demand
+# through edgeagent-helper (admission: MemAvailable >= model + margin), runs the ai-worker as its
+# child, and stops the model after 60 s idle or on memory pressure. Without the model (no file,
+# not admitted, failed to load) every task still ends with the rule diagnosis.
 # Recovery (M4): allow-listed units are restarted through edgeagent-helper (ADR-21);
 # every request is written to the audit log first (no audit record, no action).
 # Experiments that start their own agentd must stop this unit first.
@@ -29,7 +32,8 @@ RestartSec=5s
 # state directory; their rotation comes with T08.
 ExecStart=/usr/bin/agentd --daemon --report-dir /var/lib/edgeagent --event-fifo /run/edgeagent/events.fifo \
     --recovery-policy /etc/edgeagentrt/recovery-policy.json --helper-socket /run/edgeagent-helper/helper.sock \
-    --audit-log /var/lib/edgeagent/audit.jsonl
+    --audit-log /var/lib/edgeagent/audit.jsonl \
+    --worker "python3 -m ai_worker serve --fd 3 --llm-url http://127.0.0.1:8080" --model-managed
 
 User=edgeagent
 Group=edgeagent

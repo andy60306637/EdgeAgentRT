@@ -1,6 +1,7 @@
 # ADR-04: Adaptive model lifecycle
 
-- Status: Accepted (design); implementation T06/T07
+- Status: Accepted. T06 (M4-3, 2026-12-01) implements admission, on-demand start, keep-alive, idle and pressure
+  eviction and backoff. Adaptive keep-alive and thermal admission remain T07.
 - Date: 2026-11-30 (decision 2026-11-25; text and evidence S07)
 
 ## Context
@@ -69,3 +70,24 @@ agentd's Resource Manager owns the model server's lifecycle:
   - Latency was the same in both, and 153/154 answers matched.
   - A finite limit (256 MiB) bounds the cache, but freed memory is not returned to the system.
 - **E3 comparison:** pending.
+
+## Implementation (T06, 2026-12-01)
+
+See `docs/architecture/model-lifecycle.md`.
+
+**How it maps to the decision**
+- **Who runs it.** llama-server runs as the systemd unit `edgeagent-llm.service` (user `edgeagent-llm`,
+  `Restart=no`). agentd starts and stops it through edgeagent-helper (`start_model` / `stop_model`, ADR-21), so
+  there is one supervisor and agentd decides.
+- **Admission.** MemAvailable must be at least `need` (1600 MiB, measured) plus a margin (512 MiB). The helper
+  repeats its own check (1800 MiB).
+- **Keep-alive.** Fixed at 60 s. Adaptive extension is T07.
+- **Eviction.** On idle expiry, on a `memory_pressure` event (before the diagnosis), and at shutdown.
+- **Failures.** A failed start or load backs off: 60 s, doubling, up to 10 min. A server that died between
+  tasks is cleaned up and started fresh. Throughout, tasks fall back to the rule (`model_unavailable`).
+
+**Measured on the device**
+- Cold start (`systemctl start` until `/health` returns 200, page cache dropped): **2.7 s**.
+- Footprint: MemAvailable 3356 → 1745 MiB (**−1611 MiB**), and back after stop.
+- cgroup `MemoryCurrent`: 1.39 GiB.
+- Decode: 20 tok/s on the GPU.

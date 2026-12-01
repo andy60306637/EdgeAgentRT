@@ -51,13 +51,24 @@ public:
         return true;
     }
     void sleepMs(int64_t) override {}
-    bool restart(const std::string& unit, int64_t, std::string& error) override {
-        restarts.push_back(unit);
+    std::vector<std::string> commands;  // "verb unit"
+    int64_t memAvailable = 3000;
+    bool unitCommand(const std::string& verb, const std::string& unit, int64_t, std::string& error) override {
+        commands.push_back(verb + " " + unit);
+        if (verb == "restart") restarts.push_back(unit);
         if (restartFails) {
-            error = "systemctl restart exited 1";
+            error = "systemctl " + verb + " exited 1";
             return false;
         }
-        units[unit] = {{"ActiveState", "active"}, {"SubState", "running"}, {"Result", "success"}, {"MainPID", "77"}};
+        if (verb == "stop") {
+            units[unit] = {{"ActiveState", "inactive"}, {"SubState", "dead"}, {"Result", "success"}};
+        } else {
+            units[unit] = {{"ActiveState", "active"}, {"SubState", "running"}, {"Result", "success"}, {"MainPID", "77"}};
+        }
+        return true;
+    }
+    bool memAvailableMib(int64_t& mib) override {
+        mib = memAvailable;
         return true;
     }
     int64_t wallSeconds() override { return now; }
@@ -232,7 +243,59 @@ static void configParsing() {
     CHECK_EQ(shipped.units.size(), 2u);
 }
 
+static void modelOps() {
+    const char* llm = "edgeagent-llm.service";
+    auto modelReq = [](const char* type) {
+        Json r = Json::object();
+        r.set("version", Json::integer(1)).set("type", Json::string(type));
+        r.set("action_id", Json::string("task-1-m1")).set("task_id", Json::string("task-1"));
+        r.set("nonce", Json::string("model-nonce-0000-" + std::to_string(++nonceSeq)));
+        return r;
+    };
+    FakeSystem sys;
+    sys.units[llm] = {{"ActiveState", "inactive"}, {"SubState", "dead"}, {"Result", "success"}};
+    // Not configured: refused.
+    {
+        HelperCore core(config(), sys, "");
+        CHECK_EQ(code(core.handle(modelReq("start_model"), 996)), std::string("not_configured"));
+    }
+    HelperConfig c = config();
+    c.model_unit = llm;
+    c.model_min_available_mib = 1800;
+    c.model_starts_per_hour = 2;
+    HelperCore core(c, sys, "");
+    // A model request may not name a unit (it is fixed by the helper's config).
+    Json named = modelReq("start_model");
+    named.set("unit", Json::string("sshd.service"));
+    CHECK_EQ(code(core.handle(named, 996)), std::string("bad_request"));
+    // Peer check applies too.
+    CHECK_EQ(code(core.handle(modelReq("start_model"), 1000)), std::string("peer_not_allowed"));
+    // The helper's own admission check.
+    sys.memAvailable = 1200;
+    Json low = core.handle(modelReq("start_model"), 996);
+    CHECK_EQ(code(low), std::string("precondition_failed"));
+    CHECK(low.findString("detail")->find("MemAvailable 1200 MiB") != std::string::npos);
+    sys.memAvailable = 3000;
+    CHECK_EQ(code(core.handle(modelReq("start_model"), 996)), std::string("started"));
+    CHECK_EQ(sys.commands.back(), std::string("start edgeagent-llm.service"));
+    CHECK_EQ(code(core.handle(modelReq("start_model"), 996)), std::string("already_running"));
+    CHECK_EQ(code(core.handle(modelReq("stop_model"), 996)), std::string("stopped"));
+    CHECK_EQ(code(core.handle(modelReq("stop_model"), 996)), std::string("not_running"));
+    // Start cap per hour (2): the second start is allowed, the third refused.
+    CHECK_EQ(code(core.handle(modelReq("start_model"), 996)), std::string("started"));
+    CHECK_EQ(code(core.handle(modelReq("stop_model"), 996)), std::string("stopped"));
+    CHECK_EQ(code(core.handle(modelReq("start_model"), 996)), std::string("rate_limit"));
+    // The model unit is never restartable through restart_service.
+    CHECK_EQ(code(core.handle(request(llm), 996)), std::string("unit_not_allowed"));
+    // Config: the model unit may not double as a restart target.
+    HelperConfig bad;
+    std::string err;
+    CHECK(!actions::parseHelperConfig(parse(R"({"version":1,"agentd_uid":1,"units":["a.service"],
+                                               "model_unit":"a.service"})"), bad, err));
+}
+
 int main() {
+    modelOps();
     refusals();
     restartAndLimits();
     cpuAndMemory();

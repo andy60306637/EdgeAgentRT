@@ -757,7 +757,8 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
         if (ex.status != ipc::IoStatus::kOk) {
             workerUsable = false;
             workerError = std::string(ipc::ioStatusName(ex.status)) + ": " + ex.error;
-            fallbackReason = ex.status == ipc::IoStatus::kTimeout     ? "worker_timeout"
+            fallbackReason = ex.model_unavailable                     ? "model_unavailable"
+                             : ex.status == ipc::IoStatus::kTimeout     ? "worker_timeout"
                              : ex.status == ipc::IoStatus::kCancelled ? "cancelled"
                                                                       : "worker_failure";
             continue;

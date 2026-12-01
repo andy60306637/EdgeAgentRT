@@ -28,6 +28,8 @@ HELPER_STATE = "/var/lib/edgeagent-helper/state.json"
 FLAGS = "/run/edgeagent-demo"
 WORKER = "edgeagent-demo-worker.service"
 BACKEND = "edgeagent-demo-backend.service"
+HOG = "edgeagent-demo-hog.service"
+LLM = "edgeagent-llm.service"
 BIN = "/root/m3"
 
 
@@ -42,11 +44,11 @@ def prop(unit: str, name: str) -> str:
     return sh(f"systemctl show {unit} -p {name} --value").strip()
 
 
-def write_unit(unit: str, args: str, deps: str = "") -> None:
+def write_unit(unit: str, args: str, deps: str = "", memory_max: str = "900M") -> None:
     os.makedirs(FLAGS, exist_ok=True)
     with open(f"/run/systemd/system/{unit}", "w") as f:
         f.write(f"[Unit]\nDescription=EdgeAgentRT demo ({unit})\n{deps}\n[Service]\n"
-                f"ExecStart={BIN}/{args}\nRestart=no\nMemoryMax=900M\n")
+                f"ExecStart={BIN}/{args}\nRestart=no\nMemoryMax={memory_max}\n")
 
 
 def flag(name: str) -> str:
@@ -57,10 +59,11 @@ def flag(name: str) -> str:
 
 def reset() -> None:
     sh("systemctl stop agentd.service")
-    for u in (WORKER, BACKEND):
+    for u in (WORKER, BACKEND, HOG):
         sh(f"systemctl stop {u}; systemctl reset-failed {u}")
         if os.path.exists(f"/run/systemd/system/{u}"):
             os.remove(f"/run/systemd/system/{u}")
+    sh(f"systemctl stop {LLM}; systemctl reset-failed {LLM}")
     sh("systemctl daemon-reload")
     sh("systemctl stop edgeagent-helper.service")
     if os.path.exists(HELPER_STATE):
@@ -237,8 +240,111 @@ def s6_dependency_cascade(t0):
     return ok, f"restart order {order}; {recoveries(rs)}"
 
 
+# ---- T06: the model on demand ------------------------------------------------------------
+
+def inject(event: dict) -> None:
+    with open(FIFO, "w") as f:
+        f.write(json.dumps(event) + "\n")
+
+
+def app_degraded() -> dict:
+    return {"type": "app_degraded", "source": "health_monitor", "severity": "warning", "resource_id": WORKER,
+            "data": {"symptom": "health probe failed 3 of the last 10 checks"}}
+
+
+def agentd_trace(since: str, kinds: tuple) -> list[dict]:
+    out = []
+    for line in sh(f"journalctl -u agentd --no-pager -o cat --since '{since}'").splitlines():
+        if line.startswith("{"):
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if r.get("kind") in kinds:
+                out.append(r)
+    return out
+
+
+def t1_model_on_demand(t0):
+    """A rule-incomplete event: the model is started (admission ok), used, then stopped when idle."""
+    since = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t0))
+    write_unit(HOG, "demo-hog cpu 2")
+    write_unit(WORKER, "demo-worker idle")
+    sh(f"systemctl daemon-reload; systemctl start {HOG} {WORKER}")
+    time.sleep(3)
+    inject(app_degraded())
+    rs = wait_reports(t0, lambda rs: len(rs) >= 1, 120)
+    model = (rs[0].get("model") or {}) if rs else {}
+    up = prop(LLM, "ActiveState")
+    time.sleep(70)  # keep-alive 60 s
+    down = prop(LLM, "ActiveState")
+    unloads = [r.get("why") for r in agentd_trace(since, ("model_unloaded",))]
+    h = (rs[0].get("hypotheses") or [{}])[0] if rs else {}
+    ok = model.get("action") == "started" and up == "active" and down == "inactive" and "idle" in unloads
+    return ok, (f"model {model.get('action')} in {model.get('ms')} ms (MemAvailable {model.get('mem_available_mib')}); "
+                f"source {rs[0].get('diagnosis_source') if rs else None}, culprit {h.get('culprit')}; "
+                f"recovery {(rs[0].get('recovery') or {}).get('status') if rs else None}; "
+                f"llm after task {up}, after 70 s {down}; unloads {unloads}")
+
+
+def t2_memory_pressure_unloads(t0):
+    """The model is warm; a memory_pressure event stops it before anything else."""
+    write_unit(HOG, "demo-hog cpu 2")
+    write_unit(WORKER, "demo-worker idle")
+    sh(f"systemctl daemon-reload; systemctl start {HOG} {WORKER}")
+    time.sleep(3)
+    inject(app_degraded())
+    wait_reports(t0, lambda rs: len(rs) >= 1, 120)
+    warm = prop(LLM, "ActiveState")
+    inject({"type": "memory_pressure", "source": "external_monitor", "severity": "warning", "resource_id": "system",
+            "data": {}})
+    rs = wait_reports(t0, lambda rs: len(rs) >= 2, 60)
+    mp = [r for r in rs if r.get("event_type") == "memory_pressure"]
+    model = (mp[0].get("model") or {}) if mp else {}
+    ok = warm == "active" and model.get("action") == "unloaded_for_memory_pressure" and prop(LLM, "ActiveState") == "inactive"
+    return ok, f"warm {warm}; memory_pressure model {model}; llm now {prop(LLM, 'ActiveState')}"
+
+
+def t3_admission_denied(t0):
+    """Too little memory for the model: it is not started, the rule answers."""
+    write_unit(HOG, "demo-hog mem 1700", memory_max="1900M")
+    write_unit(WORKER, "demo-worker idle")
+    sh(f"systemctl daemon-reload; systemctl start {HOG} {WORKER}")
+    time.sleep(8)
+    avail = sh("grep MemAvailable /proc/meminfo").split()[1]
+    inject(app_degraded())
+    rs = wait_reports(t0, lambda rs: len(rs) >= 1, 60)
+    r = rs[0] if rs else {}
+    model = r.get("model") or {}
+    h = (r.get("hypotheses") or [{}])[0]
+    ok = (model.get("action") == "admission_denied" and r.get("fallback_reason") == "model_unavailable"
+          and prop(LLM, "ActiveState") == "inactive")
+    return ok, (f"MemAvailable {avail} kB; model {model.get('action')}: {model.get('detail')}; "
+                f"fallback {r.get('fallback_reason')}; rule culprit {h.get('culprit')}")
+
+
+def t4_model_crash(t0):
+    """The model server dies between tasks: the next task notices, cleans up and starts it again."""
+    write_unit(HOG, "demo-hog cpu 2")
+    write_unit(WORKER, "demo-worker idle")
+    sh(f"systemctl daemon-reload; systemctl start {HOG} {WORKER}")
+    time.sleep(3)
+    inject(app_degraded())
+    wait_reports(t0, lambda rs: len(rs) >= 1, 120)
+    sh(f"systemctl kill -s KILL {LLM}")
+    time.sleep(2)
+    crashed = prop(LLM, "ActiveState")
+    inject(app_degraded())
+    rs = wait_reports(t0, lambda rs: len(rs) >= 2, 120)
+    second = (rs[1].get("model") or {}) if len(rs) >= 2 else {}
+    ok = crashed != "active" and second.get("action") == "started" and prop(LLM, "ActiveState") == "active"
+    return ok, f"after kill {crashed}; second task model {second.get('action')} in {second.get('ms')} ms"
+
+
 SCENARIOS = {"S1": s1_crash_once, "S2": s2_crash_loop, "S3": s3_cpu_once, "S4": s4_memory_once,
-             "S5": s5_dependency_once, "S6": s6_dependency_cascade}
+             "S5": s5_dependency_once, "S6": s6_dependency_cascade,
+             "T1": t1_model_on_demand, "T2": t2_memory_pressure_unloads, "T3": t3_admission_denied,
+             "T4": t4_model_crash}
 
 
 def main() -> int:
@@ -255,7 +361,8 @@ def main() -> int:
             rows.append(run(name, fn, a.out))
     finally:
         sh("systemctl stop agentd.service")
-        for u in (WORKER, BACKEND):
+        sh(f"systemctl stop {LLM}")
+        for u in (WORKER, BACKEND, HOG):
             sh(f"systemctl stop {u}; systemctl reset-failed {u}")
             if os.path.exists(f"/run/systemd/system/{u}"):
                 os.remove(f"/run/systemd/system/{u}")

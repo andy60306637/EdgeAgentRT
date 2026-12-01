@@ -65,7 +65,8 @@ bool parseHelperConfig(const Json& j, HelperConfig& out, std::string& error) {
         return false;
     }
     static const char* known[] = {"version", "agentd_uid", "agentd_user", "units", "cooldown_s", "max_per_hour",
-                                  "cpu_min_pct", "memory_min_mib", "restart_timeout_s"};
+                                  "cpu_min_pct", "memory_min_mib", "restart_timeout_s", "model_unit",
+                                  "model_min_available_mib", "model_starts_per_hour"};
     for (const auto& m : j.members()) {
         if (std::find_if(std::begin(known), std::end(known), [&](const char* k) { return m.first == k; }) ==
             std::end(known)) {
@@ -110,6 +111,19 @@ bool parseHelperConfig(const Json& j, HelperConfig& out, std::string& error) {
     out.cpu_min_pct = static_cast<double>(cpu);
     if (!intField(j, "memory_min_mib", 1, 4096, out.memory_min_mib, error)) return false;
     if (!intField(j, "restart_timeout_s", 1, 120, out.restart_timeout_s, error)) return false;
+    if (const Json* m = j.find("model_unit")) {
+        if (!m->isString() || !isUnitName(m->asString())) {
+            error = "model_unit: not a .service unit name";
+            return false;
+        }
+        if (std::find(out.units.begin(), out.units.end(), m->asString()) != out.units.end()) {
+            error = "model_unit must not also be a restart_service unit";
+            return false;
+        }
+        out.model_unit = m->asString();
+    }
+    if (!intField(j, "model_min_available_mib", 64, 4096, out.model_min_available_mib, error)) return false;
+    if (!intField(j, "model_starts_per_hour", 1, 120, out.model_starts_per_hour, error)) return false;
     return true;
 }
 
@@ -132,9 +146,32 @@ bool parseActionRequest(const Json& j, ActionRequest& out, std::string& error) {
         return false;
     }
     const std::string* type = j.findString("type");
-    if (!type || *type != "restart_service") {
-        error = "type must be restart_service";
+    if (!type || (*type != "restart_service" && *type != "start_model" && *type != "stop_model")) {
+        error = "type must be restart_service, start_model or stop_model";
         return false;
+    }
+    out.type = *type;
+    if (out.type != "restart_service") {
+        // The model unit is fixed by the helper's config: a model request names no unit.
+        if (j.find("unit") || j.find("reason")) {
+            error = out.type + " takes no unit or reason";
+            return false;
+        }
+        const std::string* a = j.findString("action_id");
+        const std::string* t = j.findString("task_id");
+        const std::string* n = j.findString("nonce");
+        if (!a || !t || !n || !isToken(*a, 1, 80) || !isToken(*t, 1, 80)) {
+            error = "action_id/task_id: 1..80 of [A-Za-z0-9_-]";
+            return false;
+        }
+        if (!isToken(*n, 16, 64)) {
+            error = "nonce: 16..64 of [A-Za-z0-9_-]";
+            return false;
+        }
+        out.action_id = *a;
+        out.task_id = *t;
+        out.nonce = *n;
+        return true;
     }
     auto str = [&](const char* k, std::string& dst) {
         const std::string* s = j.findString(k);
@@ -270,7 +307,8 @@ Json HelperCore::handle(const Json& request, uid_t peerUid) {
     std::string err;
     if (!parseActionRequest(request, r, err)) return finish("denied", "bad_request", err);
     // 3. The helper's own allow-list, independent of agentd's policy.
-    if (std::find(config_.units.begin(), config_.units.end(), r.unit) == config_.units.end()) {
+    if (r.type == "restart_service" &&
+        std::find(config_.units.begin(), config_.units.end(), r.unit) == config_.units.end()) {
         return finish("denied", "unit_not_allowed", r.unit + " is not in the helper allow-list");
     }
     // 4. Single-use nonce: a replayed request is refused even if everything else holds.
@@ -279,6 +317,7 @@ Json HelperCore::handle(const Json& request, uid_t peerUid) {
     }
     nonces_.push_back(r.nonce);
     if (nonces_.size() > kMaxNonces) nonces_.pop_front();
+    if (r.type != "restart_service") return handleModel(r, out);
     // 5. Rate limits (restart loops).
     const int64_t now = system_.wallSeconds();
     std::vector<int64_t>& h = history_[r.unit];
@@ -303,7 +342,7 @@ Json HelperCore::handle(const Json& request, uid_t peerUid) {
         h.pop_back();
         return finish("failed", "state_unwritable", "restart history could not be saved; not acting");
     }
-    if (!system_.restart(r.unit, config_.restart_timeout_s * 1000, err)) {
+    if (!system_.unitCommand("restart", r.unit, config_.restart_timeout_s * 1000, err)) {
         tools::UnitProps after;
         std::string e2;
         if (system_.unitState(r.unit, after, e2)) out.set("after", stateJson(after));
@@ -312,6 +351,55 @@ Json HelperCore::handle(const Json& request, uid_t peerUid) {
     tools::UnitProps after;
     if (system_.unitState(r.unit, after, err)) out.set("after", stateJson(after));
     return finish("done", "restarted", detail);
+}
+
+Json HelperCore::handleModel(const ActionRequest& r, Json out) {
+    auto finish = [&](const char* status, const std::string& code, const std::string& detail) {
+        out.set("status", Json::string(status)).set("code", Json::string(code)).set("detail", Json::string(detail));
+        return out;
+    };
+    if (config_.model_unit.empty()) return finish("denied", "not_configured", "no model_unit in the helper config");
+    const std::string& unit = config_.model_unit;
+    tools::UnitProps before;
+    std::string err;
+    if (!system_.unitState(unit, before, err)) return finish("failed", "state_unavailable", err);
+    out.set("before", stateJson(before));
+    const std::string active = prop(before, "ActiveState");
+    const bool running = active == "active" || active == "activating" || active == "reloading";
+    if (r.type == "stop_model") {
+        // Always allowed: stopping the agent's own model only gives resources back.
+        if (!running) return finish("done", "not_running", unit + " is " + active);
+        if (!system_.unitCommand("stop", unit, config_.restart_timeout_s * 1000, err)) {
+            return finish("failed", "stop_failed", err);
+        }
+        tools::UnitProps after;
+        if (system_.unitState(unit, after, err)) out.set("after", stateJson(after));
+        return finish("done", "stopped", "");
+    }
+    if (running) return finish("done", "already_running", unit + " is " + active);
+    // The helper's own admission check: agentd's memory reading is not taken on trust.
+    int64_t avail = 0;
+    if (!system_.memAvailableMib(avail)) return finish("failed", "meminfo_unavailable", "cannot read MemAvailable");
+    const std::string mem = "MemAvailable " + std::to_string(avail) + " MiB (minimum " +
+                            std::to_string(config_.model_min_available_mib) + ")";
+    if (avail < config_.model_min_available_mib) return finish("denied", "precondition_failed", mem);
+    const int64_t now = system_.wallSeconds();
+    std::vector<int64_t>& h = history_["model:" + unit];
+    h.erase(std::remove_if(h.begin(), h.end(), [&](int64_t t) { return t < now - 3600 || t > now + 60; }), h.end());
+    if (static_cast<int64_t>(h.size()) >= config_.model_starts_per_hour) {
+        return finish("denied", "rate_limit", std::to_string(h.size()) + " model starts in the last hour");
+    }
+    h.push_back(now);
+    if (!save()) {
+        h.pop_back();
+        return finish("failed", "state_unwritable", "start history could not be saved; not acting");
+    }
+    if (!system_.unitCommand("start", unit, config_.restart_timeout_s * 1000, err)) {
+        return finish("failed", "start_failed", err);
+    }
+    tools::UnitProps after;
+    if (system_.unitState(unit, after, err)) out.set("after", stateJson(after));
+    return finish("done", "started", mem);
 }
 
 // ---- LinuxHelperSystem --------------------------------------------------------------
@@ -358,18 +446,37 @@ bool LinuxHelperSystem::memoryCurrent(const std::string& unit, uint64_t& bytes) 
 
 void LinuxHelperSystem::sleepMs(int64_t ms) { ipc::sleepUntil(ipc::monotonicMs() + ms, nullptr); }
 
-bool LinuxHelperSystem::restart(const std::string& unit, int64_t timeoutMs, std::string& error) {
+bool LinuxHelperSystem::unitCommand(const std::string& verb, const std::string& unit, int64_t timeoutMs,
+                                    std::string& error) {
+    if (verb != "restart" && verb != "start" && verb != "stop") {
+        error = "unsupported verb";
+        return false;
+    }
     const tools::CommandResult c =
-        tools::runCapture({systemctl_, "restart", unit}, ipc::monotonicMs() + timeoutMs, nullptr, 4096);
+        tools::runCapture({systemctl_, verb, unit}, ipc::monotonicMs() + timeoutMs, nullptr, 4096);
     if (c.timed_out) {
-        error = "systemctl restart timed out";
+        error = "systemctl " + verb + " timed out";
         return false;
     }
     if (!c.exited || c.exit_code != 0) {
-        error = "systemctl restart exited " + std::to_string(c.exit_code);
+        error = "systemctl " + verb + " exited " + std::to_string(c.exit_code);
         return false;
     }
     return true;
+}
+
+bool LinuxHelperSystem::memAvailableMib(int64_t& mib) {
+    std::ifstream f("/proc/meminfo");
+    std::string key;
+    int64_t kb = 0;
+    std::string unitText;
+    while (f >> key >> kb >> unitText) {
+        if (key == "MemAvailable:") {
+            mib = kb / 1024;
+            return true;
+        }
+    }
+    return false;
 }
 
 int64_t LinuxHelperSystem::wallSeconds() {

@@ -21,6 +21,7 @@ add_library(edgeagent_core
     runtime/src/daemon.cpp
     runtime/src/service_watch.cpp
     runtime/src/notify.cpp
+    runtime/src/model_lifecycle.cpp
     recovery/src/recovery.cpp
     ${PROJECT_SOURCE_DIR}/tools/registry/src/registry.cpp)
 target_include_directories(edgeagent_core

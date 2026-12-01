@@ -118,5 +118,23 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
   - F08 cascade: recovered, root cause first.
   - The helper refused root (peer), was unreachable for nobody (EACCES) and refused a replayed request.
 
+- M4-3 (T06): the model server on demand (`docs/architecture/model-lifecycle.md`, ADR-04 implementation):
+  - `edgeagent-llm.service` (llama-server as edgeagent-llm, sandboxed, not enabled at boot).
+  - edgeagent-helper `start_model` / `stop_model`. The unit is fixed by the helper's config, and the helper
+    runs its own MemAvailable check.
+  - agentd `ModelLifecycle`, with flags `--model-managed` and `--model-*`:
+    - admission requires MemAvailable >= 1600 + 512 MiB, before the worker is spawned;
+    - `/health` polling;
+    - a 60 s keep-alive;
+    - unload on `memory_pressure` and at shutdown;
+    - backoff after a failed start or load;
+    - a crashed server is restarted at the next task;
+    - fallback `model_unavailable`.
+  - `agentd.service` now runs the worker with a managed model.
+  - Tests: `runtime.model_lifecycle`, and `model.{started,admission,load_timeout,not_needed}` with the real
+    agentd and helper.
+  - On the device, 4/4 (`docs/experiments/2026-12-01-m4-model-on-demand.md`). Cold start takes 2.7 s and the
+    model costs 1611 MiB.
+
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

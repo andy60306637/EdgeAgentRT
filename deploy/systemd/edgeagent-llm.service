@@ -1,0 +1,46 @@
+# edgeagent-llm: the local model server (llama-server), started on demand (M4-3, T06; ADR-04).
+#
+# Not enabled at boot. agentd starts it through edgeagent-helper (start_model) when a task needs
+# the model and MemAvailable admits it, and stops it after the keep-alive or under memory
+# pressure (stop_model). Restart=no: whether to try again is agentd's decision (backoff).
+#
+# The model file is not part of the image (size, licence). Install it as
+# /var/lib/edgeagent-llm/models/model.gguf, owned by edgeagent-llm (docs/architecture/model-lifecycle.md).
+# `--cache-ram 0` keeps the server's RSS flat (ADR-04, E3-lite).
+[Unit]
+Description=EdgeAgentRT local model server (llama-server, on demand)
+ConditionPathExists=/var/lib/edgeagent-llm/models/model.gguf
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/llama-server -m /var/lib/edgeagent-llm/models/model.gguf -ngl 99 -c 4096 -np 1 --host 127.0.0.1 --port 8080 --jinja --no-webui --cache-ram 0
+Restart=no
+TimeoutStopSec=15s
+
+User=edgeagent-llm
+Group=edgeagent-llm
+# CUDA: /dev/nvmap and /dev/nvgpu/igpu0/* are root:video 0660.
+SupplementaryGroups=video
+StateDirectory=edgeagent-llm
+StateDirectoryMode=0750
+
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+# Measured: ~1.56 GB of system memory for the 1.5B Q4_K_M server (M3 option C).
+MemoryMax=2200M

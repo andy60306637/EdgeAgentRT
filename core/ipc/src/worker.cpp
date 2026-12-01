@@ -144,6 +144,14 @@ ExchangeResult SpawningChannel::exchange(const Json& request, int64_t deadlineMs
             r.error = "cancelled before the worker was started";
             return r;
         }
+        if (refused_ || (preStart_ && !preStart_(startError_))) {
+            refused_ = true;
+            ExchangeResult r;
+            r.status = IoStatus::kIoError;
+            r.error = "model unavailable: " + startError_;
+            r.model_unavailable = true;
+            return r;
+        }
         attempted_ = true;
         const bool ok = process_.start(argv_, startError_);
         if (ok) channel_ = std::make_unique<WorkerChannel>(process_.fd(), cancel_);

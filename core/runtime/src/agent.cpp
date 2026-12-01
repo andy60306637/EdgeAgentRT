@@ -109,6 +109,12 @@ Agent::Agent(AgentConfig config, Tracer& tracer, const ipc::CancelToken* cancel)
     timespec ts{};
     clock_gettime(CLOCK_REALTIME, &ts);
     runId_ = base36(static_cast<uint64_t>(ts.tv_sec) * 1000 + static_cast<uint64_t>(ts.tv_nsec / 1000000));
+    if (config_.model.managed) {
+        modelExecutor_ = std::make_unique<recovery::SocketActionExecutor>(config_.helperSocket, nullptr);
+        modelControl_ = std::make_unique<HelperModelControl>(*modelExecutor_, config_.model.port, config_.procRoot);
+        model_ = std::make_unique<ModelLifecycle>(config_.model, *modelControl_,
+                                                  [this](const Json& r) { tracer_.write(r); }, cancel_);
+    }
     if (config_.recoveryEnabled) {
         audit_ = std::make_unique<recovery::AuditLog>(config_.auditLog);
         executor_ = std::make_unique<recovery::SocketActionExecutor>(config_.helperSocket, cancel_);
@@ -125,7 +131,16 @@ Agent::Agent(AgentConfig config, Tracer& tracer, const ipc::CancelToken* cancel)
 }
 
 int64_t Agent::taskBudgetMs() const {
-    return config_.task.task_deadline_ms + (recovery_ ? recovery_->budgetMs() : 0);
+    return config_.task.task_deadline_ms + (recovery_ ? recovery_->budgetMs() : 0) +
+           (model_ ? model_->acquireBudgetMs() : 0);
+}
+
+Agent::~Agent() {
+    if (model_) model_->unload("shutdown");
+}
+
+void Agent::tick() {
+    if (model_) model_->tick();
 }
 
 Json Agent::runTask(const Json& event) {
@@ -133,6 +148,22 @@ Json Agent::runTask(const Json& event) {
     const std::string* corrPtr = event.findString("correlation_id");
     const std::string corr = corrPtr ? *corrPtr : taskId;
     std::unique_ptr<ipc::SpawningChannel> channel;
+    Json modelRecord;
+    bool modelAcquired = false;
+    // Memory pressure: the agent's own model goes first (plan §5.2), before anything is diagnosed.
+    const std::string* evType = event.findString("type");
+    if (model_ && model_->ready() && evType && *evType == "memory_pressure") {
+        model_->unload("memory_pressure");
+        modelRecord = Json::object();
+        modelRecord.set("managed", Json::boolean(true)).set("action", Json::string("unloaded_for_memory_pressure"));
+    }
+    ipc::SpawningChannel::PreStart preStart;
+    if (model_) {
+        preStart = [this, &modelRecord, &modelAcquired](std::string& reason) {
+            modelAcquired = model_->acquire(reason, modelRecord);
+            return modelAcquired;
+        };
+    }
     if (!config_.worker.empty()) {
         // On-demand worker per task (plan §3.2), started lazily at the first model
         // exchange, i.e. after rule-first evidence. Lifecycle management comes in T06/T07.
@@ -150,11 +181,13 @@ Json Agent::runTask(const Json& event) {
                 }
                 tracer_.write(t);
             },
-            cancel_);
+            cancel_, preStart);
     }
     scheduler::TaskRunner runner(config_.task, channel.get(), tools_, [this](const Json& r) { tracer_.write(r); },
                                  cancel_);
     Json report = runner.run(event, taskId);
+    if (model_ && modelAcquired) model_->release();
+    if (!modelRecord.isNull()) report.set("model", modelRecord);
     if (recovery_ && !(cancel_ && cancel_->cancelled())) {
         // After the diagnosis and after the worker is gone: recovery never involves the model.
         if (channel && channel->started()) {

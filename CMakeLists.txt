@@ -32,6 +32,7 @@ endif()
 
 set(EDGEAGENT_SYSTEMD_UNITDIR "lib/systemd/system" CACHE PATH "systemd system unit directory")
 install(FILES deploy/systemd/agentd.service deploy/systemd/edgeagent-helper.service
+              deploy/systemd/edgeagent-llm.service
         DESTINATION ${EDGEAGENT_SYSTEMD_UNITDIR}
         COMPONENT runtime)
 install(DIRECTORY schemas/

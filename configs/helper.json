@@ -9,5 +9,8 @@
   "max_per_hour": 3,
   "cpu_min_pct": 50,
   "memory_min_mib": 200,
-  "restart_timeout_s": 30
+  "restart_timeout_s": 30,
+  "model_unit": "edgeagent-llm.service",
+  "model_min_available_mib": 1800,
+  "model_starts_per_hour": 30
 }

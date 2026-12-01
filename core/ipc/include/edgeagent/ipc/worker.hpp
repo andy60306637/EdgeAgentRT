@@ -47,6 +47,7 @@ struct ExchangeResult {
     Json reply;               // valid only when status == kOk
     std::string error;        // detail for non-ok results (incl. JSON parse errors)
     uint32_t stale_dropped = 0;
+    bool model_unavailable = false;  // the pre-start check refused (T06): use the rule
 };
 
 // One request -> one reply exchange, keyed by (task_id, step). Replies for any
@@ -75,8 +76,12 @@ private:
 class SpawningChannel : public ReasoningChannel {
 public:
     using StartHook = std::function<void(bool ok, pid_t pid, const std::string& error)>;
-    SpawningChannel(std::vector<std::string> argv, StartHook onStart, const CancelToken* cancel = nullptr)
-        : argv_(std::move(argv)), onStart_(std::move(onStart)), cancel_(cancel) {}
+    // Runs before the worker is spawned (T06: make sure the model server is up). false = no
+    // worker for this task; `reason` goes into the exchange error.
+    using PreStart = std::function<bool(std::string& reason)>;
+    SpawningChannel(std::vector<std::string> argv, StartHook onStart, const CancelToken* cancel = nullptr,
+                    PreStart preStart = nullptr)
+        : argv_(std::move(argv)), onStart_(std::move(onStart)), cancel_(cancel), preStart_(std::move(preStart)) {}
     ExchangeResult exchange(const Json& request, int64_t deadlineMs) override;
     bool started() const { return attempted_; }
     // Description of how the worker ended ("" if it was never started).
@@ -86,6 +91,8 @@ private:
     std::vector<std::string> argv_;
     StartHook onStart_;
     const CancelToken* cancel_;
+    PreStart preStart_;
+    bool refused_ = false;
     bool attempted_ = false;
     std::string startError_;
     WorkerProcess process_;

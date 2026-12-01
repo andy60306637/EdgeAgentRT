@@ -251,6 +251,7 @@ void schedulerThread(Shared& s, ReportOutput& out) {
     for (;;) {
         s.health.beat("scheduler", "idle", 5000, monotonicMs());
         std::optional<event::QueuedEvent> q = s.queue.pop(monotonicMs() + 1000);
+        agent.tick();  // idle model unload (T06); bounded by the helper deadline
         if (!q) {
             if (s.queue.closed() || s.stop.cancelled()) break;
             continue;

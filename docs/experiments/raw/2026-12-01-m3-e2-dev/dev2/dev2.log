@@ -1,0 +1,25 @@
+d-f08-decl-01  rule  OK  names demo-backend           src=rule  46 ms | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts); its depe
+d-f08-decl-01  model OK  names demo-backend           src=rule  41 ms | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts); its depe
+d-f08-undecl-01 model BAD demo-backend not named       src=model 12144 ms | edgeagent-demo-worker.service exited with an error status
+d-f08-undecl-01 rule  BAD demo-backend not named       src=rule  30 ms | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+d-f08-undecl-02 rule  BAD demo-backend not named       src=rule  34 ms | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 4, 0 restarts)
+d-f08-undecl-02 model BAD demo-backend not named       src=model 12542 ms | edgeagent-demo-worker.service exited with status 4 (NOPERMISSION)
+d-f09-01       model BAD demo-backend not named       src=model 11760 ms | edgeagent-demo-worker.service exited with an error status
+d-f09-01       rule  BAD demo-backend not named       src=rule  19 ms | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+d-f09-02       rule  OK  names demo-hog               src=rule  1007 ms | process 'demo-hog' (pid 8748) uses 200.7% of one CPU, the highest on the system
+d-f09-02       model OK  names demo-hog               src=rule  1007 ms | process 'demo-hog' (pid 8748) uses 199.3% of one CPU, the highest on the system
+d-f10-01       model OK  names demo-worker            src=rule  11088 ms | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+d-f10-01       rule  OK  names demo-worker            src=rule  27 ms | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+d-f10-02       rule  BAD demo-backend not named       src=rule  33 ms | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+d-f10-02       model BAD demo-backend not named       src=model 8848 ms | edgeagent-demo-worker.service exited with exit code 3
+d-f11-cpu      model BAD demo-hog not named           src=rule  10721 ms | service edgeagent-demo-worker.service is active/running (result success, exit status 0, 0 restarts)
+d-f11-cpu      rule  BAD demo-hog not named           src=rule  1007 ms | no single cause identified; CPU busy 33.4%, MemAvailable 1608.9 MiB
+d-f11-mem      rule  BAD demo-hog not named           src=rule  1014 ms | no single cause identified; CPU busy 0.3%, MemAvailable 1114.9 MiB
+d-f11-mem      model BAD demo-hog not named           src=rule  10931 ms | service edgeagent-demo-worker.service is active/running (result success, exit status 0, 0 restarts)
+d-f11-dep      model BAD demo-backend not named       src=rule  10807 ms | service edgeagent-demo-worker.service is active/running (result success, exit status 0, 0 restarts)
+d-f11-dep      rule  BAD demo-backend not named       src=rule  1013 ms | no single cause identified; CPU busy 0.3%, MemAvailable 1623.4 MiB
+d-f11-none     rule  OK  abstained                    src=rule  1013 ms | no single cause identified; CPU busy 0.2%, MemAvailable 1621.7 MiB
+d-f11-none     model BAD no abstention stated         src=rule  9506 ms | service edgeagent-demo-worker.service is active/running (result success, exit status 0, 0 restarts)
+d-f03-01       model OK  names demo-worker            src=model 11813 ms | edgeagent-demo-worker.service exited with exit code 5
+d-f03-01       rule  OK  names demo-worker            src=rule  27 ms | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 5, 0 restarts)
+=== E2-M3 DONE 24 rows

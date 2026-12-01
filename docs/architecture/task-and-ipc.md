@@ -1,4 +1,4 @@
-# Task, IPC, state ownership and the daemon runtime (M1 slice S06, M2)
+# Task, IPC, state ownership and the daemon runtime (M1 slice S06, M2, M3)
 
 This describes what is implemented now. It is the single-threaded slice that the thread-per-module runtime
 (T01–T03) builds on.
@@ -37,9 +37,9 @@ The framing and message schemas are in `schemas/ipc/` (`frame.md`, `reasoning_re
 
 | Phase | When | The worker may return |
 |---|---|---|
-| `evidence` | no evidence yet | a tool call only. The grammar drops `no_tool` for monitor events, and agentd rejects it anyway |
+| `evidence` | no evidence yet, or (M3) right after `investigation_required` or a rejected answer while investigating | a tool call only. The grammar drops `no_tool` for monitor events, and agentd rejects it anyway |
 | `evidence_or_diagnosis` | some evidence, budget left | one more tool call, or a diagnosis |
-| `diagnosis` | `max_tool_calls` reached | a diagnosis only |
+| `diagnosis` | `max_tool_calls` (6) reached, or `--fixed-workflow` | a diagnosis only |
 
 ## Policy rules (deterministic, in agentd)
 
@@ -48,8 +48,11 @@ The framing and message schemas are in `schemas/ipc/` (`frame.md`, `reasoning_re
    unit test keeps the two in sync.
 2. **First-step evidence.** A monitor-raised event cannot end with `no_tool` on step 1. If the first proposal is
    rejected, the rule-baseline evidence tool runs instead (`first_step_default_tool`).
-3. **Service binding.** If the event's `resource_id` is an allow-listed service, the `service_id` of
-   `get_service_status` is forced to that service. The trace records the model's original value.
+3. **Service binding.** If the event's `resource_id` is an allow-listed service, the `service_id` of every
+   service query (status, dependencies, logs) is forced to that service until its status has been read. The
+   trace records the model's original value. After that, other allow-listed units may be read
+   (`related_service_query`, M3): a failed dependency is often the real cause, and reading a unit's state is
+   harmless. What a diagnosis may then *claim* about such a unit is grounding's job (rule 6).
 4. **No duplicates.** The same tool with the same arguments is rejected.
 5. **Diagnosis evidence.** Evidence ids that this task did not produce are dropped. A diagnosis citing no real
    evidence is rejected.
@@ -57,12 +60,33 @@ The framing and message schemas are in `schemas/ipc/` (`frame.md`, `reasoning_re
    pids, the CPU or memory culprit, CPU numbers and service state.
    - `contradicted` or `unspecific` hypotheses are rejected, and the failing check's text goes back to the
      model.
+   - v3 (M3): the agent's own processes (llama-server, agentd) may not be the subject of a cause while another
+     process is in the evidence; every unit a cause names needs its state in cited `get_service_status` or
+     `get_service_dependencies` evidence (else `unsupported`; log lines never count); blaming a unit the
+     evidence shows active is `contradicted`. A confident (`medium`/`high`) answer that no check can confirm
+     is rejected as `unverifiable_diagnosis`.
    - Reports carry `observed_facts` (from evidence, no model) and per-hypothesis `grounding`.
 
    See `docs/experiments/2026-11-30-diagnosis-grounding.md`.
 
+7. **Rule authority (M3).** For a known event, agentd runs the rule's evidence plan first (status and
+   declared dependencies for `service_failed`). If the rule explains the event (`RuleAssessment.complete`:
+   a process ranking for CPU/memory events; a failed dependency, a signal/core-dump/watchdog/oom-kill/timeout
+   result, or an active unit for services), its diagnosis is final and no worker is started
+   (`rule_authoritative`). `--no-rule-authoritative` asks the model anyway (ablation).
+8. **Investigation protocol (M3).** When the rule cannot explain the event (a bare exit-code failure) or there
+   is no rule for the event type, the request carries `open_question`, and:
+   - a diagnosis must cite evidence the model itself requested (`investigation_required`);
+   - units that the model's log evidence names (`mentioned_units`) must be inspected before a diagnosis is
+     accepted; the injected unit of a log then shows up as healthy and may not be blamed;
+   - a rejected answer is not retried without new evidence (the next step is tools-only).
+9. **Fixed workflow (`--fixed-workflow`, E2 ablation).** agentd gathers a fixed evidence set (unknown events:
+   snapshot, CPU and RSS rankings; service resources: status, dependencies, logs and the status of up to two
+   units the logs name), and the model is asked only for the diagnosis.
+
 Rejections are fed back to the model through `last_rejection`. After `max_rejections` (default 2), the task
-falls back to rules.
+falls back to rules. The generic rule fallback prefers a failed service, then a process dominating the CPU,
+then an abstention; a healthy service is never offered as a cause.
 
 ## Degradation (every path ends in a report)
 
@@ -138,4 +162,5 @@ The task report (`type: task_report`) repeats the observations and policy notes 
   the model lifecycle come in T06 and T07.
 - **Recovery tools.** The action-helper and L2 tools (T05). Everything is read-only end to end.
 - **Report rotation (T08).** One report file per task in the state directory.
-- **Grounding beyond keywords.** See `docs/experiments/2026-12-01-e2-p0-heldout.md` for its measured limits.
+- **Grounding beyond keywords.** Causes are still free text checked by keyword rules; a structured
+  `culprit` field would make attribution (and its direction) checkable. See the E2 reports for measured limits.

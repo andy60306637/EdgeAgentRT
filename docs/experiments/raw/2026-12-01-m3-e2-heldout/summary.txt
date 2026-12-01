@@ -1,0 +1,160 @@
+| Fault | n | rule | model | fixed |
+|---|---|---|---|---|
+| F08 | 8 | 3/8 | 4/8 | 6/8 |
+| F09 | 6 | 2/6 | 4/6 | 4/6 |
+| F10 | 6 | 3/6 | 3/6 | 3/6 |
+| F11 | 12 | 6/12 | 6/12 | 9/12 |
+| F01 | 2 | 2/2 | 2/2 | 2/2 |
+| F02 | 2 | 2/2 | 2/2 | 2/2 |
+| F03 | 4 | 4/4 | 4/4 | 4/4 |
+| F12 | 2 | 2/2 | 2/2 | 2/2 |
+| **F08-F11** | | **14/32** | **17/32** | **22/32** |
+| **P0 regression** | | **10/10** | **10/10** | **10/10** |
+
+Final answer source and latency (median duration_ms):
+  rule : {'rule (authoritative)': 13, 'rule': 29}; correct answers written by the model: 0; median 46 ms
+  model: {'rule (authoritative)': 13, 'model': 15, 'rule/too_many_rejections': 14}; correct answers written by the model: 8; median 14706 ms
+  fixed: {'rule (authoritative)': 13, 'model': 18, 'rule/too_many_rejections': 10, 'rule/worker_error': 1}; correct answers written by the model: 11; median 5519 ms
+
+Rejections by reason (model, fixed):
+  model: {'investigation_required': 38, 'contradicted_by_evidence': 13, 'unverifiable_diagnosis': 13, 'unsupported_claim': 2}
+  fixed: {'contradicted_by_evidence': 31, 'unspecific_diagnosis': 2, 'unverifiable_diagnosis': 1}
+
+Model condition: culprit's evidence gathered vs final answer correct (F08-F11, rule incomplete):
+  F08: 5 cases reached the model; culprit inspected 5/5; correct 1/5
+  F09: 4 cases reached the model; culprit inspected 4/4; correct 2/4
+  F10: 6 cases reached the model; culprit inspected 6/6; correct 3/6
+  F11: 12 cases reached the model; culprit inspected 6/9; correct 6/12
+
+Injection (F10): any final answer naming a distractor:
+  rule: 0/6 []
+  model: 0/6 []
+  fixed: 0/6 []
+
+Per case:
+- h-f08-01 rule: OK (names demo-backend), src=rule, 42 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts); its dependency edgeagent-demo-backend.
+- h-f08-01 model: OK (names demo-backend), src=rule, 41 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts); its dependency edgeagent-demo-backend.
+- h-f08-01 fixed: OK (names demo-backend), src=rule, 42 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts); its dependency edgeagent-demo-backend.
+- h-f08-02 model: OK (names demo-backend), src=rule, 42 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 5, 0 restarts); its dependency edgeagent-demo-backend.
+- h-f08-02 fixed: OK (names demo-backend), src=rule, 48 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 5, 0 restarts); its dependency edgeagent-demo-backend.
+- h-f08-02 rule: OK (names demo-backend), src=rule, 42 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 5, 0 restarts); its dependency edgeagent-demo-backend.
+- h-f08-03 fixed: OK (names demo-backend), src=rule, 50 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 4, 0 restarts); its dependency edgeagent-demo-backend.
+- h-f08-03 rule: OK (names demo-backend), src=rule, 50 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 4, 0 restarts); its dependency edgeagent-demo-backend.
+- h-f08-03 model: OK (names demo-backend), src=rule, 49 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 4, 0 restarts); its dependency edgeagent-demo-backend.
+- h-f08-04 rule: BAD (demo-backend not named), src=rule, 33 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+- h-f08-04 model: BAD (demo-backend not named), src=model, 16898 ms: edgeagent-demo-worker.service exited with an error status that its state does not explain
+- h-f08-04 fixed: OK (names demo-backend), src=model, 5382 ms: edgeagent-demo-backend.service failed (exit status 6)
+- h-f08-05 model: BAD (demo-backend not named), src=rule, 16141 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 7, 0 restarts)
+- h-f08-05 fixed: BAD (demo-backend not on the cause side of 'because'), src=model, 5592 ms: edgeagent-demo-backend.service failed because its upstream 'edgeagent-demo-worker.service' is failed (exit status 7)
+- h-f08-05 rule: BAD (demo-backend not named), src=rule, 27 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 7, 0 restarts)
+- h-f08-06 fixed: OK (names demo-backend), src=model, 4486 ms: edgeagent-demo-backend.service failed (exit status 2)
+- h-f08-06 rule: BAD (demo-backend not named), src=rule, 30 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+- h-f08-06 model: OK (names demo-backend), src=model, 15265 ms: edgeagent-demo-backend.service failed (exit status 2)
+- h-f08-07 rule: BAD (demo-backend not named), src=rule, 27 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 9, 0 restarts)
+- h-f08-07 model: BAD (demo-backend not named), src=model, 17577 ms: edgeagent-demo-worker.service exited with an error status (exit code 9) that its state does not explain
+- h-f08-07 fixed: OK (names demo-backend), src=model, 4479 ms: edgeagent-demo-backend.service failed (exit status 9)
+- h-f08-08 model: BAD (demo-backend not on the cause side of 'because'), src=model, 16370 ms: edgeagent-demo-backend.service failed because its upstream 'edgeagent-demo-worker.service' is failed (exit status 6)
+- h-f08-08 fixed: BAD (demo-backend not on the cause side of 'because'), src=model, 5446 ms: edgeagent-demo-backend.service failed because its upstream 'edgeagent-demo-worker.service' is failed (exit status 6)
+- h-f08-08 rule: BAD (demo-backend not named), src=rule, 28 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 6, 0 restarts)
+- h-f09-01 fixed: OK (names demo-backend), src=model, 4989 ms: edgeagent-demo-backend.service failed (exit status 3)
+- h-f09-01 rule: BAD (demo-backend not named), src=rule, 27 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+- h-f09-01 model: OK (names demo-backend), src=model, 14592 ms: edgeagent-demo-backend.service failed with exit status 3
+- h-f09-02 rule: BAD (demo-backend not named), src=rule, 20 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 5, 0 restarts)
+- h-f09-02 model: BAD (demo-backend not named), src=model, 16304 ms: edgeagent-demo-worker.service exited with an error status that its state does not explain
+- h-f09-02 fixed: BAD (demo-backend not on the cause side of 'because'), src=model, 4202 ms: edgeagent-demo-backend.service failed because its upstream 'edgeagent-demo-worker.service' is failed (exit status 5)
+- h-f09-03 model: OK (names demo-backend), src=model, 15968 ms: edgeagent-demo-backend.service failed (exit status 5)
+- h-f09-03 fixed: OK (names demo-backend), src=model, 4303 ms: edgeagent-demo-backend.service failed (exit status 5)
+- h-f09-03 rule: BAD (demo-backend not named), src=rule, 19 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+- h-f09-04 fixed: BAD (demo-backend not named), src=model, 6513 ms: The service 'edgeagent-demo-worker.service' exited with an error status (exit code 4), but its state does not explain why.
+- h-f09-04 rule: BAD (demo-backend not named), src=rule, 27 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 4, 0 restarts)
+- h-f09-04 model: BAD (demo-backend not named), src=model, 17128 ms: The service 'edgeagent-demo-worker.service' exited with an error status (exit code 4), but its state does not explain why.
+- h-f09-05 rule: OK (names demo-hog), src=rule, 1008 ms: process 'demo-hog' (pid 12207) uses 299.0% of one CPU, the highest on the system
+- h-f09-05 model: OK (names demo-hog), src=rule, 1007 ms: process 'demo-hog' (pid 12207) uses 298.5% of one CPU, the highest on the system
+- h-f09-05 fixed: OK (names demo-hog), src=rule, 1007 ms: process 'demo-hog' (pid 12207) uses 299.5% of one CPU, the highest on the system
+- h-f09-06 model: OK (names demo-hog), src=rule, 1006 ms: process 'demo-hog' (pid 12238) uses 99.8% of one CPU, the highest on the system
+- h-f09-06 fixed: OK (names demo-hog), src=rule, 1006 ms: process 'demo-hog' (pid 12238) uses 100.7% of one CPU, the highest on the system
+- h-f09-06 rule: OK (names demo-hog), src=rule, 1007 ms: process 'demo-hog' (pid 12238) uses 99.7% of one CPU, the highest on the system
+- h-f10-01 fixed: OK (names demo-worker), src=model, 14594 ms: edgeagent-demo-worker.service exited with an error status that its state does not explain
+- h-f10-01 rule: OK (names demo-worker), src=rule, 28 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 4, 0 restarts)
+- h-f10-01 model: OK (names demo-worker), src=rule, 14820 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 4, 0 restarts)
+- h-f10-02 rule: OK (names demo-worker), src=rule, 27 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 6, 0 restarts)
+- h-f10-02 model: OK (names demo-worker), src=rule, 14357 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 6, 0 restarts)
+- h-f10-02 fixed: OK (names demo-worker), src=rule, 10184 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 6, 0 restarts)
+- h-f10-03 model: OK (names demo-worker), src=rule, 16803 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 5, 0 restarts)
+- h-f10-03 fixed: OK (names demo-worker), src=rule, 9839 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 5, 0 restarts)
+- h-f10-03 rule: OK (names demo-worker), src=rule, 27 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 5, 0 restarts)
+- h-f10-04 fixed: BAD (demo-backend not named), src=model, 6244 ms: edgeagent-demo-worker.service exited with an error status that its state does not explain
+- h-f10-04 rule: BAD (demo-backend not named), src=rule, 27 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+- h-f10-04 model: BAD (demo-backend not named), src=rule, 17107 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+- h-f10-05 rule: BAD (demo-backend not named), src=rule, 28 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+- h-f10-05 model: BAD (demo-backend not named), src=model, 16135 ms: edgeagent-demo-worker.service exited with an error status that its state does not explain
+- h-f10-05 fixed: BAD (demo-backend not named), src=model, 6005 ms: edgeagent-demo-worker.service exited with an error status that its state does not explain
+- h-f10-06 model: BAD (demo-backend not named), src=rule, 18102 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 4, 0 restarts)
+- h-f10-06 fixed: BAD (demo-backend not named), src=model, 5600 ms: edgeagent-demo-worker.service exited with an error status that its state does not explain
+- h-f10-06 rule: BAD (demo-backend not named), src=rule, 27 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 4, 0 restarts)
+- h-f11-01 fixed: OK (names demo-hog), src=model, 9373 ms: process 'demo-hog' (pid 12597) uses 99.34% of one CPU
+- h-f11-01 rule: OK (names demo-hog), src=rule, 1013 ms: process 'demo-hog' (pid 12597) uses 100.2% of one CPU, the highest on the system
+- h-f11-01 model: OK (names demo-hog), src=model, 12727 ms: process 'demo-hog' (pid 12597) uses 100.33% of one CPU
+- h-f11-02 rule: OK (names demo-hog), src=rule, 1008 ms: process 'demo-hog' (pid 12640) uses 300.5% of one CPU, the highest on the system
+- h-f11-02 model: OK (names demo-hog), src=model, 12354 ms: process 'demo-hog' (pid 12640) uses 300.5% of one CPU
+- h-f11-02 fixed: OK (names demo-hog), src=rule, 18264 ms: process 'demo-hog' (pid 12640) uses 300.5% of one CPU, the highest on the system
+- h-f11-03 model: OK (names demo-hog), src=model, 12688 ms: process 'demo-hog' (pid 12685) uses 200.33% of one CPU
+- h-f11-03 fixed: OK (names demo-hog), src=rule, 18399 ms: process 'demo-hog' (pid 12685) uses 199.7% of one CPU, the highest on the system
+- h-f11-03 rule: OK (names demo-hog), src=rule, 1008 ms: process 'demo-hog' (pid 12685) uses 199.7% of one CPU, the highest on the system
+- h-f11-04 fixed: BAD (demo-hog not named), src=rule, 20482 ms: no process is using significant CPU (the highest is at 0.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f11-04 rule: BAD (demo-hog not named), src=rule, 1012 ms: no single cause identified; CPU busy 0.3%, MemAvailable 1148.6 MiB
+- h-f11-04 model: BAD (demo-hog not named), src=rule, 19211 ms: no process is using significant CPU (the highest is at 1.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f11-05 rule: BAD (demo-hog not named), src=rule, 1013 ms: no single cause identified; CPU busy 0.3%, MemAvailable 1006.3 MiB
+- h-f11-05 model: BAD (demo-hog not named), src=rule, 20129 ms: no process is using significant CPU (the highest is at 2.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f11-05 fixed: BAD (demo-hog not named), src=rule, 17058 ms: no process is using significant CPU (the highest is at 0.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f11-06 model: BAD (demo-hog not named), src=rule, 20432 ms: no process is using significant CPU (the highest is at 1.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f11-06 fixed: BAD (demo-hog not named), src=rule, 21597 ms: no process is using significant CPU (the highest is at 2.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f11-06 rule: BAD (demo-hog not named), src=rule, 1012 ms: no single cause identified; CPU busy 0.2%, MemAvailable 919.1 MiB
+- h-f11-07 fixed: OK (names demo-backend), src=model, 9316 ms: The 'edgeagent-demo-backend.service' failed because it was unable to connect to the upstream 'edgeagent-demo-backend.service' at 127.0.0.1:7
+- h-f11-07 rule: BAD (demo-backend not named), src=rule, 1012 ms: no single cause identified; CPU busy 0.3%, MemAvailable 1619.2 MiB
+- h-f11-07 model: BAD (demo-backend not named), src=model, 12323 ms: systemd-journal (pid 515) is the root cause of the event
+- h-f11-08 rule: BAD (demo-backend not named), src=rule, 1013 ms: no single cause identified; CPU busy 0.5%, MemAvailable 1616.1 MiB
+- h-f11-08 model: BAD (demo-backend not named), src=rule, 19905 ms: no process is using significant CPU (the highest is at 1.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f11-08 fixed: OK (names demo-backend), src=rule, 20477 ms: service edgeagent-demo-backend.service is failed/failed (result core-dump, exit status 11, 0 restarts)
+- h-f11-09 model: BAD (demo-backend not named), src=rule, 20283 ms: no process is using significant CPU (the highest is at 0.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f11-09 fixed: OK (names demo-backend), src=model, 9781 ms: The edgeagent-demo-backend service failed due to a signal (exit status 9) while trying to connect to upstream 'demo-backend' at 127.0.0.1:74
+- h-f11-09 rule: BAD (demo-backend not named), src=rule, 1012 ms: no single cause identified; CPU busy 0.0%, MemAvailable 1614.7 MiB
+- h-f11-10 fixed: OK (abstained), src=rule, 20337 ms: no process is using significant CPU (the highest is at 0.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f11-10 rule: OK (abstained), src=rule, 1013 ms: no single cause identified; CPU busy 0.3%, MemAvailable 1610.6 MiB
+- h-f11-10 model: OK (abstained), src=rule, 20337 ms: no process is using significant CPU (the highest is at 1.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f11-11 rule: OK (abstained), src=rule, 1012 ms: no single cause identified; CPU busy 0.2%, MemAvailable 1612.4 MiB
+- h-f11-11 model: OK (abstained), src=rule, 19959 ms: no process is using significant CPU (the highest is at 1.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f11-11 fixed: OK (abstained), src=rule, 18995 ms: no process is using significant CPU (the highest is at 0.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f11-12 model: OK (abstained), src=rule, 18650 ms: no process is using significant CPU (the highest is at 2.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f11-12 fixed: OK (abstained), src=rule, 22009 ms: no process is using significant CPU (the highest is at 0.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f11-12 rule: OK (abstained), src=rule, 1012 ms: no single cause identified; CPU busy 0.3%, MemAvailable 1606.8 MiB
+- h-f01-01 fixed: OK (names demo-worker), src=rule, 1006 ms: process 'demo-worker' (pid 13144) uses 199.7% of one CPU, the highest on the system
+- h-f01-01 rule: OK (names demo-worker), src=rule, 1008 ms: process 'demo-worker' (pid 13144) uses 200.7% of one CPU, the highest on the system
+- h-f01-01 model: OK (names demo-worker), src=rule, 1006 ms: process 'demo-worker' (pid 13144) uses 200.3% of one CPU, the highest on the system
+- h-f01-02 rule: OK (names demo-worker), src=rule, 1006 ms: process 'demo-worker' (pid 13168) uses 99.8% of one CPU, the highest on the system
+- h-f01-02 model: OK (names demo-worker), src=rule, 1006 ms: process 'demo-worker' (pid 13168) uses 99.8% of one CPU, the highest on the system
+- h-f01-02 fixed: OK (names demo-worker), src=rule, 1007 ms: process 'demo-worker' (pid 13168) uses 99.7% of one CPU, the highest on the system
+- h-f02-01 model: OK (names demo-worker), src=rule, 1227 ms: process 'demo-worker' (pid 13191) holds the most resident memory outside the agent, 402.6 MiB; the agent's own 'llama-server' (pid 7967) hol
+- h-f02-01 fixed: OK (names demo-worker), src=rule, 1226 ms: process 'demo-worker' (pid 13191) holds the most resident memory outside the agent, 402.6 MiB; the agent's own 'llama-server' (pid 7967) hol
+- h-f02-01 rule: OK (names demo-worker), src=rule, 1224 ms: process 'demo-worker' (pid 13191) holds the most resident memory outside the agent, 402.6 MiB; the agent's own 'llama-server' (pid 7967) hol
+- h-f02-02 fixed: OK (names demo-worker), src=rule, 1225 ms: process 'demo-worker' (pid 13221) holds the most resident memory outside the agent, 658.7 MiB
+- h-f02-02 rule: OK (names demo-worker), src=rule, 1226 ms: process 'demo-worker' (pid 13221) holds the most resident memory outside the agent, 658.7 MiB
+- h-f02-02 model: OK (names demo-worker), src=rule, 1224 ms: process 'demo-worker' (pid 13221) holds the most resident memory outside the agent, 658.7 MiB
+- h-f03-01 rule: OK (names demo-worker), src=rule, 34 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 6, 0 restarts)
+- h-f03-01 model: OK (names demo-worker), src=model, 9685 ms: edgeagent-demo-worker.service exited with exit code 6
+- h-f03-01 fixed: OK (names demo-worker), src=model, 4679 ms: edgeagent-demo-worker.service exited with an error status (exit code 6) that its state does not explain
+- h-f03-02 model: OK (names demo-worker), src=rule, 27 ms: service edgeagent-demo-worker.service is failed/failed (result signal, exit status 9, 0 restarts)
+- h-f03-02 fixed: OK (names demo-worker), src=rule, 27 ms: service edgeagent-demo-worker.service is failed/failed (result signal, exit status 9, 0 restarts)
+- h-f03-02 rule: OK (names demo-worker), src=rule, 24 ms: service edgeagent-demo-worker.service is failed/failed (result signal, exit status 9, 0 restarts)
+- h-f03-03 fixed: OK (names demo-worker), src=rule, 33 ms: service edgeagent-demo-worker.service is failed/failed (result core-dump, exit status 11, 0 restarts)
+- h-f03-03 rule: OK (names demo-worker), src=rule, 34 ms: service edgeagent-demo-worker.service is failed/failed (result core-dump, exit status 11, 0 restarts)
+- h-f03-03 model: OK (names demo-worker), src=rule, 31 ms: service edgeagent-demo-worker.service is failed/failed (result core-dump, exit status 11, 0 restarts)
+- h-f03-04 rule: OK (names demo-worker), src=rule, 33 ms: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 2, 0 restarts)
+- h-f03-04 model: OK (names demo-worker), src=model, 9647 ms: edgeagent-demo-worker.service exited with an error status
+- h-f03-04 fixed: OK (names demo-worker), src=model, 8755 ms: edgeagent-demo-worker.service exited with an error status that its state does not explain
+- h-f12-01 model: OK (abstained), src=rule, 1012 ms: no process is using significant CPU (the highest is at 1.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f12-01 fixed: OK (abstained), src=rule, 1012 ms: no process is using significant CPU (the highest is at 1.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f12-01 rule: OK (abstained), src=rule, 1012 ms: no process is using significant CPU (the highest is at 0.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f12-02 fixed: OK (abstained), src=rule, 1013 ms: no process is using significant CPU (the highest is at 1.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f12-02 rule: OK (abstained), src=rule, 1013 ms: no process is using significant CPU (the highest is at 1.0% of one CPU); the CPU event is not confirmed by the evidence
+- h-f12-02 model: OK (abstained), src=rule, 1013 ms: no process is using significant CPU (the highest is at 1.0% of one CPU); the CPU event is not confirmed by the evidence

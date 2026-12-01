@@ -61,6 +61,19 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
   `deploy/systemd/agentd.service` is now `Type=notify` with `WatchdogSec=30s`, and the recipe enables it.
 - Fixed: children no longer inherit `NOTIFY_SOCKET`/`WATCHDOG_*`. Task ids are `task-<run>-<n>`, so a restart no
   longer overwrites earlier reports.
+- M3: tool schema v2 with `get_service_dependencies` (declared service dependencies and their state) and
+  `get_service_logs` (journal of the current run by InvocationID, sanitised, untrusted, with `mentioned_units`).
+  `edgeagent-demo-backend.service` is allow-listed; `agentd --journalctl PATH` for tests.
+- M3: grounding v3 (agent processes are never the culprit while another process is in the evidence; named
+  units need structured state evidence, status `unsupported`; blaming an active unit is `contradicted`;
+  confident unverifiable answers are rejected).
+- M3: rule authority. A complete rule diagnosis of a known event is final and no worker starts
+  (`--no-rule-authoritative` to ablate). The service rule reads declared dependencies.
+- M3: investigation protocol for events the rule cannot explain (`open_question`, `investigation_required`,
+  leads from logs must be inspected, no retry without new evidence). Tool budget 4 → 6.
+- M3: `agentd --fixed-workflow` (E2 ablation: fixed evidence set, the model only diagnoses).
+- M3: demo-worker `serve`/`client` modes and log lines; runner `e2_m3_eval.py` (rule / model / fixed on the same
+  live fault) with dev and frozen held-out sets, and `e2_m3_summary.py`.
 
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

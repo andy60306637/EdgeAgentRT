@@ -166,6 +166,30 @@ void addCheck(GroundingResult& r, const char* check, const char* result, const s
 
 const std::vector<std::string>& allowListedUnits() { return tools::allowListedServices(); }
 
+// unit -> (active_state, sub_state) from service status and dependency evidence.
+std::map<std::string, std::pair<std::string, std::string>> unitStatesOf(const std::vector<const Json*>& obs) {
+    std::map<std::string, std::pair<std::string, std::string>> out;
+    for (const Json* o : obs) {
+        const std::string* tool = o->findString("tool");
+        const std::string* st = o->findString("status");
+        const Json* d = o->find("data");
+        if (!tool || !d || !st || *st != "ok") continue;
+        auto put = [&](const Json& j, const char* idKey) {
+            const std::string* unit = j.findString(idKey);
+            const std::string* active = j.findString("active_state");
+            const std::string* sub = j.findString("sub_state");
+            if (unit && active && !out.count(*unit)) out[*unit] = {*active, sub ? *sub : "?"};
+        };
+        if (*tool == "get_service_status") {
+            put(*d, "service_id");
+        } else if (*tool == "get_service_dependencies") {
+            const Json* deps = d->find("dependencies");
+            for (const Json& dep : deps && deps->isArray() ? deps->items() : std::vector<Json>{}) put(dep, "unit");
+        }
+    }
+    return out;
+}
+
 std::string fmt1(double v) {
     char b[32];
     std::snprintf(b, sizeof(b), "%.1f", v);
@@ -214,8 +238,15 @@ GroundingResult groundHypothesis(const Json& event, const Json& hypothesis, cons
                                                        : " does not appear in the cited evidence"));
     }
 
+    // With a structured culprit (v4) the subject is explicit and checked exactly in step 5; the
+    // keyword guesses at which process the sentence blames (2, 2b, 2c, names_service) are
+    // skipped, since they misread mixed sentences (dev run 7: a correct CPU culprit rejected
+    // because its sentence mentioned memory). Numbers and unit-state claims are still checked.
+    const Json* structured = hypothesis.find("culprit");
+    const bool hasCulprit = structured && structured->isObject();
+
     // 2/3. CPU or memory cause vs the process evidence.
-    if (!procs.empty()) {
+    if (!procs.empty() && !hasCulprit) {
         std::vector<const Proc*> named;
         std::set<std::string> seen;
         for (const auto& p : procs) {
@@ -291,7 +322,7 @@ GroundingResult groundHypothesis(const Json& event, const Json& hypothesis, cons
     // 2c. (v3) The process a cause names first is its subject; it must not be the agent's own
     // process while a non-agent process is in the cited evidence (any event type: the dev run
     // blamed agentd for an app_degraded event).
-    if (!procs.empty()) {
+    if (!procs.empty() && !hasCulprit) {
         size_t firstPos = std::string::npos;
         const Proc* subject = nullptr;
         for (const auto& p : procs) {
@@ -312,7 +343,7 @@ GroundingResult groundHypothesis(const Json& event, const Json& hypothesis, cons
 
     // 2b. (v2) A memory cause must rest on RSS-ranked evidence. A CPU-sorted snapshot cannot
     // show the largest memory holder; E2-lite accepted "memory pressure detected" this way.
-    if ((memEvent || containsAny(causeLower, {"memory", "rss", "oom"})) && !sortedByRss) {
+    if ((memEvent || containsAny(causeLower, {"memory", "rss", "oom"})) && !sortedByRss && !hasCulprit) {
         bool named = false;
         for (const auto& p : procs) named = named || mentions(cause, p.comm);
         if (!named) {
@@ -437,7 +468,7 @@ GroundingResult groundHypothesis(const Json& event, const Json& hypothesis, cons
         // 'demo-hog' (pid 9480) uses 200% of one CPU" was wrongly asked to name a service).
         const bool namesProcess =
             std::any_of(procs.begin(), procs.end(), [&](const Proc& p) { return mentions(cause, p.comm); });
-        if (serviceEvidence && namedUnits.empty() && !namesProcess) {
+        if (serviceEvidence && namedUnits.empty() && !namesProcess && !hasCulprit) {
             addCheck(r, "names_service", "unspecific",
                      "the cause does not name the service" +
                          (eventUnit.empty() || !unitState.count(eventUnit) ? std::string() : "; it is " + eventUnit));
@@ -465,6 +496,110 @@ GroundingResult groundHypothesis(const Json& event, const Json& hypothesis, cons
                 addCheck(r, "service_state", "fail",
                          "the cause says " + u + " is healthy, but evidence shows " + it->second.first + "/" +
                              it->second.second);
+            }
+        }
+    }
+
+    // 5. (v4) The structured culprit, checked exactly (no keyword matching). The subject is
+    // explicit, so "b failed because its upstream a" cannot pass by naming two failed units,
+    // and a process that merely appears in the evidence (by pid) is not support.
+    if (const Json* who = hypothesis.find("culprit"); who && who->isObject()) {
+        const std::string kind = who->findString("kind") ? *who->findString("kind") : "";
+        const std::string id = who->findString("id") ? *who->findString("id") : "";
+        std::vector<const Json*> all;
+        for (const Json& o : observations.items()) all.push_back(&o);
+        const auto citedUnits = unitStatesOf(evidence);
+        const auto taskUnits = unitStatesOf(all);
+        const std::string* resource = event.findString("resource_id");
+        const std::string eventUnit = resource ? *resource : "";
+        auto broken = [](const std::string& a) { return a == "failed" || a == "inactive"; };
+        // A failed unit, other than the event's own, anywhere in this task's evidence.
+        std::string failedOther;
+        for (const auto& [u, st] : taskUnits) {
+            if (u != eventUnit && st.first == "failed") {
+                failedOther = u;
+                break;
+            }
+        }
+        // A non-agent process dominating the CPU anywhere in this task's evidence.
+        const Proc* dominant = nullptr;
+        std::vector<Proc> taskProcs;
+        for (const Json* o : all) {
+            const std::string* sortBy = o->find("data") ? o->find("data")->findString("sort_by") : nullptr;
+            if (sortBy && *sortBy == "rss") continue;  // CPU figures of an RSS ranking are not a CPU sample
+            for (const Proc& p : processesOf(*o)) taskProcs.push_back(p);
+        }
+        for (const Proc& p : taskProcs) {
+            if (!isAgentProcess(p.comm) && p.cpu >= kDominantCpuPct && (!dominant || p.cpu > dominant->cpu)) {
+                dominant = &p;
+            }
+        }
+        if (kind == "process") {
+            const bool listed = std::any_of(procs.begin(), procs.end(), [&](const Proc& p) { return p.comm == id; });
+            const bool otherPresent =
+                std::any_of(procs.begin(), procs.end(), [](const Proc& p) { return !isAgentProcess(p.comm); });
+            if (!listed) {
+                addCheck(r, "culprit_in_evidence", "unsupported",
+                         "the culprit process '" + id + "' is not in the cited process evidence");
+            } else if (isAgentProcess(id) && otherPresent) {
+                addCheck(r, "culprit_not_agent", "fail",
+                         "'" + id + "' is the agent's own process, not the fault being diagnosed");
+            } else {
+                // Support: dominant on CPU in a CPU sample, or the largest non-agent RSS of an RSS ranking.
+                double bestCpu = 0;
+                bool largestRss = false;
+                for (const Json* o : evidence) {
+                    const Json* d = o->find("data");
+                    const std::string* sortBy = d ? d->findString("sort_by") : nullptr;
+                    const bool byRss = sortBy && *sortBy == "rss";
+                    const auto ps = processesOf(*o);
+                    if (byRss) {
+                        const Proc* top = nullptr;
+                        for (const Proc& p : ps) {
+                            if (!isAgentProcess(p.comm) && (!top || p.rssKb > top->rssKb)) top = &p;
+                        }
+                        largestRss = largestRss || (top && top->comm == id) || (isAgentProcess(id) && !otherPresent);
+                    } else {
+                        for (const Proc& p : ps) {
+                            if (p.comm == id) bestCpu = std::max(bestCpu, p.cpu);
+                        }
+                    }
+                }
+                const bool ok = bestCpu >= kDominantCpuPct || largestRss;
+                addCheck(r, "culprit_supported", ok ? "pass" : "fail",
+                         ok ? "'" + id + "' is " + (largestRss ? "the largest memory holder" : "busy (" + fmt1(bestCpu) + "% of one CPU)") +
+                                  " in the cited evidence"
+                            : "'" + id + "' is neither busy (it is at " + fmt1(bestCpu) +
+                                  "% of one CPU) nor the largest memory holder outside the agent in the cited evidence");
+            }
+        } else if (kind == "service") {
+            auto it = citedUnits.find(id);
+            if (it == citedUnits.end()) {
+                addCheck(r, "culprit_in_evidence", "unsupported",
+                         "no cited get_service_status or get_service_dependencies evidence shows the state of the "
+                         "culprit " + id);
+            } else if (!broken(it->second.first)) {
+                addCheck(r, "culprit_state", "fail",
+                         "the culprit " + id + " is " + it->second.first + "/" + it->second.second + " in the evidence");
+            } else if (id == eventUnit && !failedOther.empty()) {
+                addCheck(r, "culprit_root", "unspecific",
+                         "the culprit is the failed service itself, but the evidence also shows " + failedOther +
+                             " failed; if it caused this failure, it is the culprit");
+            } else {
+                addCheck(r, "culprit_state", "pass", id + " is " + it->second.first + " in the evidence");
+            }
+        } else if (kind == "none") {
+            auto own = taskUnits.find(eventUnit);
+            if (dominant) {
+                addCheck(r, "culprit_none", "unspecific",
+                         "the evidence shows '" + dominant->comm + "' (pid " + std::to_string(dominant->pid) + ") at " +
+                             fmt1(dominant->cpu) + "% of one CPU");
+            } else if (!failedOther.empty()) {
+                addCheck(r, "culprit_none", "unspecific", "the evidence shows " + failedOther + " failed");
+            } else if (own != taskUnits.end() && broken(own->second.first)) {
+                addCheck(r, "culprit_none", "unspecific", "the evidence shows " + eventUnit + " " + own->second.first);
+            } else {
+                addCheck(r, "culprit_none", "pass", "no busy process or failed service in this task's evidence");
             }
         }
     }

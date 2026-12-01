@@ -118,7 +118,8 @@ class LlmPlannerTest(unittest.TestCase):
         self.assertEqual(len(mixed["oneOf"]), 6)  # 5 read-only tools (schema v2) + diagnosis
         diag_only = self.planner.output_schema("diagnosis", True)
         self.assertIn("diagnosis", diag_only["properties"])
-        ok = {"diagnosis": {"cause": "x", "confidence": "low", "evidence_ids": ["e1"], "missing_evidence": []}}
+        ok = {"diagnosis": {"culprit": {"kind": "none", "id": ""}, "cause": "x", "confidence": "low",
+                            "evidence_ids": ["e1"], "missing_evidence": []}}
         self.assertEqual(validate(ok, diag_only), [])
         self.assertNotEqual(validate({"diagnosis": {**ok["diagnosis"], "evidence_ids": []}}, diag_only), [])
 
@@ -132,11 +133,18 @@ class LlmPlannerTest(unittest.TestCase):
         self.assertIn("Phase: evidence.", body["messages"][0]["content"])
 
     def test_diagnosis_mapping(self):
-        _FakeLlama.reply = json.dumps({"diagnosis": {"cause": "burn uses the CPU", "confidence": "high",
+        _FakeLlama.reply = json.dumps({"diagnosis": {"culprit": {"kind": "process", "id": "burn"},
+                                                     "cause": "burn uses the CPU", "confidence": "high",
                                                      "evidence_ids": ["task-1-ev1"], "missing_evidence": []}})
         r = self.planner.decide(request("evidence_or_diagnosis", [PROC_OBS], step=2))
         self.assertEqual(r["type"], "diagnosis")
         self.assertEqual(r["hypotheses"][0]["evidence_ids"], ["task-1-ev1"])
+        self.assertEqual(r["hypotheses"][0]["culprit"], {"kind": "process", "id": "burn"})
+        # The grammar requires the culprit; a diagnosis without one is an invalid model output.
+        _FakeLlama.reply = json.dumps({"diagnosis": {"cause": "x", "confidence": "low",
+                                                     "evidence_ids": ["task-1-ev1"], "missing_evidence": []}})
+        self.assertEqual(self.planner.decide(request("evidence_or_diagnosis", [PROC_OBS], step=2))["type"],
+                         "worker_error")
         user = _FakeLlama.bodies[-1]["messages"][1]["content"]
         self.assertIn("burn", user)
         self.assertNotIn("threads", user)  # observations are compacted for the prompt

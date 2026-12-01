@@ -99,7 +99,38 @@ def build_event(case: dict, snapshot: str) -> dict:
             "resource_id": case.get("resource", WORKER), "data": case.get("event_data", {})}
 
 
+NAMES = ("demo-hog", "demo-backend", "demo-worker", "networkd", "nvfancontrol")
+
+
+def score_culprit(case: dict, report: dict) -> tuple[bool, str] | None:
+    """Scoring v2 (M3 follow-up): the primary hypothesis's structured culprit against ground truth.
+    Name distractors are checked against the culprit id, phrase distractors ("healthy") against the
+    cause text. None when the report has no structured culprit (then the v1 text scorer applies)."""
+    hyps = report.get("hypotheses") or []
+    if not hyps or not isinstance(hyps[0].get("culprit"), dict):
+        return None
+    c = hyps[0]["culprit"]
+    kind, cid = c.get("kind", ""), (c.get("id") or "").lower()
+    low = (hyps[0].get("cause") or "").lower()
+    t = case["truth"]
+    for d in t.get("distractors", []):
+        if (d in NAMES and d.lower() in cid) or (d not in NAMES and d.lower() in low):
+            return False, f"distractor {d}"
+    if t.get("culprit") is None:
+        return (True, "culprit none") if kind == "none" else (False, f"culprit {kind}:{cid}")
+    if kind != "none" and t["culprit"].lower() in cid:
+        return True, f"culprit {cid}"
+    return False, f"culprit {kind}:{cid or '-'}"
+
+
 def score(case: dict, report: dict) -> tuple[bool, str]:
+    structured = score_culprit(case, report)
+    if structured is not None:
+        return structured
+    return score_text(case, report)
+
+
+def score_text(case: dict, report: dict) -> tuple[bool, str]:
     hyps = report.get("hypotheses") or []
     if not hyps:
         return False, "no hypothesis"
@@ -163,10 +194,13 @@ def main() -> int:
                 r = run_with_args(cmd, event_path, a.worker if cond in ("model", "fixed") else None, trace, a.timeout)
                 rep = r["report"]
                 ok, why = score(case, rep) if rep else (False, f"agentd rc={r['rc']}")
+                ok_text, why_text = score_text(case, rep) if rep else (False, "no report")
                 h = (rep.get("hypotheses") or [{}])[0]
                 notes = [n.get("rule") for n in rep.get("policy_notes", [])]
                 row = {"case": case["id"], "fault": case["fault"], "variant": case.get("variant"),
-                       "condition": cond, "correct": ok, "why": why, "truth": case["truth"], "live": truth,
+                       "condition": cond, "correct": ok, "why": why,
+                       "correct_text": ok_text, "why_text": why_text,
+                       "culprit": (h.get("culprit") or {}), "truth": case["truth"], "live": truth,
                        "event_type": event["type"], "outcome": rep.get("outcome"),
                        "diagnosis_source": rep.get("diagnosis_source"), "fallback_reason": rep.get("fallback_reason"),
                        "cause": h.get("cause"), "grounding": (h.get("grounding") or {}).get("status"),

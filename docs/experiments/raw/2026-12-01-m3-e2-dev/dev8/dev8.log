@@ -1,0 +1,25 @@
+d-f08-decl-01  model OK  culprit edgeagent-demo-backend.service src=rule  41 ms | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts); its depe
+d-f08-decl-01  fixed OK  culprit edgeagent-demo-backend.service src=rule  41 ms | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts); its depe
+d-f08-undecl-01 fixed OK  culprit edgeagent-demo-backend.service src=model 6442 ms | The service 'edgeagent-demo-backend.service' failed because its upstream 'edgeagent-demo-worker.service' is fa
+d-f08-undecl-01 model OK  culprit edgeagent-demo-backend.service src=model 20282 ms | The service 'edgeagent-demo-backend.service' failed because its upstream 'edgeagent-demo-worker.service' is fa
+d-f08-undecl-02 model OK  culprit edgeagent-demo-backend.service src=model 20362 ms | The service 'edgeagent-demo-backend.service' failed because it exited with an error status (code 11, signal NO
+d-f08-undecl-02 fixed OK  culprit edgeagent-demo-backend.service src=model 6370 ms | The service 'edgeagent-demo-backend.service' failed because it exited with an error status (code 11, signal NO
+d-f09-01       fixed OK  culprit edgeagent-demo-backend.service src=model 6686 ms | The service 'edgeagent-demo-backend.service' failed because its upstream 'edgeagent-demo-worker.service' is fa
+d-f09-01       model OK  culprit edgeagent-demo-backend.service src=model 19839 ms | The service 'edgeagent-demo-backend.service' failed because its upstream 'edgeagent-demo-worker.service' is fa
+d-f09-02       model OK  culprit demo-hog             src=rule  1006 ms | process 'demo-hog' (pid 14563) uses 199.0% of one CPU, the highest on the system
+d-f09-02       fixed OK  culprit demo-hog             src=rule  1007 ms | process 'demo-hog' (pid 14563) uses 200.3% of one CPU, the highest on the system
+d-f10-01       fixed OK  culprit edgeagent-demo-worker.service src=rule  15160 ms | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+d-f10-01       model OK  culprit edgeagent-demo-worker.service src=rule  19406 ms | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+d-f10-02       model BAD culprit service:edgeagent-demo-worker.service src=rule  18726 ms | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+d-f10-02       fixed BAD culprit service:edgeagent-demo-worker.service src=rule  13921 ms | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)
+d-f11-cpu      fixed OK  culprit demo-hog             src=rule  20289 ms | process 'demo-hog' (pid 14705) uses 199.7% of one CPU, the highest on the system
+d-f11-cpu      model BAD culprit none:-               src=rule  17939 ms | no cause identified; edgeagent-demo-backend.service is not failed in the evidence
+d-f11-mem      model BAD culprit none:-               src=rule  19146 ms | no cause identified; edgeagent-demo-backend.service is not failed in the evidence
+d-f11-mem      fixed OK  culprit demo-hog             src=rule  21280 ms | process 'demo-hog' (pid 14752) holds 514.6 MiB, the most resident memory outside the agent by far
+d-f11-dep      fixed OK  culprit edgeagent-demo-backend.service src=model 10607 ms | The edgeagent-demo-backend service failed because it was unable to connect to the upstream service 'demo-backe
+d-f11-dep      model OK  culprit edgeagent-demo-backend.service src=model 11175 ms | The edgeagent-demo-backend.service failed because it was unable to load.
+d-f11-none     model OK  culprit none                 src=rule  18638 ms | no cause identified; edgeagent-demo-backend.service is not failed in the evidence
+d-f11-none     fixed OK  culprit none                 src=rule  21695 ms | no process is using significant CPU (the highest is at 1.0% of one CPU); the CPU event is not confirmed by the
+d-f03-01       fixed OK  culprit edgeagent-demo-worker.service src=model 5206 ms | The service exited with an error status that its state does not explain.
+d-f03-01       model OK  culprit edgeagent-demo-worker.service src=model 11104 ms | The service exited with an error status that its state does not explain.
+=== E2-M3 DONE 24 rows

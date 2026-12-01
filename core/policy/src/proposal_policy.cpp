@@ -106,6 +106,14 @@ std::vector<std::pair<std::string, Json>> ruleEvidencePlan(const Json& event) {
         snap.set("sample_ms", Json::integer(200));
         plan.emplace_back("get_system_snapshot", snap);
     }
+    if (!isKnownEventType(event)) {
+        // No rule for this event type (M3 follow-up): the RSS ranking too, so the generic
+        // fallback can see a memory hog that a CPU-sorted snapshot leaves out.
+        Json rss = Json::object();
+        rss.set("sort_by", Json::string("rss"));
+        rss.set("limit", Json::integer(5));
+        plan.emplace_back("get_process_stats", rss);
+    }
     if (plan.front().first == "get_service_status") {
         // M3: a failed declared dependency explains a service failure that its own state cannot.
         plan.emplace_back("get_service_dependencies", plan.front().second);

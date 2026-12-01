@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "edgeagent/tools/diagnosis_reply.v2",
+  "title": "Model output: final diagnosis for the current task",
+  "description": "M3 follow-up: one hypothesis with a structured root cause (culprit) that agentd can check exactly, plus the free-text cause and the evidence ids it rests on. The culprit comes first, so the model commits to it before writing the sentence. agentd keeps only evidence ids the task really produced.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "diagnosis"
+  ],
+  "properties": {
+    "diagnosis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "culprit",
+        "cause",
+        "confidence",
+        "evidence_ids",
+        "missing_evidence"
+      ],
+      "properties": {
+        "culprit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id"
+          ],
+          "description": "the root cause: a process (id = its comm from the evidence), a service (id = the unit name), or none when the evidence shows no culprit (id = \"\")",
+          "properties": {
+            "kind": {
+              "enum": [
+                "process",
+                "service",
+                "none"
+              ]
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        },
+        "cause": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "confidence": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "evidence_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "maxLength": 48
+          }
+        },
+        "missing_evidence": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          }
+        }
+      }
+    }
+  }
+}

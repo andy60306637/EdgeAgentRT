@@ -29,6 +29,13 @@ namespace edgeagent::policy {
 // cause names must have its state in cited get_service_status/get_service_dependencies
 // evidence; blaming a unit the evidence shows active is a contradiction.
 
+// v4 (M3 follow-up): when the hypothesis carries a structured culprit {kind, id}, it is checked
+// exactly. A process must be in the cited evidence and either dominate the CPU (>= 50 % of a
+// core) or be the largest non-agent RSS of an RSS ranking. A service must be failed/inactive in
+// cited structured evidence, and is not the root cause while the task's evidence shows another
+// unit failed. "none" is unspecific while the task's evidence shows a dominant process or a
+// failed unit. The free-text checks still apply to the cause sentence.
+
 struct GroundingResult {
     std::string status = "unverifiable";
     Json checks = Json::array();  // [{check, result: pass|fail|unsupported|unspecific, detail}]

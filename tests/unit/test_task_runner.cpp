@@ -7,6 +7,7 @@
 
 #include "check.hpp"
 #include "edgeagent/json.hpp"
+#include "edgeagent/policy/proposal_policy.hpp"
 #include "edgeagent/scheduler/task_runner.hpp"
 
 using namespace edgeagent;
@@ -416,6 +417,73 @@ static void genericFallbackOrder() {
     CHECK(healthy.find("no cause identified") == 0);
 }
 
+static void ruleCulprits() {
+    // Every rule hypothesis carries a structured culprit.
+    std::vector<scheduler::Observation> obs(1);
+    obs[0].evidence_id = "e1";
+    obs[0].tool = "get_process_stats";
+    obs[0].result.status = "ok";
+    obs[0].result.data = parse(R"({"sort_by":"cpu","processes":[{"pid":42,"comm":"burn","cpu_pct_core":99.0,"rss_kb":1}]})");
+    Json h = scheduler::ruleDiagnosis(parse(kCpuEvent), obs).items()[0];
+    CHECK_EQ(field(*h.find("culprit"), "kind"), std::string("process"));
+    CHECK_EQ(field(*h.find("culprit"), "id"), std::string("burn"));
+    obs[0].result.data = parse(R"({"sort_by":"cpu","processes":[{"pid":42,"comm":"burn","cpu_pct_core":2.0,"rss_kb":1}]})");
+    CHECK_EQ(field(*scheduler::ruleDiagnosis(parse(kCpuEvent), obs).items()[0].find("culprit"), "kind"), std::string("none"));
+    // No rule for the event: a dominant memory holder in an RSS ranking (M3 follow-up).
+    const Json degraded = parse(R"({"type":"app_degraded","resource_id":"edgeagent-demo-worker.service"})");
+    obs[0].result.data = parse(R"({"sort_by":"rss","processes":[
+        {"pid":30,"comm":"llama-server","cpu_pct_core":0,"rss_kb":520000},
+        {"pid":31,"comm":"demo-hog","cpu_pct_core":0,"rss_kb":460000},
+        {"pid":32,"comm":"sshd","cpu_pct_core":0,"rss_kb":9000}]})");
+    h = scheduler::ruleDiagnosis(degraded, obs).items()[0];
+    CHECK_EQ(field(*h.find("culprit"), "id"), std::string("demo-hog"));
+    CHECK(field(h, "cause").find("'demo-hog' (pid 31) holds 449.2 MiB") != std::string::npos);
+    // ... but not a modest one.
+    obs[0].result.data = parse(R"({"sort_by":"rss","processes":[{"pid":31,"comm":"demo-hog","cpu_pct_core":0,"rss_kb":100000}]})");
+    CHECK_EQ(field(*scheduler::ruleDiagnosis(degraded, obs).items()[0].find("culprit"), "kind"), std::string("none"));
+    // The rule plan for an event without a rule includes the RSS ranking.
+    const auto plan = policy::ruleEvidencePlan(degraded);
+    CHECK_EQ(plan.size(), 2u);
+    CHECK_EQ(*plan[1].second.findString("sort_by"), std::string("rss"));
+}
+
+static void malformedCulpritRejected() {
+    ScriptedChannel ch;
+    const char* bad = R"({"type":"diagnosis","hypotheses":[{"cause":"burn hogs CPU","confidence":"high",
+                        "culprit":{"kind":"gremlin","id":"x"},"evidence_ids":["task-1-ev1"],"missing_evidence":[]}]})";
+    ch.script = {kProposeCpu, bad, kDiagnose};
+    FakeTools tools;
+    Json rep = runWith(&ch, tools, kCpuEvent);
+    CHECK_EQ(field(*ch.requests[2].find("context")->find("last_rejection"), "reason"), std::string("unsupported_diagnosis"));
+    CHECK_EQ(field(rep, "outcome"), std::string("diagnosed"));
+}
+
+static void citationCompleted() {
+    // The model names the right culprit but cites only the logs: agentd adds the evidence that
+    // holds the culprit's state, notes it, and grounding verifies the claim against it.
+    const char* svc = R"({"type":"service_failed","source":"event_monitor","severity":"critical",
+                          "resource_id":"edgeagent-demo-worker.service"})";
+    const char* logs = R"({"type":"action_proposal","tool":"get_service_logs",
+                         "arguments":{"service_id":"edgeagent-demo-worker.service","lines":20}})";
+    const char* backend = R"({"type":"action_proposal","tool":"get_service_status",
+                            "arguments":{"service_id":"edgeagent-demo-backend.service"}})";
+    const char* diag = R"({"type":"diagnosis","hypotheses":[{"cause":"edgeagent-demo-backend.service failed",
+                         "culprit":{"kind":"service","id":"edgeagent-demo-backend.service"},
+                         "confidence":"high","evidence_ids":["task-1-ev3"],"missing_evidence":[]}]})";
+    ScriptedChannel ch;
+    ch.script = {logs, backend, diag};
+    LeadTools tools;
+    Json rep = runWith(&ch, tools, svc, nullptr, scheduler::TaskConfig{});
+    CHECK_EQ(field(rep, "outcome"), std::string("diagnosed"));
+    const Json& h = rep.find("hypotheses")->items()[0];
+    CHECK_EQ(h.find("evidence_ids")->items().size(), 2u);
+    CHECK_EQ(h.find("evidence_ids")->items()[1].asString(), std::string("task-1-ev4"));
+    CHECK_EQ(field(*h.find("grounding"), "status"), std::string("consistent"));
+    bool noted = false;
+    for (const Json& n : rep.find("policy_notes")->items()) noted = noted || field(n, "rule") == "citation_completed";
+    CHECK(noted);
+}
+
 static void memoryRuleExcludesAgent() {
     std::vector<scheduler::Observation> obs(1);
     obs[0].evidence_id = "task-1-ev1";
@@ -487,6 +555,9 @@ int main() {
     leadsMustBeClosed();
     fixedWorkflow();
     genericFallbackOrder();
+    ruleCulprits();
+    malformedCulpritRejected();
+    citationCompleted();
     memoryRuleExcludesAgent();
     ruleReadsSnapshotTop();
     ruleDoesNotBlameQuietSystem();

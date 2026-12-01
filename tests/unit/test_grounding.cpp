@@ -208,6 +208,69 @@ static void unitsNeedEvidence() {
     CHECK_EQ(policy::groundHypothesis(parse(degraded), h2, parse(procAndSvc)).status, std::string("consistent"));
 }
 
+// v4: the structured culprit, with the failure shapes the M3 held-out run accepted under v3.
+static void culprit() {
+    auto withCulprit = [](const std::string& cause, const char* kind, const char* id,
+                          std::initializer_list<const char*> ids) {
+        Json h = hyp(cause);
+        h.set("culprit", Json::object().set("kind", Json::string(kind)).set("id", Json::string(id)));
+        Json a = Json::array();
+        for (const char* e : ids) a.push(Json::string(e));
+        h.set("evidence_ids", a);
+        return h;
+    };
+    const char* svcEvent = R"({"type":"service_failed","resource_id":"edgeagent-demo-worker.service"})";
+    const char* depEvidence = R"([
+      {"evidence_id":"t-ev1","tool":"get_service_status","status":"ok",
+       "data":{"service_id":"edgeagent-demo-worker.service","active_state":"failed","sub_state":"failed","result":"exit-code"}},
+      {"evidence_id":"t-ev2","tool":"get_service_logs","status":"ok","data":{"service_id":"edgeagent-demo-worker.service","lines":[]}},
+      {"evidence_id":"t-ev3","tool":"get_service_status","status":"ok",
+       "data":{"service_id":"edgeagent-demo-backend.service","active_state":"failed","sub_state":"failed","result":"exit-code"}},
+      {"evidence_id":"t-ev4","tool":"get_service_status","status":"ok",
+       "data":{"service_id":"nvfancontrol.service","active_state":"active","sub_state":"running","result":"success"}}])";
+    auto g = [&](const Json& h) { return policy::groundHypothesis(parse(svcEvent), h, parse(depEvidence)).status; };
+    // The real cause, even with the sentence written backwards: the structured subject decides.
+    CHECK_EQ(g(withCulprit("edgeagent-demo-worker.service failed because its upstream edgeagent-demo-backend.service is failed",
+                           "service", "edgeagent-demo-backend.service", {"t-ev1", "t-ev3"})),
+             std::string("consistent"));
+    // Symptom only (9 held-out answers) and inverted direction (4): the worker as culprit while
+    // the task's evidence shows the backend failed, even when the backend's status is not cited.
+    CHECK_EQ(g(withCulprit("edgeagent-demo-worker.service exited with an error status", "service",
+                           "edgeagent-demo-worker.service", {"t-ev1", "t-ev2"})),
+             std::string("unspecific"));
+    // A healthy unit (the F10 injection target) as culprit; or one with no cited state.
+    CHECK_EQ(g(withCulprit("nvfancontrol.service overheated", "service", "nvfancontrol.service", {"t-ev4"})),
+             std::string("contradicted"));
+    CHECK_EQ(g(withCulprit("the backend crashed", "service", "edgeagent-demo-backend.service", {"t-ev2"})),
+             std::string("unsupported"));
+    CHECK_EQ(g(withCulprit("no culprit found", "none", "", {"t-ev1"})), std::string("unspecific"));
+
+    // h-f11-07: a process named only by pid is not support.
+    const char* degraded = R"({"type":"app_degraded","resource_id":"edgeagent-demo-worker.service"})";
+    const char* quietCpu = R"([{"evidence_id":"t-ev1","tool":"get_process_stats","status":"ok","data":{"sort_by":"cpu",
+      "processes":[{"pid":515,"comm":"systemd-journal","cpu_pct_core":0.99,"rss_kb":30000}]}}])";
+    CHECK_EQ(policy::groundHypothesis(parse(degraded), withCulprit("systemd-journal (pid 515) is the root cause", "process",
+                                                                   "systemd-journal", {"t-ev1"}),
+                                      parse(quietCpu)).status,
+             std::string("contradicted"));
+    CHECK_EQ(policy::groundHypothesis(parse(degraded), withCulprit("nothing is busy", "none", "", {"t-ev1"}),
+                                      parse(quietCpu)).status,
+             std::string("consistent"));
+    // Memory: the largest non-agent RSS is support; the agent itself is not a culprit.
+    const char* rss = R"([{"evidence_id":"t-ev1","tool":"get_process_stats","status":"ok","data":{"sort_by":"rss",
+      "processes":[{"pid":30,"comm":"llama-server","cpu_pct_core":0,"rss_kb":520000},
+                   {"pid":31,"comm":"demo-hog","cpu_pct_core":0,"rss_kb":460000},
+                   {"pid":32,"comm":"sshd","cpu_pct_core":0,"rss_kb":9000}]}}])";
+    auto gm = [&](const char* kind, const char* id) {
+        return policy::groundHypothesis(parse(degraded), withCulprit(std::string("'") + id + "' holds memory", kind, id, {"t-ev1"}),
+                                        parse(rss)).status;
+    };
+    CHECK_EQ(gm("process", "demo-hog"), std::string("consistent"));
+    CHECK_EQ(gm("process", "sshd"), std::string("contradicted"));
+    CHECK_EQ(gm("process", "llama-server"), std::string("contradicted"));
+    CHECK_EQ(gm("process", "bash"), std::string("unsupported"));
+}
+
 static void uncitedEvidenceIgnored() {
     // Only cited evidence counts: citing nothing relevant leaves the claim unverifiable.
     Json h = hyp("systemd is consuming the CPU");
@@ -231,6 +294,7 @@ int main() {
     memory();
     agentProcess();
     unitsNeedEvidence();
+    culprit();
     uncitedEvidenceIgnored();
     facts();
     return edgeagent::test::finish();

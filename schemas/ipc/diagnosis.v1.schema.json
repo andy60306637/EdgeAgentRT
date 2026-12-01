@@ -65,6 +65,28 @@
               "type": "string",
               "maxLength": 200
             }
+          },
+          "culprit": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "id"
+            ],
+            "description": "optional (added in M3, backward compatible): structured root cause that grounding checks exactly",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "process",
+                  "service",
+                  "none"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "maxLength": 64
+              }
+            }
           }
         }
       }

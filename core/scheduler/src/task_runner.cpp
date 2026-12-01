@@ -25,9 +25,15 @@ std::string fmt1(double v) {
     return buf;
 }
 
+// Structured root cause (M3 follow-up): kind process|service|none, id = comm or unit.
+Json culprit(const char* kind, const std::string& id) {
+    return Json::object().set("kind", Json::string(kind)).set("id", Json::string(id));
+}
+
 Json hypothesis(const std::string& cause, const char* confidence, const std::vector<std::string>& evidence,
-                const std::vector<std::string>& missing) {
+                const std::vector<std::string>& missing, Json who = Json()) {
     Json h = Json::object();
+    h.set("culprit", who.isNull() ? culprit("none", "") : std::move(who));
     h.set("cause", str(cause));
     h.set("confidence", str(confidence));
     Json ev = Json::array();
@@ -103,6 +109,16 @@ Json checkDiagnosis(const Json& reply, const std::vector<Observation>& obs, std:
             }
         }
         clean.set("missing_evidence", std::move(m));
+        if (const Json* c = h.find("culprit")) {
+            const std::string* kind = c->isObject() ? c->findString("kind") : nullptr;
+            const std::string* id = c->isObject() ? c->findString("id") : nullptr;
+            if (!kind || !id || (*kind != "process" && *kind != "service" && *kind != "none") || id->size() > 64 ||
+                (*kind != "none" && id->empty())) {
+                error = "malformed culprit (kind process|service|none, id = comm or unit)";
+                return Json::array();
+            }
+            clean.set("culprit", Json::object().set("kind", Json::string(*kind)).set("id", Json::string(*id)));
+        }
         out.push(std::move(clean));
     }
     if (!anySupported) {
@@ -158,7 +174,8 @@ bool cpuDiagnosis(const Observation& o, Json& hyps) {
     const double pct = top->find("cpu_pct_core") ? top->find("cpu_pct_core")->asDouble() : 0.0;
     if (pct >= 50.0) {
         hyps.push(hypothesis("process " + procText(*top) + " uses " + fmt1(pct) + "% of one CPU, the highest on the system",
-                             "medium", {o.evidence_id}, {"whether this load is expected"}));
+                             "medium", {o.evidence_id}, {"whether this load is expected"},
+                             culprit("process", top->findString("comm") ? *top->findString("comm") : "")));
     } else {
         // Do not blame the busiest of a quiet system (F12). No process name in the sentence:
         // grounding's keyword checks would read "highest: 'x' at 1%" as naming x as the cause.
@@ -172,28 +189,53 @@ bool cpuDiagnosis(const Observation& o, Json& hyps) {
 bool memoryDiagnosis(const Observation& o, Json& hyps) {
     const Json* list = processList(o);
     if (!list || list->items().empty()) return false;
-    const Json* culprit = nullptr;
+    const Json* top = nullptr;
     std::string agentNote;
     for (const Json& p : list->items()) {  // RSS-sorted
         const std::string comm = p.findString("comm") ? *p.findString("comm") : "";
         const double mib = p.find("rss_kb") ? static_cast<double>(p.find("rss_kb")->asInt()) / 1024.0 : 0.0;
         if (isAgentProcess(comm)) {
-            if (!culprit && agentNote.empty()) {
+            if (!top && agentNote.empty()) {
                 agentNote = "; the agent's own " + procText(p) + " holds " + fmt1(mib) + " MiB";
             }
             continue;
         }
-        if (!culprit) culprit = &p;
+        if (!top) top = &p;
     }
-    if (!culprit) {
+    if (!top) {
         hyps.push(hypothesis("only the agent's own processes hold significant memory" + agentNote, "low",
                              {o.evidence_id}, {"memory growth trend"}));
         return true;
     }
-    const double mib = culprit->find("rss_kb") ? static_cast<double>(culprit->find("rss_kb")->asInt()) / 1024.0 : 0.0;
-    hyps.push(hypothesis("process " + procText(*culprit) + " holds the most resident memory outside the agent, " +
+    const double mib = top->find("rss_kb") ? static_cast<double>(top->find("rss_kb")->asInt()) / 1024.0 : 0.0;
+    hyps.push(hypothesis("process " + procText(*top) + " holds the most resident memory outside the agent, " +
                              fmt1(mib) + " MiB" + agentNote,
-                         "medium", {o.evidence_id}, {"memory growth trend"}));
+                         "medium", {o.evidence_id}, {"memory growth trend"},
+                         culprit("process", top->findString("comm") ? *top->findString("comm") : "")));
+    return true;
+}
+
+// Generic fallback for events without a rule (M3 follow-up): a non-agent process that clearly
+// dominates resident memory (>= 256 MiB and >= 2x the next non-agent process).
+bool rssDiagnosis(const Observation& o, Json& hyps) {
+    const std::string* sortBy = o.result.data.findString("sort_by");
+    const Json* list = processList(o);
+    if (!list || !sortBy || *sortBy != "rss") return false;
+    std::vector<const Json*> others;
+    for (const Json& p : list->items()) {
+        const std::string comm = p.findString("comm") ? *p.findString("comm") : "";
+        if (!isAgentProcess(comm)) others.push_back(&p);
+    }
+    auto mib = [](const Json* p) {
+        return p->find("rss_kb") ? static_cast<double>(p->find("rss_kb")->asInt()) / 1024.0 : 0.0;
+    };
+    if (others.empty() || mib(others[0]) < 256.0 || (others.size() > 1 && mib(others[0]) < 2.0 * mib(others[1]))) {
+        return false;
+    }
+    hyps.push(hypothesis("process " + procText(*others[0]) + " holds " + fmt1(mib(others[0])) +
+                             " MiB, the most resident memory outside the agent by far",
+                         "low", {o.evidence_id}, {"whether this memory use is expected"},
+                         culprit("process", others[0]->findString("comm") ? *others[0]->findString("comm") : "")));
     return true;
 }
 
@@ -232,7 +274,7 @@ bool serviceDiagnosis(const Observation& o, const Observation* deps, Json& hyps)
                 dep += ", exit status " + std::to_string(ds->asInt());
             }
             hyps.push(hypothesis(cause + dep + ")", "medium", {o.evidence_id, deps->evidence_id},
-                                 {"the dependency's own logs"}));
+                                 {"the dependency's own logs"}, culprit("service", dg("unit"))));
             return true;
         }
     }
@@ -240,7 +282,8 @@ bool serviceDiagnosis(const Observation& o, const Observation* deps, Json& hyps)
     const bool selfExplained = active || result == "signal" || result == "core-dump" || result == "watchdog" ||
                                result == "oom-kill" || result == "timeout" || result == "start-limit-hit";
     hyps.push(hypothesis(cause, active ? "low" : "medium", {o.evidence_id},
-                         {selfExplained ? "service logs" : "why the process exited (service logs)"}));
+                         {selfExplained ? "service logs" : "why the process exited (service logs)"},
+                         active ? culprit("none", "") : culprit("service", get("service_id"))));
     return selfExplained;
 }
 
@@ -331,6 +374,11 @@ RuleAssessment ruleAssess(const Json& event, const std::vector<Observation>& obs
     } else if (const Observation* c = dominantCpu()) {
         cpuDiagnosis(*c, hyps);
     } else {
+        for (auto it = observations.rbegin(); it != observations.rend() && hyps.items().empty(); ++it) {
+            if (it->tool == "get_process_stats" && it->result.status == "ok") rssDiagnosis(*it, hyps);
+        }
+    }
+    if (hyps.items().empty()) {
         for (auto it = observations.rbegin(); it != observations.rend(); ++it) {
             const Observation& o = *it;
             if (o.result.status != "ok") continue;
@@ -754,6 +802,49 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
                     continue;
                 }
             }
+            // Citation completion (M3 follow-up): when a hypothesis names a culprit whose evidence
+            // this task holds but the model did not cite, agentd adds those evidence ids and says
+            // so. The claim is still verified against that evidence; a small model often reasons
+            // from the right observation and lists the wrong id (dev run 7).
+            Json completed = Json::array();
+            for (Json h : clean.items()) {
+                const Json* who = h.find("culprit");
+                const std::string* kind = who ? who->findString("kind") : nullptr;
+                const std::string* id = who ? who->findString("id") : nullptr;
+                if (!kind || !id || *kind == "none") {
+                    completed.push(std::move(h));
+                    continue;
+                }
+                Json ids = *h.find("evidence_ids");
+                for (const auto& o : obs) {
+                    if (o.result.status != "ok") continue;
+                    bool holds = false;
+                    if (*kind == "service") {
+                        const std::string* sid = o.result.data.findString("service_id");
+                        holds = o.tool == "get_service_status" && sid && *sid == *id;
+                        const Json* deps = o.tool == "get_service_dependencies" ? o.result.data.find("dependencies") : nullptr;
+                        for (const Json& d : deps && deps->isArray() ? deps->items() : std::vector<Json>{}) {
+                            holds = holds || (d.findString("unit") && *d.findString("unit") == *id);
+                        }
+                    } else if (const Json* list = processList(o)) {
+                        for (const Json& p : list->items()) holds = holds || (p.findString("comm") && *p.findString("comm") == *id);
+                    }
+                    const bool cited = std::any_of(ids.items().begin(), ids.items().end(),
+                                                   [&](const Json& e) { return e.isString() && e.asString() == o.evidence_id; });
+                    if (holds && !cited) {
+                        ids.push(str(o.evidence_id));
+                        Json n = Json::object();
+                        n.set("rule", str("citation_completed"))
+                            .set("action", str("added the culprit's evidence id"))
+                            .set("evidence_id", str(o.evidence_id));
+                        dnotes.push_back(std::move(n));
+                    }
+                }
+                h.set("evidence_ids", std::move(ids));
+                completed.push(std::move(h));
+            }
+            clean = std::move(completed);
+            addNotes(dnotes);
             // Grounding: the claim must agree with the evidence it cites.
             Json obsJson = Json::array();
             for (const auto& o : obs) obsJson.push(observationJson(o, true));

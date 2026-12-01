@@ -52,6 +52,8 @@ class FakeTools : public tools::ToolExecutor {
 public:
     FakeTools() : tools::ToolExecutor("/nonexistent", nullptr) {}
     std::vector<std::string> calls;
+    std::string serviceResult = "exit-code";
+    std::string dependencies = "[]";
     tools::ToolResult run(const std::string& tool, const Json& arguments, int64_t) override {
         calls.push_back(tool + arguments.dump());
         tools::ToolResult r;
@@ -61,7 +63,10 @@ public:
         } else if (tool == "get_service_status") {
             r.data = Json::object().set("service_id", *arguments.find("service_id"))
                          .set("active_state", Json::string("failed")).set("sub_state", Json::string("failed"))
-                         .set("result", Json::string("exit-code"));
+                         .set("result", Json::string(serviceResult));
+        } else if (tool == "get_service_dependencies") {
+            r.data = Json::object().set("service_id", *arguments.find("service_id"));
+            r.data.set("dependencies", parse(dependencies));
         } else {
             r.data = parse(R"({"cpu":{"busy_pct":12.0},"memory":{"available_kb":3000000}})");
         }
@@ -112,7 +117,7 @@ static void happyPath() {
     CHECK_EQ(field(*ch.requests[0].find("context"), "phase"), std::string("evidence"));
     CHECK_EQ(field(*ch.requests[1].find("context"), "phase"), std::string("evidence_or_diagnosis"));
     CHECK_EQ(ch.requests[1].find("context")->find("observations")->items().size(), 1u);
-    CHECK_EQ(ch.requests[1].find("budget")->find("remaining_tool_calls")->asInt(), 3);
+    CHECK_EQ(ch.requests[1].find("budget")->find("remaining_tool_calls")->asInt(), 5);
     // Trace: started ... finished, with request/reply/tool records.
     CHECK_EQ(field(trace.front(), "kind"), std::string("task_started"));
     CHECK_EQ(field(trace.back(), "kind"), std::string("task_finished"));
@@ -211,6 +216,7 @@ static void ruleFirstEvidence() {
     ch.script = {kDiagnose};
     FakeTools tools;
     scheduler::TaskConfig cfg;  // default: rule-first on
+    cfg.rule_authoritative = false;  // ask the model although the rule explains the event
     Json rep = runWith(&ch, tools, kCpuEvent, nullptr, cfg);
     CHECK_EQ(tools.calls.size(), 1u);
     CHECK_EQ(field(*ch.requests[0].find("context"), "phase"), std::string("evidence_or_diagnosis"));
@@ -232,6 +238,182 @@ static void ruleFirstEvidence() {
     FakeTools tools3;
     runWith(&ch3, tools3, R"({"type":"heartbeat","source":"benchmark","resource_id":"system"})", nullptr, cfg);
     CHECK_EQ(field(*ch3.requests[0].find("context"), "phase"), std::string("evidence"));
+}
+
+static void ruleAuthoritative() {
+    const char* svc = R"({"type":"service_failed","source":"event_monitor","severity":"critical",
+                          "resource_id":"edgeagent-demo-worker.service"})";
+    // A complete rule diagnosis is final: no reasoning request at all.
+    {
+        ScriptedChannel ch;
+        ch.script = {kDiagnose};
+        FakeTools tools;
+        std::vector<Json> trace;
+        Json rep = runWith(&ch, tools, kCpuEvent, &trace, scheduler::TaskConfig{});
+        CHECK(ch.requests.empty());
+        CHECK_EQ(field(rep, "outcome"), std::string("rule_diagnosis"));
+        CHECK_EQ(field(rep, "diagnosis_source"), std::string("rule"));
+        CHECK(rep.find("fallback_reason") == nullptr);
+        CHECK_EQ(field(rep.find("policy_notes")->items()[1], "rule"), std::string("rule_authoritative"));
+    }
+    // F08: a failed declared dependency completes the service rule and is named in the cause.
+    {
+        ScriptedChannel ch;
+        FakeTools tools;
+        tools.dependencies = R"([{"unit":"edgeagent-demo-backend.service","relation":"wants",
+                                  "active_state":"failed","sub_state":"failed","result":"signal","exec_main_status":9}])";
+        Json rep = runWith(&ch, tools, svc, nullptr, scheduler::TaskConfig{});
+        CHECK(ch.requests.empty());
+        CHECK_EQ(tools.calls.size(), 2u);  // status, dependencies
+        const Json& h = rep.find("hypotheses")->items()[0];
+        CHECK(field(h, "cause").find("its dependency edgeagent-demo-backend.service (wants) is failed/failed "
+                                     "(result signal, exit status 9)") != std::string::npos);
+        CHECK_EQ(h.find("evidence_ids")->items().size(), 2u);
+        CHECK_EQ(field(*h.find("grounding"), "status"), std::string("consistent"));
+    }
+    // A signal is self-explaining: final.
+    {
+        ScriptedChannel ch;
+        FakeTools tools;
+        tools.serviceResult = "signal";
+        runWith(&ch, tools, svc, nullptr, scheduler::TaskConfig{});
+        CHECK(ch.requests.empty());
+    }
+    // A bare exit-code failure is not: the model is asked to investigate, with the rule's
+    // evidence in hand, and the note says why.
+    {
+        ScriptedChannel ch;
+        ch.script = {"TIMEOUT"};
+        FakeTools tools;
+        Json rep = runWith(&ch, tools, svc, nullptr, scheduler::TaskConfig{});
+        CHECK_EQ(ch.requests.size(), 1u);
+        CHECK_EQ(field(*ch.requests[0].find("context"), "phase"), std::string("evidence_or_diagnosis"));
+        bool incomplete = false;
+        for (const Json& n : rep.find("policy_notes")->items()) incomplete = incomplete || field(n, "rule") == "rule_incomplete";
+        CHECK(incomplete);
+        CHECK_EQ(field(rep, "fallback_reason"), std::string("worker_timeout"));
+    }
+}
+
+static void unverifiableRejected() {
+    // A confident claim that no check can confirm is rejected; a low-confidence one is accepted.
+    const char* unknownEvent = R"({"type":"app_degraded","source":"health_monitor","resource_id":"system"})";
+    const char* propose = R"({"type":"action_proposal","tool":"get_system_snapshot","arguments":{"sample_ms":200}})";
+    const char* confident = R"({"type":"diagnosis","hypotheses":[{"cause":"a firmware bug","confidence":"high",
+                              "evidence_ids":["task-1-ev1"],"missing_evidence":[]}]})";
+    const char* modest = R"({"type":"diagnosis","hypotheses":[{"cause":"no clear cause in the snapshot","confidence":"low",
+                           "evidence_ids":["task-1-ev1"],"missing_evidence":["logs"]}]})";
+    ScriptedChannel ch;
+    ch.script = {propose, confident, modest};
+    FakeTools tools;
+    Json rep = runWith(&ch, tools, unknownEvent, nullptr, scheduler::TaskConfig{});
+    CHECK_EQ(field(rep, "outcome"), std::string("diagnosed"));
+    CHECK_EQ(rep.find("counters")->find("rejections")->asInt(), 1);
+    CHECK_EQ(field(*ch.requests[2].find("context")->find("last_rejection"), "reason"),
+             std::string("unverifiable_diagnosis"));
+}
+
+static void investigationRequired() {
+    // Rule incomplete (bare exit-code failure): restating the rule's evidence is rejected, the
+    // next step is tools-only, and a diagnosis citing the model's own evidence is accepted.
+    const char* svc = R"({"type":"service_failed","source":"event_monitor","severity":"critical",
+                          "resource_id":"edgeagent-demo-worker.service"})";
+    const char* restate = R"({"type":"diagnosis","hypotheses":[{"cause":"edgeagent-demo-worker.service failed with exit code 3",
+                            "confidence":"high","evidence_ids":["task-1-ev1"],"missing_evidence":[]}]})";
+    const char* logs = R"({"type":"action_proposal","tool":"get_service_logs",
+                         "arguments":{"service_id":"edgeagent-demo-worker.service","lines":20}})";
+    const char* own = R"({"type":"diagnosis","hypotheses":[{"cause":"edgeagent-demo-worker.service failed with exit code 3",
+                        "confidence":"high","evidence_ids":["task-1-ev1","task-1-ev3"],"missing_evidence":[]}]})";
+    ScriptedChannel ch;
+    ch.script = {restate, logs, own};
+    FakeTools tools;
+    Json rep = runWith(&ch, tools, svc, nullptr, scheduler::TaskConfig{});
+    CHECK_EQ(ch.requests.size(), 3u);
+    CHECK(ch.requests[0].find("context")->findString("open_question") != nullptr);
+    CHECK_EQ(field(*ch.requests[1].find("context"), "phase"), std::string("evidence"));
+    CHECK_EQ(field(*ch.requests[1].find("context")->find("last_rejection"), "reason"),
+             std::string("investigation_required"));
+    CHECK_EQ(field(*ch.requests[2].find("context"), "phase"), std::string("evidence_or_diagnosis"));
+    CHECK_EQ(field(rep, "outcome"), std::string("diagnosed"));
+    CHECK_EQ(tools.calls.size(), 3u);  // status, dependencies (rule), logs (model)
+}
+
+class LeadTools : public FakeTools {
+public:
+    tools::ToolResult run(const std::string& tool, const Json& arguments, int64_t deadline) override {
+        if (tool != "get_service_logs") return FakeTools::run(tool, arguments, deadline);
+        calls.push_back(tool + arguments.dump());
+        tools::ToolResult r;
+        r.status = "ok";
+        r.data = parse(R"({"service_id":"edgeagent-demo-worker.service","untrusted":true,
+                          "lines":["upstream 'demo-backend' refused"],
+                          "mentioned_units":["edgeagent-demo-backend.service"]})");
+        return r;
+    }
+};
+
+static void leadsMustBeClosed() {
+    // The model's log evidence names another unit: it must be inspected before a diagnosis.
+    const char* svc = R"({"type":"service_failed","source":"event_monitor","severity":"critical",
+                          "resource_id":"edgeagent-demo-worker.service"})";
+    const char* logs = R"({"type":"action_proposal","tool":"get_service_logs",
+                         "arguments":{"service_id":"edgeagent-demo-worker.service","lines":20}})";
+    const char* early = R"({"type":"diagnosis","hypotheses":[{"cause":"edgeagent-demo-worker.service exited with status 3",
+                          "confidence":"high","evidence_ids":["task-1-ev1","task-1-ev3"],"missing_evidence":[]}]})";
+    const char* backend = R"({"type":"action_proposal","tool":"get_service_status",
+                            "arguments":{"service_id":"edgeagent-demo-backend.service"}})";
+    const char* found = R"({"type":"diagnosis","hypotheses":[{"cause":"edgeagent-demo-worker.service failed because its upstream edgeagent-demo-backend.service failed",
+                          "confidence":"high","evidence_ids":["task-1-ev1","task-1-ev4"],"missing_evidence":[]}]})";
+    ScriptedChannel ch;
+    ch.script = {logs, early, backend, found};
+    LeadTools tools;
+    Json rep = runWith(&ch, tools, svc, nullptr, scheduler::TaskConfig{});
+    CHECK_EQ(field(*ch.requests[2].find("context")->find("last_rejection"), "reason"),
+             std::string("investigation_required"));
+    CHECK(field(*ch.requests[2].find("context")->find("last_rejection"), "detail").find("edgeagent-demo-backend.service") !=
+          std::string::npos);
+    CHECK_EQ(field(*ch.requests[2].find("context"), "phase"), std::string("evidence"));
+    CHECK_EQ(field(rep, "outcome"), std::string("diagnosed"));
+    CHECK_EQ(field(*rep.find("hypotheses")->items()[0].find("grounding"), "status"), std::string("consistent"));
+}
+
+static void fixedWorkflow() {
+    // E2 ablation: agentd gathers the whole evidence set (incl. the logs' leads), the model
+    // is asked once, in the diagnosis phase.
+    const char* degraded = R"({"type":"app_degraded","source":"health_monitor","severity":"warning",
+                               "resource_id":"edgeagent-demo-worker.service"})";
+    ScriptedChannel ch;
+    ch.script = {R"({"type":"diagnosis","hypotheses":[{"cause":"no clear cause","confidence":"low",
+                     "evidence_ids":["task-1-ev1"],"missing_evidence":[]}]})"};
+    LeadTools tools;
+    scheduler::TaskConfig cfg;
+    cfg.fixed_workflow = true;
+    runWith(&ch, tools, degraded, nullptr, cfg);
+    CHECK_EQ(tools.calls.size(), 7u);  // snapshot, cpu, rss, status, deps, logs, status of the lead
+    CHECK_EQ(tools.calls.back(), std::string("get_service_status{\"service_id\":\"edgeagent-demo-backend.service\"}"));
+    CHECK_EQ(ch.requests.size(), 1u);
+    CHECK_EQ(field(*ch.requests[0].find("context"), "phase"), std::string("diagnosis"));
+}
+
+static void genericFallbackOrder() {
+    // No rule for the event: a dominant CPU process beats newer, healthier evidence; a healthy
+    // service alone is never the cause.
+    const Json degraded = parse(R"({"type":"app_degraded","resource_id":"edgeagent-demo-worker.service"})");
+    std::vector<scheduler::Observation> obs(2);
+    obs[0].evidence_id = "e1";
+    obs[0].tool = "get_process_stats";
+    obs[0].result.status = "ok";
+    obs[0].result.data = parse(R"({"sort_by":"cpu","processes":[{"pid":9,"comm":"demo-hog","cpu_pct_core":199.0,"rss_kb":1}]})");
+    obs[1].evidence_id = "e2";
+    obs[1].tool = "get_service_status";
+    obs[1].result.status = "ok";
+    obs[1].result.data = parse(R"({"service_id":"edgeagent-demo-backend.service","active_state":"active","sub_state":"running"})");
+    scheduler::RuleAssessment ra = scheduler::ruleAssess(degraded, obs);
+    CHECK(!ra.complete);
+    CHECK(field(ra.hypotheses.items()[0], "cause").find("'demo-hog' (pid 9)") != std::string::npos);
+    obs.erase(obs.begin());
+    const std::string healthy = field(scheduler::ruleDiagnosis(degraded, obs).items()[0], "cause");
+    CHECK(healthy.find("no cause identified") == 0);
 }
 
 static void memoryRuleExcludesAgent() {
@@ -284,7 +466,9 @@ static void cancellation() {
         ch.token = &token;
         ch.script = {"CANCEL", kDiagnose};
         FakeTools tools;
-        scheduler::TaskRunner runner(scheduler::TaskConfig{}, &ch, tools, nullptr, &token);
+        scheduler::TaskConfig cfg;
+        cfg.rule_authoritative = false;  // reach the model wait
+        scheduler::TaskRunner runner(cfg, &ch, tools, nullptr, &token);
         Json rep = runner.run(parse(kCpuEvent), "task-1");
         CHECK_EQ(field(rep, "outcome"), std::string("cancelled"));
         CHECK_EQ(field(rep, "diagnosis_source"), std::string("rule"));
@@ -297,6 +481,12 @@ static void cancellation() {
 int main() {
     cancellation();
     ruleFirstEvidence();
+    ruleAuthoritative();
+    unverifiableRejected();
+    investigationRequired();
+    leadsMustBeClosed();
+    fixedWorkflow();
+    genericFallbackOrder();
     memoryRuleExcludesAgent();
     ruleReadsSnapshotTop();
     ruleDoesNotBlameQuietSystem();

@@ -26,13 +26,16 @@ static void validation() {
     CHECK(!validateCall("get_process_stats", parse(R"({"sort_by":"cpu","limit":5.0})")).empty());
     CHECK(!validateCall("get_process_stats", parse(R"({"sort_by":"cpu","limit":5,"x":1})")).empty());
     CHECK(!validateCall("get_service_status", parse(R"({"service_id":"sshd.service"})")).empty());
+    CHECK(validateCall("get_service_logs", parse(R"({"service_id":"edgeagent-demo-backend.service","lines":30})")).empty());
+    CHECK(!validateCall("get_service_logs", parse(R"({"service_id":"edgeagent-demo-backend.service","lines":31})")).empty());
+    CHECK(!validateCall("get_service_dependencies", parse(R"({"service_id":"sshd.service"})")).empty());
     CHECK(!validateCall("no_tool", parse(R"({"reason":")" + std::string(201, 'x') + R"("})")).empty());
     CHECK(!validateCall("get_system_snapshot", parse("[]")).empty());
 }
 
 // The C++ registry must describe exactly the tool surface in the schema file.
 static void schemaInSync() {
-    std::ifstream in(std::string(EDGEAGENT_SOURCE_DIR) + "/schemas/tools/readonly_tool_call.v1.schema.json");
+    std::ifstream in(std::string(EDGEAGENT_SOURCE_DIR) + "/schemas/tools/readonly_tool_call.v2.schema.json");
     std::stringstream ss;
     ss << in.rdbuf();
     auto r = parseJson(ss.str());
@@ -85,6 +88,26 @@ static void rules() {
     CHECK_EQ(*c.arguments.findString("service_id"), std::string("systemd-networkd.service"));
     CHECK_EQ(c.notes.size(), 1u);
     CHECK_EQ(*c.notes[0].findString("model_value"), std::string("nvfancontrol.service"));
+    // Logs and dependencies are bound the same way until the event's unit was inspected ...
+    c = policy::checkProposal(svcEvent, 1, "get_service_logs",
+                              parse(R"({"service_id":"nvfancontrol.service","lines":10})"), {});
+    CHECK(c.accepted);
+    CHECK_EQ(*c.arguments.findString("service_id"), std::string("systemd-networkd.service"));
+    CHECK_EQ(c.arguments.find("lines")->asInt(), 10);
+    // ... after which another allow-listed unit may be inspected (read-only), with a note.
+    const std::vector<std::string> inspected{
+        policy::callKey("get_service_status", parse(R"({"service_id":"systemd-networkd.service"})"))};
+    c = policy::checkProposal(svcEvent, 2, "get_service_status",
+                              parse(R"({"service_id":"edgeagent-demo-backend.service"})"), inspected);
+    CHECK(c.accepted);
+    CHECK_EQ(*c.arguments.findString("service_id"), std::string("edgeagent-demo-backend.service"));
+    CHECK_EQ(c.notes.size(), 1u);
+    CHECK_EQ(*c.notes[0].findString("rule"), std::string("related_service_query"));
+    // Service evidence plan: status, then declared dependencies.
+    const auto plan = policy::ruleEvidencePlan(svcEvent);
+    CHECK_EQ(plan.size(), 2u);
+    CHECK_EQ(plan[1].first, std::string("get_service_dependencies"));
+    CHECK_EQ(*plan[1].second.findString("service_id"), std::string("systemd-networkd.service"));
     // No binding when the event's resource is not an allow-listed service.
     c = policy::checkProposal(monitorCpu, 1, "get_service_status", parse(R"({"service_id":"nvfancontrol.service"})"),
                               {});

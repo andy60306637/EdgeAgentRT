@@ -49,6 +49,9 @@ add_test(NAME ipc.cancel COMMAND test_cancel)
 edgeagent_unit_test(test_runtime test_runtime.cpp)
 add_test(NAME runtime.detectors_health COMMAND test_runtime)
 
+edgeagent_unit_test(test_service_tools test_service_tools.cpp)
+add_test(NAME tools.service_tools COMMAND test_service_tools)
+
 edgeagent_unit_test(test_task_runner test_task_runner.cpp)
 add_test(NAME scheduler.task_runner COMMAND test_task_runner)
 
@@ -59,7 +62,9 @@ if(EDGEAGENT_PYTHON3)
     set(_cpu ${EDGEAGENT_FIXTURE_DIR}/events/cpu_runaway.json)
     set(_svc ${EDGEAGENT_FIXTURE_DIR}/events/service_failed_demo_worker.json)
     set(_mock "${EDGEAGENT_PYTHON3} -m ai_worker serve --fd 3 --mock --mock-behavior")
-    add_test(NAME s06.mock_normal COMMAND ${_chk} ${_cpu} --burn --worker "${_mock} normal"
+    # Known (CPU) events end at the rule since M3; tests of the model path ask the model anyway.
+    set(_ask --agentd-arg=--no-rule-authoritative)
+    add_test(NAME s06.mock_normal COMMAND ${_chk} ${_cpu} ${_ask} --burn --worker "${_mock} normal"
              --expect-outcome diagnosed --expect-source model --expect-grounding consistent)
     add_test(NAME s06.rule_only COMMAND ${_chk} ${_cpu} --burn --expect-outcome rule_diagnosis --expect-source rule
              --expect-grounding consistent)
@@ -67,25 +72,29 @@ if(EDGEAGENT_PYTHON3)
              --expect-note invalid_call --expect-note first_step_default_tool)
     add_test(NAME s06.first_step_no_tool COMMAND ${_chk} ${_cpu} --burn --agentd-arg=--no-rule-first --worker "${_mock} no_tool"
              --expect-note first_step_requires_evidence)
-    add_test(NAME s06.fake_evidence COMMAND ${_chk} ${_cpu} --worker "${_mock} unknown_evidence"
+    add_test(NAME s06.fake_evidence COMMAND ${_chk} ${_cpu} ${_ask} --worker "${_mock} unknown_evidence"
              --expect-outcome rule_diagnosis --expect-fallback too_many_rejections)
-    add_test(NAME s06.worker_crash COMMAND ${_chk} ${_cpu} --worker "${_mock} crash"
+    add_test(NAME s06.worker_crash COMMAND ${_chk} ${_cpu} ${_ask} --worker "${_mock} crash"
              --expect-outcome rule_diagnosis --expect-fallback worker_failure)
-    add_test(NAME s06.worker_hang COMMAND ${_chk} ${_cpu} --worker "${_mock} sleep"
+    add_test(NAME s06.worker_hang COMMAND ${_chk} ${_cpu} ${_ask} --worker "${_mock} sleep"
              --agentd-arg=--step-timeout-ms --agentd-arg=1500
              --expect-outcome rule_diagnosis --expect-fallback worker_timeout)
-    add_test(NAME s06.stale_reply COMMAND ${_chk} ${_cpu} --worker "${_mock} stale"
+    add_test(NAME s06.stale_reply COMMAND ${_chk} ${_cpu} ${_ask} --worker "${_mock} stale"
              --agentd-arg=--step-timeout-ms --agentd-arg=1500 --expect-fallback worker_timeout)
     add_test(NAME s06.service_binding COMMAND ${_chk} ${_svc} --agentd-arg=--no-rule-first --worker "${_mock} wrong_service"
              --expect-note bind_service_to_event)
-    add_test(NAME grounding.vague_diagnosis COMMAND ${_chk} ${_cpu} --burn --worker "${_mock} vague"
+    add_test(NAME grounding.vague_diagnosis COMMAND ${_chk} ${_cpu} ${_ask} --burn --worker "${_mock} vague"
              --expect-note unspecific_diagnosis --expect-outcome rule_diagnosis --expect-grounding consistent)
-    add_test(NAME grounding.contradicted_diagnosis COMMAND ${_chk} ${_cpu} --burn --worker "${_mock} contradict"
+    add_test(NAME grounding.contradicted_diagnosis COMMAND ${_chk} ${_cpu} ${_ask} --burn --worker "${_mock} contradict"
              --expect-note contradicted_by_evidence --expect-outcome rule_diagnosis --expect-grounding consistent)
-    add_test(NAME s06.rule_first COMMAND ${_chk} ${_cpu} --burn --worker "${_mock} normal"
+    add_test(NAME s06.rule_first COMMAND ${_chk} ${_cpu} ${_ask} --burn --worker "${_mock} normal"
              --expect-note rule_first_evidence --expect-outcome diagnosed --expect-grounding consistent
              --expect-worker-after-tools)
-    set_tests_properties(s06.rule_first s06.mock_normal s06.rule_only s06.forbidden_tool s06.first_step_no_tool
+    # M3: by default a complete rule diagnosis is final and the worker is never started.
+    add_test(NAME m3.rule_authoritative COMMAND ${_chk} ${_cpu} --burn --worker "${_mock} contradict"
+             --expect-note rule_authoritative --expect-outcome rule_diagnosis --expect-source rule
+             --expect-grounding consistent --expect-no-worker)
+    set_tests_properties(m3.rule_authoritative s06.rule_first s06.mock_normal s06.rule_only s06.forbidden_tool s06.first_step_no_tool
                          s06.fake_evidence s06.worker_crash s06.worker_hang s06.stale_reply s06.service_binding
                          grounding.vague_diagnosis grounding.contradicted_diagnosis
                          PROPERTIES ENVIRONMENT "PYTHONPATH=${PROJECT_SOURCE_DIR}" TIMEOUT 120)

@@ -1,7 +1,7 @@
 """Tool surface helpers: render the catalog, extract and pre-validate model replies.
 
 Standard library only (the target image has no pip). The schema file is the
-single source of truth (schemas/tools/readonly_tool_call.v1.schema.json).
+single source of truth (schemas/tools/readonly_tool_call.v2.schema.json; v1 for S04).
 validate() implements only the JSON Schema subset that file uses: oneOf,
 type object/string/integer/array, const, enum, required,
 additionalProperties=false, minimum/maximum, maxLength, items, minItems/maxItems. agentd performs the authoritative validation.

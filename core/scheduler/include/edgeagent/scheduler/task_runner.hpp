@@ -21,12 +21,14 @@
 namespace edgeagent::scheduler {
 
 struct TaskConfig {
-    int max_tool_calls = 4;            // plan §4.1 starts at 8; the slice uses 4
+    int max_tool_calls = 6;            // plan §4.1 starts at 8; M3: 6 (rule-first may use 2)
     int64_t task_deadline_ms = 120000;
     int64_t step_timeout_ms = 60000;   // per worker exchange
     int64_t tool_timeout_ms = 10000;   // per tool execution
     int max_rejections = 2;            // invalid/denied proposals before rule fallback
     bool rule_first_evidence = true;   // known P0 events: run the rule's evidence plan before the model
+    bool rule_authoritative = true;    // M3: a complete rule diagnosis is final; the model is not asked
+    bool fixed_workflow = false;       // E2 ablation: fixed evidence set, the model only diagnoses
 };
 
 using TraceSink = std::function<void(const Json&)>;
@@ -61,6 +63,18 @@ struct Observation {
 };
 
 // Rule baseline diagnosis from collected evidence (also used as fallback).
+// `complete` says whether the rule explains the event (M3):
+//   cpu_runaway / memory events with a process ranking - yes (culprit, or "not confirmed");
+//   service_failed - yes for a failed declared dependency, an active unit, or a self-explaining
+//                    result (signal, core-dump, watchdog, oom-kill, timeout, start-limit-hit);
+//                    no for a bare exit-code failure (why it exited is not in the state);
+//   anything else (unknown event types, generic fallback) - no.
+struct RuleAssessment {
+    Json hypotheses = Json::array();
+    bool complete = false;
+    std::string why;  // when incomplete
+};
+RuleAssessment ruleAssess(const Json& event, const std::vector<Observation>& observations);
 Json ruleDiagnosis(const Json& event, const std::vector<Observation>& observations);
 
 }  // namespace edgeagent::scheduler

@@ -115,7 +115,7 @@ class LlmPlannerTest(unittest.TestCase):
         self.assertIn("no_tool", [b["properties"]["tool"]["const"]
                                   for b in self.planner.output_schema("evidence", False)["oneOf"]])
         mixed = self.planner.output_schema("evidence_or_diagnosis", True)
-        self.assertEqual(len(mixed["oneOf"]), 4)  # 3 tools + diagnosis
+        self.assertEqual(len(mixed["oneOf"]), 6)  # 5 read-only tools (schema v2) + diagnosis
         diag_only = self.planner.output_schema("diagnosis", True)
         self.assertIn("diagnosis", diag_only["properties"])
         ok = {"diagnosis": {"cause": "x", "confidence": "low", "evidence_ids": ["e1"], "missing_evidence": []}}

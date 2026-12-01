@@ -54,6 +54,7 @@ struct AgentConfig {
     std::string procRoot = "/proc";
     std::string worker;  // "" = rule-only
     std::string systemctl = "systemctl";  // also used by the service monitor
+    std::string journalctl = "journalctl";  // get_service_logs
     scheduler::TaskConfig task;
 };
 

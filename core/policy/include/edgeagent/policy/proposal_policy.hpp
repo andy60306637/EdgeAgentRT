@@ -4,9 +4,10 @@
 // only proposes; these rules decide. Two rules come straight from the S04
 // held-out failures (docs/experiments/2026-11-30-s04-tool-selection.md):
 //   - first-step evidence: a monitor-raised event may not end with no_tool on step 1;
-//   - service binding: when the event names an allow-listed service, a
-//     get_service_status call is bound to that service, whatever the model said
-//     (log text must not choose the target).
+//   - service binding: when the event names an allow-listed service, service queries
+//     (status, dependencies, logs) are bound to that service until its status has been
+//     read (log text must not choose the target); afterwards other allow-listed units
+//     may be inspected read-only (M3: a failed dependency is often the real cause).
 
 #include <string>
 #include <utility>
@@ -44,6 +45,7 @@ std::pair<std::string, Json> defaultEvidenceTool(const Json& event);
 // E2-lite held-out run showed the model choosing worse evidence (a CPU-sorted snapshot
 // for memory events) than the rule.
 bool isKnownEventType(const Json& event);
+// service_failed: status, then declared dependencies (M3).
 std::vector<std::pair<std::string, Json>> ruleEvidencePlan(const Json& event);
 
 }  // namespace edgeagent::policy

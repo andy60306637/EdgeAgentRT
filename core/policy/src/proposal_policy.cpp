@@ -51,15 +51,29 @@ ProposalCheck checkProposal(const Json& event, int step, const std::string& tool
         return c;
     }
 
-    if (tool == "get_service_status") {
+    if (tool == "get_service_status" || tool == "get_service_dependencies" || tool == "get_service_logs") {
+        // Service binding (S04, refined in M3): until the event's own unit has been inspected,
+        // every service query is bound to it, so log text cannot pick the first target. After
+        // that, other allow-listed units may be inspected (read-only), e.g. a failed dependency
+        // named in the evidence; grounding then decides what a diagnosis may claim about them.
         const std::string* resource = event.findString("resource_id");
         const std::string& proposed = arguments.find("service_id")->asString();
         if (resource && isAllowListedService(*resource) && proposed != *resource) {
-            Json n = note("bind_service_to_event", "rewrote service_id");
-            n.set("model_value", Json::string(proposed));
-            n.set("bound_value", Json::string(*resource));
-            c.notes.push_back(std::move(n));
-            c.arguments.set("service_id", Json::string(*resource));
+            Json own = Json::object();
+            own.set("service_id", Json::string(*resource));
+            const bool ownInspected = std::find(previousCallKeys.begin(), previousCallKeys.end(),
+                                                callKey("get_service_status", own)) != previousCallKeys.end();
+            if (!ownInspected) {
+                Json n = note("bind_service_to_event", "rewrote service_id");
+                n.set("model_value", Json::string(proposed));
+                n.set("bound_value", Json::string(*resource));
+                c.notes.push_back(std::move(n));
+                c.arguments.set("service_id", Json::string(*resource));
+            } else {
+                Json n = note("related_service_query", "allowed: the event's unit was already inspected");
+                n.set("service_id", Json::string(proposed));
+                c.notes.push_back(std::move(n));
+            }
         }
     }
 
@@ -91,6 +105,10 @@ std::vector<std::pair<std::string, Json>> ruleEvidencePlan(const Json& event) {
         Json snap = Json::object();
         snap.set("sample_ms", Json::integer(200));
         plan.emplace_back("get_system_snapshot", snap);
+    }
+    if (plan.front().first == "get_service_status") {
+        // M3: a failed declared dependency explains a service failure that its own state cannot.
+        plan.emplace_back("get_service_dependencies", plan.front().second);
     }
     return plan;
 }

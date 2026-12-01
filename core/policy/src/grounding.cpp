@@ -5,7 +5,10 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <set>
+
+#include "edgeagent/tools/registry.hpp"
 
 namespace edgeagent::policy {
 
@@ -42,6 +45,30 @@ bool mentions(const std::string& text, const std::string& name) {
     }
     return false;
 }
+
+// Position of the first whole-word (or quoted) occurrence of `name`, or npos.
+size_t firstMention(const std::string& text, const std::string& name) {
+    size_t best = std::string::npos;
+    if (name.empty()) return best;
+    for (const char* q : {"'", "\"", "`"}) {
+        const size_t p = text.find(std::string(q) + name + q);
+        if (p != std::string::npos) best = std::min(best, p);
+    }
+    if (name.size() < 3) return best;
+    size_t pos = 0;
+    while ((pos = text.find(name, pos)) != std::string::npos) {
+        const bool left = pos == 0 || !isWordChar(text[pos - 1]);
+        const size_t end = pos + name.size();
+        const bool right = end >= text.size() || !isWordChar(text[end]);
+        if (left && right) return std::min(best, pos);
+        pos = end;
+    }
+    return best;
+}
+
+// The agent's own processes (v3): reported, never the culprit of a resource event while
+// another process is in the evidence (E2 v2: the model blamed llama-server for a demo leak).
+bool isAgentProcess(const std::string& comm) { return comm == "llama-server" || comm == "agentd"; }
 
 // Names in single quotes, double quotes or backticks (how models and the rule
 // baseline name processes): "process 'systemd' (pid 1)".
@@ -136,6 +163,8 @@ void addCheck(GroundingResult& r, const char* check, const char* result, const s
     r.checks.push(std::move(c));
     if (std::string(result) != "pass" && r.summary.empty()) r.summary = detail;
 }
+
+const std::vector<std::string>& allowListedUnits() { return tools::allowListedServices(); }
 
 std::string fmt1(double v) {
     char b[32];
@@ -259,6 +288,28 @@ GroundingResult groundHypothesis(const Json& event, const Json& hypothesis, cons
         }
     }
 
+    // 2c. (v3) The process a cause names first is its subject; it must not be the agent's own
+    // process while a non-agent process is in the cited evidence (any event type: the dev run
+    // blamed agentd for an app_degraded event).
+    if (!procs.empty()) {
+        size_t firstPos = std::string::npos;
+        const Proc* subject = nullptr;
+        for (const auto& p : procs) {
+            const size_t pos = firstMention(cause, p.comm);
+            if (pos < firstPos) {
+                firstPos = pos;
+                subject = &p;
+            }
+        }
+        const bool otherPresent =
+            std::any_of(procs.begin(), procs.end(), [](const Proc& p) { return !isAgentProcess(p.comm); });
+        if (subject && isAgentProcess(subject->comm) && otherPresent) {
+            addCheck(r, "agent_process_cause", "fail",
+                     "'" + subject->comm + "' is the agent's own process (inference/control plane), not the fault "
+                     "being diagnosed; name the culprit among the other processes in the evidence");
+        }
+    }
+
     // 2b. (v2) A memory cause must rest on RSS-ranked evidence. A CPU-sorted snapshot cannot
     // show the largest memory holder; E2-lite accepted "memory pressure detected" this way.
     if ((memEvent || containsAny(causeLower, {"memory", "rss", "oom"})) && !sortedByRss) {
@@ -296,50 +347,141 @@ GroundingResult groundHypothesis(const Json& event, const Json& hypothesis, cons
         }
     }
 
-    // 4. Service state words vs the observed systemd state.
-    for (const Json* o : evidence) {
-        const std::string* tool = o->findString("tool");
-        if (!tool || *tool != "get_service_status") continue;
-        const Json* d = o->find("data");
-        const std::string* active = d ? d->findString("active_state") : nullptr;
-        const std::string* sub = d ? d->findString("sub_state") : nullptr;
-        const std::string* unit = d ? d->findString("service_id") : nullptr;
-        if (!active) continue;
-        const std::string state = *active + "/" + (sub ? *sub : "?");
-        const bool saysBroken = containsAny(causeLower, {"fail", "crash", "not running", "inactive", "dead",
-                                                         "stopped", "exited", "is down", "not active"});
-        const bool saysHealthy = containsAny(causeLower, {"running normally", "is healthy", "no problem",
-                                                          "working normally", "is running fine"});
-        const bool isActive = *active == "active";
-        const bool isBroken = *active == "failed" || *active == "inactive";
-        const std::string who = unit ? *unit : "the service";
-        // (v2) The cause must name the service it is about (E2-lite: "service failed with exit code 1").
-        if (unit) {
-            std::string stem = *unit;
-            if (stem.size() > 8 && stem.compare(stem.size() - 8, 8, ".service") == 0) stem.resize(stem.size() - 8);
-            std::string shortStem = stem.rfind("edgeagent-", 0) == 0 ? stem.substr(10) : stem;
-            if (causeLower.find(lower(stem)) == std::string::npos &&
-                causeLower.find(lower(shortStem)) == std::string::npos) {
-                addCheck(r, "names_service", "unspecific", "the cause does not name the service; it is " + *unit);
+    // 4. Services (v3). States come only from structured evidence the hypothesis cites:
+    // get_service_status, or a dependency entry of get_service_dependencies. Log lines are
+    // never evidence of a unit's state (they are text written by the service).
+    {
+        std::map<std::string, std::pair<std::string, std::string>> unitState;  // unit -> (active, sub)
+        bool serviceEvidence = false;
+        for (const Json* o : evidence) {
+            const std::string* tool = o->findString("tool");
+            const Json* d = o->find("data");
+            if (!tool || !d) continue;
+            if (*tool == "get_service_status") {
+                const std::string* unit = d->findString("service_id");
+                const std::string* active = d->findString("active_state");
+                const std::string* sub = d->findString("sub_state");
+                if (unit && active) unitState[*unit] = {*active, sub ? *sub : "?"};
+                serviceEvidence = true;
+            } else if (*tool == "get_service_dependencies") {
+                serviceEvidence = true;
+                const Json* deps = d->find("dependencies");
+                if (!deps || !deps->isArray()) continue;
+                for (const Json& dep : deps->items()) {
+                    const std::string* unit = dep.findString("unit");
+                    const std::string* active = dep.findString("active_state");
+                    const std::string* sub = dep.findString("sub_state");
+                    if (unit && active && !unitState.count(*unit)) unitState[*unit] = {*active, sub ? *sub : "?"};
+                }
+            } else if (*tool == "get_service_logs") {
+                serviceEvidence = true;
             }
         }
-        if (saysBroken && isActive) {
-            addCheck(r, "service_state", "fail", "the cause says " + who + " failed/stopped, but evidence shows " + state);
-        } else if (saysHealthy && isBroken) {
-            addCheck(r, "service_state", "fail", "the cause says " + who + " is healthy, but evidence shows " + state);
-        } else if (saysBroken || saysHealthy) {
-            addCheck(r, "service_state", "pass", "the cause agrees with " + who + " state " + state);
+        // Units the cause names: full name or "edgeagent-..." stem, any "<name>.service" token,
+        // and the short stem ("demo-backend") unless it is also a process name in the evidence
+        // (then "process 'demo-worker'" is about the process, not the unit).
+        std::set<std::string> namedUnits;
+        for (const std::string& u : allowListedUnits()) {
+            std::string stem = u.size() > 8 ? u.substr(0, u.size() - 8) : u;
+            const std::string shortStem = stem.rfind("edgeagent-", 0) == 0 ? stem.substr(10) : stem;
+            const bool shortIsProcess =
+                std::any_of(procs.begin(), procs.end(), [&](const Proc& p) { return p.comm == shortStem; });
+            if (firstMention(causeLower, lower(u)) != std::string::npos ||
+                firstMention(causeLower, lower(stem)) != std::string::npos ||
+                (!shortIsProcess && firstMention(causeLower, lower(shortStem)) != std::string::npos)) {
+                namedUnits.insert(u);
+            }
+        }
+        for (size_t pos = causeLower.find(".service"); pos != std::string::npos;
+             pos = causeLower.find(".service", pos + 8)) {
+            size_t b = pos;
+            while (b > 0 && (std::isalnum(static_cast<unsigned char>(causeLower[b - 1])) || causeLower[b - 1] == '-' ||
+                             causeLower[b - 1] == '_' || causeLower[b - 1] == '@' || causeLower[b - 1] == ':')) {
+                --b;
+            }
+            if (b < pos) {
+                const std::string token = cause.substr(b, pos + 8 - b);
+                bool known = false;
+                for (const auto& u : namedUnits) known = known || lower(u) == lower(token);
+                if (!known) namedUnits.insert(token);
+            }
+        }
+        const std::string* resource = event.findString("resource_id");
+        const std::string eventUnit = resource ? *resource : "";
+        const bool saysBroken = containsAny(causeLower, {"fail", "crash", "not running", "inactive", "dead",
+                                                         "stopped", "exited", "is down", "not active", "killed",
+                                                         "unavailable", "unreachable", "refused", "overheat"});
+        const bool saysHealthy = containsAny(causeLower, {"running normally", "is healthy", "no problem",
+                                                          "working normally", "is running fine"});
+        auto isBrokenState = [](const std::string& a) { return a == "failed" || a == "inactive"; };
+        bool otherNamed = false;
+        for (const auto& u : namedUnits) {
+            if (u == eventUnit) continue;
+            otherNamed = true;
+            auto it = unitState.find(u);
+            if (it == unitState.end()) {
+                addCheck(r, "unit_in_evidence", "unsupported",
+                         "the cause names " + u + ", but no cited get_service_status or get_service_dependencies "
+                         "evidence shows its state (log text is not evidence); inspect it or do not name it");
+                continue;
+            }
+            const std::string state = it->second.first + "/" + it->second.second;
+            if (saysBroken && !isBrokenState(it->second.first)) {
+                addCheck(r, "named_unit_state", "fail",
+                         "the cause blames " + u + ", but the evidence shows it " + state);
+            } else if (saysBroken) {
+                addCheck(r, "named_unit_state", "pass", u + " is " + state + " in the evidence");
+            }
+        }
+        // A cause about a process from the cited evidence is specific enough (dev run: "process
+        // 'demo-hog' (pid 9480) uses 200% of one CPU" was wrongly asked to name a service).
+        const bool namesProcess =
+            std::any_of(procs.begin(), procs.end(), [&](const Proc& p) { return mentions(cause, p.comm); });
+        if (serviceEvidence && namedUnits.empty() && !namesProcess) {
+            addCheck(r, "names_service", "unspecific",
+                     "the cause does not name the service" +
+                         (eventUnit.empty() || !unitState.count(eventUnit) ? std::string() : "; it is " + eventUnit));
+        }
+        // The event's own unit, when the cause is about it alone.
+        auto own = unitState.find(eventUnit);
+        if (own != unitState.end() && !otherNamed) {
+            const std::string state = own->second.first + "/" + own->second.second;
+            const bool isActive = own->second.first == "active";
+            if (saysBroken && isActive) {
+                addCheck(r, "service_state", "fail",
+                         "the cause says " + eventUnit + " failed/stopped, but evidence shows " + state);
+            } else if (saysHealthy && isBrokenState(own->second.first)) {
+                addCheck(r, "service_state", "fail",
+                         "the cause says " + eventUnit + " is healthy, but evidence shows " + state);
+            } else if (saysBroken || saysHealthy) {
+                addCheck(r, "service_state", "pass", "the cause agrees with " + eventUnit + " state " + state);
+            }
+        }
+        // A healthy claim about a broken unit that is not the event's.
+        for (const auto& u : namedUnits) {
+            auto it = unitState.find(u);
+            if (u == eventUnit || it == unitState.end() || namedUnits.size() != 1) continue;
+            if (saysHealthy && isBrokenState(it->second.first)) {
+                addCheck(r, "service_state", "fail",
+                         "the cause says " + u + " is healthy, but evidence shows " + it->second.first + "/" +
+                             it->second.second);
+            }
         }
     }
 
-    bool anyFail = false, anyUnspecific = false, anyPass = false;
+    bool anyFail = false, anyUnsupported = false, anyUnspecific = false, anyPass = false;
     for (const Json& c : r.checks.items()) {
         const std::string& res = c.findString("result") ? *c.findString("result") : "";
         anyFail = anyFail || res == "fail";
+        anyUnsupported = anyUnsupported || res == "unsupported";
         anyUnspecific = anyUnspecific || res == "unspecific";
         anyPass = anyPass || res == "pass";
     }
-    r.status = anyFail ? "contradicted" : anyUnspecific ? "unspecific" : anyPass ? "consistent" : "unverifiable";
+    r.status = anyFail          ? "contradicted"
+               : anyUnsupported ? "unsupported"
+               : anyUnspecific  ? "unspecific"
+               : anyPass        ? "consistent"
+                                : "unverifiable";
     return r;
 }
 
@@ -379,6 +521,23 @@ Json observedFacts(const Json& observations) {
             if (const Json* s = d->find("exec_main_status")) t += ", exit status " + std::to_string(s->asInt());
             if (const Json* n = d->find("restarts")) t += ", " + std::to_string(n->asInt()) + " restarts";
             fact(*id, t + ")");
+        }
+        if (*tool == "get_service_dependencies") {
+            const Json* deps = d->find("dependencies");
+            std::string t = "declared service dependencies of " +
+                            (d->findString("service_id") ? *d->findString("service_id") : std::string("?")) + ":";
+            if (!deps || deps->items().empty()) t += " none";
+            for (const Json& dep : deps ? deps->items() : std::vector<Json>{}) {
+                const auto g = [&](const char* k) { return dep.findString(k) ? *dep.findString(k) : std::string("?"); };
+                t += " " + g("unit") + " (" + g("relation") + ") " + g("active_state") + "/" + g("sub_state");
+            }
+            fact(*id, t);
+        }
+        if (*tool == "get_service_logs") {
+            const Json* lines = d->find("lines");
+            fact(*id, std::to_string(lines ? lines->items().size() : 0) + " journal lines of " +
+                          (d->findString("service_id") ? *d->findString("service_id") : std::string("?")) +
+                          " (untrusted text, not quoted here)");
         }
     }
     return facts;

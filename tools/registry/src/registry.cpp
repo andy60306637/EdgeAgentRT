@@ -7,8 +7,10 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cerrno>
 #include <cstring>
+#include <sstream>
 
 #include "edgeagent/ipc/frame.hpp"
 #include "edgeagent/resource/snapshot.hpp"
@@ -25,9 +27,13 @@ std::vector<ToolSpec> makeSpecs() {
     v.push_back({"get_process_stats",
                  {{"sort_by", Kind::kEnum, 0, 0, {"cpu", "rss"}, 0}, {"limit", Kind::kInt, 1, 10, {}, 0}},
                  false});
-    v.push_back({"get_service_status",
-                 {{"service_id", Kind::kEnum, 0, 0,
-                   {"edgeagent-demo-worker.service", "systemd-networkd.service", "nvfancontrol.service"}, 0}},
+    // M3 (schema v2): demo-backend joins the allow-list; dependencies and logs of the same units.
+    const std::vector<std::string> units = {"edgeagent-demo-worker.service", "edgeagent-demo-backend.service",
+                                            "systemd-networkd.service", "nvfancontrol.service"};
+    v.push_back({"get_service_status", {{"service_id", Kind::kEnum, 0, 0, units, 0}}, false});
+    v.push_back({"get_service_dependencies", {{"service_id", Kind::kEnum, 0, 0, units, 0}}, false});
+    v.push_back({"get_service_logs",
+                 {{"service_id", Kind::kEnum, 0, 0, units, 0}, {"lines", Kind::kInt, 1, 30, {}, 0}},
                  false});
     v.push_back({"no_tool", {{"reason", Kind::kString, 0, 0, {}, 200}}, true});
     return v;
@@ -173,28 +179,140 @@ CommandResult runCapture(const std::vector<std::string>& argv, int64_t deadlineM
     return r;
 }
 
+namespace {
+
+// Maps a finished command to a failed ToolResult, or returns false when it succeeded.
+bool commandFailed(const CommandResult& c, const char* what, ToolResult& r) {
+    if (!c.error.empty()) {
+        r.error = c.error;
+        return true;
+    }
+    if (c.cancelled) {
+        r = cancelledResult();
+        return true;
+    }
+    if (c.timed_out) {
+        r.status = "timeout";
+        r.error = std::string(what) + " did not answer before the deadline";
+        return true;
+    }
+    if (!c.exited || c.exit_code != 0) {
+        r.status = c.exited && c.exit_code == 127 ? "unsupported" : "error";
+        r.error = std::string(what) + " failed";
+        return true;
+    }
+    return false;
+}
+
+bool isUnitName(const std::string& s) {
+    if (s.empty() || s.size() > 128) return false;
+    return std::all_of(s.begin(), s.end(), [](unsigned char c) {
+        return std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '@' || c == ':' || c == '\\';
+    });
+}
+
+bool endsWith(const std::string& s, const char* suffix) {
+    const std::size_t n = std::strlen(suffix);
+    return s.size() >= n && s.compare(s.size() - n, n, suffix) == 0;
+}
+
+Json unitStateJson(const UnitProps& p) {
+    Json j = Json::object();
+    static const std::pair<const char*, const char*> names[] = {
+        {"LoadState", "load_state"}, {"ActiveState", "active_state"}, {"SubState", "sub_state"},
+        {"Result", "result"},        {"ExecMainStatus", "exec_main_status"}, {"NRestarts", "restarts"}};
+    for (const auto& n : names) {
+        auto it = p.find(n.first);
+        if (it == p.end()) continue;
+        const std::string& value = it->second;
+        const bool numeric = !value.empty() && value.size() < 12 && std::all_of(value.begin(), value.end(), ::isdigit);
+        if (numeric && (std::strcmp(n.first, "ExecMainStatus") == 0 || std::strcmp(n.first, "NRestarts") == 0)) {
+            j.set(n.second, Json::integer(std::stoll(value)));
+        } else {
+            j.set(n.second, Json::string(value));
+        }
+    }
+    return j;
+}
+
+// One journal line as evidence: control characters become spaces, at most kMaxLogLine
+// bytes (cut on a UTF-8 boundary). The content stays untrusted text.
+constexpr std::size_t kMaxLogLine = 200;
+std::string cleanLogLine(const std::string& in) {
+    std::string out;
+    for (char ch : in) {
+        const auto c = static_cast<unsigned char>(ch);
+        out.push_back(c < 0x20 || c == 0x7f ? ' ' : ch);
+    }
+    if (out.size() > kMaxLogLine) {
+        std::size_t cut = kMaxLogLine;
+        while (cut > 0 && (static_cast<unsigned char>(out[cut]) & 0xC0) == 0x80) --cut;
+        out.resize(cut);
+        out += "...";
+    }
+    return out;
+}
+
+bool wordChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.'; }
+
+bool mentionsWord(const std::string& text, const std::string& word) {
+    for (std::size_t pos = text.find(word); pos != std::string::npos; pos = text.find(word, pos + 1)) {
+        const std::size_t end = pos + word.size();
+        const bool left = pos == 0 || !wordChar(text[pos - 1]);
+        // A trailing '.' ends a sentence; it does not extend the name.
+        const bool right = end >= text.size() || !wordChar(text[end]) ||
+                           (text[end] == '.' && (end + 1 >= text.size() || !wordChar(text[end + 1])));
+        if (left && right) return true;
+    }
+    return false;
+}
+
+// Allow-listed units (other than `self`) that the log lines name: full name, "edgeagent-..."
+// stem or short stem. A parsed lead for the reader, not a statement about those units.
+Json mentionedUnits(const Json& lines, const std::string& self) {
+    Json out = Json::array();
+    for (const std::string& u : allowListedServices()) {
+        if (u == self) continue;
+        const std::string stem = endsWith(u, ".service") ? u.substr(0, u.size() - 8) : u;
+        const std::string shortStem = stem.rfind("edgeagent-", 0) == 0 ? stem.substr(10) : stem;
+        bool found = false;
+        for (const Json& l : lines.items()) {
+            const std::string& t = l.asString();
+            found = found || mentionsWord(t, u) || mentionsWord(t, stem) || mentionsWord(t, shortStem);
+        }
+        if (found) out.push(Json::string(u));
+    }
+    return out;
+}
+
+}  // namespace
+
+std::vector<UnitProps> parseSystemctlShow(const std::string& out) {
+    std::vector<UnitProps> units;
+    UnitProps cur;
+    std::istringstream in(out);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty()) {
+            if (!cur.empty()) units.push_back(std::move(cur));
+            cur.clear();
+            continue;
+        }
+        const std::size_t eq = line.find('=');
+        if (eq != std::string::npos) cur[line.substr(0, eq)] = line.substr(eq + 1);
+    }
+    if (!cur.empty()) units.push_back(std::move(cur));
+    return units;
+}
+
 ToolResult SystemctlQuery::query(const std::string& unit, int64_t deadlineMs) {
     ToolResult r;
     const std::vector<std::string> argv = {systemctl_, "show", unit, "--no-pager",
                                            "-p", "LoadState",  "-p", "ActiveState", "-p", "SubState",
                                            "-p", "Result",     "-p", "ExecMainStatus", "-p", "NRestarts"};
     const CommandResult c = runCapture(argv, deadlineMs, cancel_, 8192);
-    if (!c.error.empty()) {
-        r.error = c.error;
-        return r;
-    }
-    if (c.cancelled) return cancelledResult();
-    if (c.timed_out) {
-        r.status = "timeout";
-        r.error = "systemctl did not answer before the deadline";
-        return r;
-    }
+    if (commandFailed(c, "systemctl", r)) return r;
     const std::string& out = c.out;
-    if (!c.exited || c.exit_code != 0) {
-        r.status = c.exited && c.exit_code == 127 ? "unsupported" : "error";
-        r.error = "systemctl failed";
-        return r;
-    }
     r.data = Json::object();
     r.data.set("service_id", Json::string(unit));
     size_t start = 0;
@@ -224,6 +342,113 @@ ToolResult SystemctlQuery::query(const std::string& unit, int64_t deadlineMs) {
     return r;
 }
 
+ToolResult SystemctlQuery::dependencies(const std::string& unit, int64_t deadlineMs) {
+    ToolResult r;
+    static const char* kRelations[] = {"Requires", "Requisite", "BindsTo", "Wants", "PartOf"};
+    std::vector<std::string> argv = {systemctl_, "show", unit, "--no-pager"};
+    for (const char* rel : kRelations) {
+        argv.push_back("-p");
+        argv.push_back(rel);
+    }
+    CommandResult c = runCapture(argv, deadlineMs, cancel_, 16384);
+    if (commandFailed(c, "systemctl", r)) return r;
+    const auto blocks = parseSystemctlShow(c.out);
+    // Declared service dependencies, in relation order, without duplicates. Targets, slices
+    // and sockets are left out: every unit has some (sysinit.target, system.slice).
+    std::vector<std::pair<std::string, std::string>> deps;  // unit, relation
+    bool truncated = false;
+    if (!blocks.empty()) {
+        for (const char* rel : kRelations) {
+            auto it = blocks.front().find(rel);
+            if (it == blocks.front().end()) continue;
+            std::size_t pos = 0;
+            const std::string& list = it->second;
+            while (pos < list.size()) {
+                std::size_t end = list.find(' ', pos);
+                if (end == std::string::npos) end = list.size();
+                const std::string dep = list.substr(pos, end - pos);
+                pos = end + 1;
+                if (dep.empty() || dep == unit || !endsWith(dep, ".service") || !isUnitName(dep)) continue;
+                if (std::any_of(deps.begin(), deps.end(), [&](const auto& d) { return d.first == dep; })) continue;
+                if (deps.size() >= kMaxDependencies) {
+                    truncated = true;
+                    continue;
+                }
+                std::string relation = rel;
+                std::transform(relation.begin(), relation.end(), relation.begin(), ::tolower);
+                deps.emplace_back(dep, relation);
+            }
+        }
+    }
+    Json list = Json::array();
+    if (!deps.empty()) {
+        std::vector<std::string> show = {systemctl_, "show", "--no-pager"};
+        for (const char* p : {"Id", "LoadState", "ActiveState", "SubState", "Result", "ExecMainStatus", "NRestarts"}) {
+            show.push_back("-p");
+            show.push_back(p);
+        }
+        for (const auto& d : deps) show.push_back(d.first);
+        c = runCapture(show, deadlineMs, cancel_, 32768);
+        if (commandFailed(c, "systemctl", r)) return r;
+        const auto states = parseSystemctlShow(c.out);
+        for (const auto& d : deps) {
+            Json e = Json::object();
+            e.set("unit", Json::string(d.first));
+            e.set("relation", Json::string(d.second));
+            for (const auto& st : states) {
+                auto id = st.find("Id");
+                if (id == st.end() || id->second != d.first) continue;
+                const Json state = unitStateJson(st);  // keep alive: members() refers into it
+                for (const auto& m : state.members()) e.set(m.first, m.second);
+            }
+            list.push(std::move(e));
+        }
+    }
+    r.data = Json::object();
+    r.data.set("service_id", Json::string(unit));
+    r.data.set("dependencies", std::move(list));
+    if (truncated) r.data.set("truncated", Json::boolean(true));
+    r.status = "ok";
+    return r;
+}
+
+ToolResult SystemctlQuery::logs(const std::string& unit, int lines, int64_t deadlineMs) {
+    ToolResult r;
+    // Only the current or last run: its InvocationID selects the service's own output
+    // (_SYSTEMD_INVOCATION_ID) and systemd's messages about it (INVOCATION_ID). Older runs
+    // of the same unit name are not this failure's evidence.
+    CommandResult c = runCapture({systemctl_, "show", unit, "--no-pager", "-p", "InvocationID", "--value"},
+                                 deadlineMs, cancel_, 256);
+    if (commandFailed(c, "systemctl", r)) return r;
+    std::string inv = c.out;
+    while (!inv.empty() && (inv.back() == '\n' || inv.back() == ' ')) inv.pop_back();
+    r.data = Json::object();
+    r.data.set("service_id", Json::string(unit));
+    r.data.set("untrusted", Json::boolean(true));
+    Json out = Json::array();
+    const bool validId = inv.size() == 32 && std::all_of(inv.begin(), inv.end(), ::isxdigit);
+    if (validId) {
+        r.data.set("invocation_id", Json::string(inv));
+        c = runCapture({journalctl_, "--no-pager", "-q", "-o", "cat", "-n", std::to_string(lines),
+                        "_SYSTEMD_INVOCATION_ID=" + inv, "+", "INVOCATION_ID=" + inv},
+                       deadlineMs, cancel_, 32768);
+        if (commandFailed(c, "journalctl", r)) return r;
+        std::size_t start = 0;
+        while (start < c.out.size() && out.items().size() < static_cast<std::size_t>(lines)) {
+            std::size_t end = c.out.find('\n', start);
+            if (end == std::string::npos) end = c.out.size();
+            out.push(Json::string(cleanLogLine(c.out.substr(start, end - start))));
+            start = end + 1;
+        }
+    } else {
+        r.data.set("note", Json::string("the unit has no recorded run"));
+    }
+    r.data.set("mentioned_units", mentionedUnits(out, unit));
+    r.data.set("lines", std::move(out));
+    r.status = "ok";
+    return r;
+}
+
 ToolResult ToolExecutor::run(const std::string& tool, const Json& arguments, int64_t deadlineMs) {
     if (tool == "get_system_snapshot") {
         return systemSnapshot(arguments.find("sample_ms")->asInt(), deadlineMs);
@@ -239,6 +464,18 @@ ToolResult ToolExecutor::run(const std::string& tool, const Json& arguments, int
             return r;
         }
         return services_->query(arguments.find("service_id")->asString(), deadlineMs);
+    }
+    if (tool == "get_service_dependencies" || tool == "get_service_logs") {
+        if (!services_) {
+            ToolResult r;
+            r.status = "unsupported";
+            r.error = "no service query backend";
+            return r;
+        }
+        const std::string& unit = arguments.find("service_id")->asString();
+        return tool == "get_service_logs"
+                   ? services_->logs(unit, static_cast<int>(arguments.find("lines")->asInt()), deadlineMs)
+                   : services_->dependencies(unit, deadlineMs);
     }
     ToolResult r;
     r.error = "tool has no executor: " + tool;

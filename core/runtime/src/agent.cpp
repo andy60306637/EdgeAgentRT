@@ -104,7 +104,7 @@ Agent::Agent(AgentConfig config, Tracer& tracer, const ipc::CancelToken* cancel)
     : config_(std::move(config)),
       tracer_(tracer),
       cancel_(cancel),
-      services_(config_.systemctl, cancel),
+      services_(config_.systemctl, cancel, config_.journalctl),
       tools_(config_.procRoot, &services_, cancel) {
     timespec ts{};
     clock_gettime(CLOCK_REALTIME, &ts);

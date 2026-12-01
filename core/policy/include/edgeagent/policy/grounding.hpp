@@ -11,6 +11,8 @@
 // These checks are deterministic and deliberately conservative: they only
 // flag what the cited evidence can decide, and say "unverifiable" otherwise.
 //   contradicted - a check found the claim inconsistent with the cited evidence
+//   unsupported  - (v3) the claim names a unit whose state no cited structured evidence shows
+//                  (log lines do not count: they are text written by the service)
 //   unspecific   - the evidence names a dominant culprit and the claim names none
 //   consistent   - at least one check passed and none failed
 //   unverifiable - no check applied
@@ -22,9 +24,14 @@
 
 namespace edgeagent::policy {
 
+// v3 additions (M3): the agent's own processes (llama-server, agentd) may not be the
+// subject of a CPU/memory cause while another process is in the evidence; every unit a
+// cause names must have its state in cited get_service_status/get_service_dependencies
+// evidence; blaming a unit the evidence shows active is a contradiction.
+
 struct GroundingResult {
     std::string status = "unverifiable";
-    Json checks = Json::array();  // [{check, result: pass|fail|unspecific, detail}]
+    Json checks = Json::array();  // [{check, result: pass|fail|unsupported|unspecific, detail}]
     std::string summary;          // first failing check's detail (for rejection feedback)
 };
 

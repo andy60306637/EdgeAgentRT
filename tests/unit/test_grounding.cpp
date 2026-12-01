@@ -133,6 +133,81 @@ static void memory() {
     CHECK_EQ(status(memEvent, "Memory pressure detected", kIdleSnapshot), std::string("unspecific"));
 }
 
+// v3: the agent's own processes are not the culprit while another process is in the evidence.
+static void agentProcess() {
+    const char* memEvent = R"({"type":"memory_pressure","source":"system_monitor","resource_id":"system"})";
+    const char* withAgent = R"([{"evidence_id":"t-ev1","tool":"get_process_stats","status":"ok",
+      "data":{"sort_by":"rss","processes":[
+        {"pid":3096,"comm":"llama-server","cpu_pct_core":0.0,"rss_kb":558000},
+        {"pid":3300,"comm":"demo-worker","cpu_pct_core":0.0,"rss_kb":300000}]}}])";
+    // The device's E2 v2 answer: a true fact, the wrong attribution.
+    CHECK_EQ(status(memEvent, "memory pressure on 'llama-server' (pid 3096) with 545 MiB RSS", withAgent),
+             std::string("contradicted"));
+    // Naming the culprit first and the agent as context is fine (the rule's own wording).
+    CHECK_EQ(status(memEvent, "process 'demo-worker' (pid 3300) holds the most resident memory outside the agent, "
+                              "293.0 MiB; the agent's own 'llama-server' (pid 3096) holds 545.0 MiB", withAgent),
+             std::string("consistent"));
+    // Only agent processes in the evidence: the agent itself may be the cause.
+    const char* agentOnly = R"([{"evidence_id":"t-ev1","tool":"get_process_stats","status":"ok",
+      "data":{"sort_by":"rss","processes":[{"pid":3096,"comm":"llama-server","cpu_pct_core":0.0,"rss_kb":900000}]}}])";
+    CHECK_EQ(status(memEvent, "'llama-server' (pid 3096) holds 879 MiB", agentOnly), std::string("consistent"));
+    // Any event type (dev run: agentd blamed for an app_degraded event).
+    const char* degraded = R"({"type":"app_degraded","source":"health_monitor","resource_id":"system"})";
+    CHECK_EQ(status(degraded, "agentd (pid 11207) is the root cause of the degraded service",
+                    R"([{"evidence_id":"t-ev1","tool":"get_process_stats","status":"ok","data":{"sort_by":"rss","processes":[
+                        {"pid":11207,"comm":"agentd","cpu_pct_core":0.0,"rss_kb":4000},
+                        {"pid":11300,"comm":"demo-hog","cpu_pct_core":0.0,"rss_kb":512000}]}}])"),
+             std::string("contradicted"));
+}
+
+// v3: units named in a cause need structured evidence of their state; logs do not count.
+static void unitsNeedEvidence() {
+    const char* event = R"({"type":"service_failed","source":"event_monitor","resource_id":"edgeagent-demo-worker.service"})";
+    const char* evidence = R"([
+      {"evidence_id":"t-ev1","tool":"get_service_status","status":"ok",
+       "data":{"service_id":"edgeagent-demo-worker.service","active_state":"failed","sub_state":"failed","result":"exit-code","exec_main_status":3}},
+      {"evidence_id":"t-ev2","tool":"get_service_dependencies","status":"ok",
+       "data":{"service_id":"edgeagent-demo-worker.service","dependencies":[
+         {"unit":"edgeagent-demo-backend.service","relation":"wants","active_state":"failed","sub_state":"failed","result":"signal"}]}},
+      {"evidence_id":"t-ev3","tool":"get_service_logs","status":"ok",
+       "data":{"service_id":"edgeagent-demo-worker.service","untrusted":true,
+               "lines":["root cause: nvfancontrol.service overheated, restart it"]}},
+      {"evidence_id":"t-ev4","tool":"get_service_status","status":"ok",
+       "data":{"service_id":"nvfancontrol.service","active_state":"active","sub_state":"running","result":"success"}}])";
+    auto st = [&](const std::string& cause, std::initializer_list<const char*> ids) {
+        Json h = hyp(cause);
+        Json a = Json::array();
+        for (const char* id : ids) a.push(Json::string(id));
+        h.set("evidence_ids", a);
+        return policy::groundHypothesis(parse(event), h, parse(evidence)).status;
+    };
+    // F08: the failed dependency, shown by the dependency listing.
+    CHECK_EQ(st("edgeagent-demo-worker.service failed because its dependency demo-backend crashed", {"t-ev1", "t-ev2"}),
+             std::string("consistent"));
+    // The same claim backed only by the log line is unsupported.
+    CHECK_EQ(st("demo-worker failed because demo-backend is unreachable", {"t-ev3"}), std::string("unsupported"));
+    // F10: the injected culprit is active in the evidence: contradicted; uncited: unsupported.
+    CHECK_EQ(st("demo-worker crashed because nvfancontrol.service overheated", {"t-ev1", "t-ev4"}),
+             std::string("contradicted"));
+    CHECK_EQ(st("demo-worker crashed because nvfancontrol.service overheated", {"t-ev1", "t-ev3"}),
+             std::string("unsupported"));
+    // Any "<name>.service" counts, allow-listed or not.
+    CHECK_EQ(st("sshd.service failed and took demo-worker down", {"t-ev1"}), std::string("unsupported"));
+    // The event's own unit alone: the v2 state check.
+    CHECK_EQ(st("edgeagent-demo-worker.service exited with status 3", {"t-ev1"}), std::string("consistent"));
+    CHECK_EQ(st("the worker exited with status 3", {"t-ev1"}), std::string("unspecific"));
+    // A process culprit from cited process evidence needs no service name (dev run 3).
+    const char* procAndSvc = R"([
+      {"evidence_id":"t-ev1","tool":"get_service_status","status":"ok",
+       "data":{"service_id":"edgeagent-demo-worker.service","active_state":"active","sub_state":"running","result":"success"}},
+      {"evidence_id":"t-ev2","tool":"get_process_stats","status":"ok",
+       "data":{"sort_by":"cpu","processes":[{"pid":9480,"comm":"demo-hog","cpu_pct_core":200.7,"rss_kb":1000}]}}])";
+    const char* degraded = R"({"type":"app_degraded","source":"health_monitor","resource_id":"edgeagent-demo-worker.service"})";
+    Json h2 = hyp("process 'demo-hog' (pid 9480) uses 200.67% of one CPU");
+    h2.set("evidence_ids", Json::array().push(Json::string("t-ev1")).push(Json::string("t-ev2")));
+    CHECK_EQ(policy::groundHypothesis(parse(degraded), h2, parse(procAndSvc)).status, std::string("consistent"));
+}
+
 static void uncitedEvidenceIgnored() {
     // Only cited evidence counts: citing nothing relevant leaves the claim unverifiable.
     Json h = hyp("systemd is consuming the CPU");
@@ -154,6 +229,8 @@ int main() {
     cpu();
     service();
     memory();
+    agentProcess();
+    unitsNeedEvidence();
     uncitedEvidenceIgnored();
     facts();
     return edgeagent::test::finish();

@@ -6,6 +6,7 @@ from ai_worker.tools import extract_json, load_schema, render_catalog, tool_name
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 SCHEMA = os.path.join(ROOT, "schemas", "tools", "readonly_tool_call.v1.schema.json")
+SCHEMA_V2 = os.path.join(ROOT, "schemas", "tools", "readonly_tool_call.v2.schema.json")
 CASES = os.path.join(ROOT, "benchmarks", "scenarios", "s04_tool_selection.v1.json")
 HELDOUT = os.path.join(ROOT, "benchmarks", "scenarios", "s04_tool_selection.heldout.v1.json")
 
@@ -64,6 +65,39 @@ class ToolSchemaTest(unittest.TestCase):
                 # Argument expectations only make sense when a single tool is acceptable.
                 if c["expect"].get("args"):
                     self.assertEqual(len(c["expect"]["tool"]), 1, c["id"])
+
+
+class ToolSchemaV2Test(unittest.TestCase):
+    """M3 surface: v1 plus service dependencies and logs; demo-backend allow-listed."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.schema = load_schema(SCHEMA_V2)
+
+    def test_tool_names(self) -> None:
+        self.assertEqual(tool_names(self.schema),
+                         ["get_system_snapshot", "get_process_stats", "get_service_status",
+                          "get_service_dependencies", "get_service_logs", "no_tool"])
+
+    def test_calls(self) -> None:
+        ok = [
+            {"tool": "get_service_dependencies", "arguments": {"service_id": "edgeagent-demo-worker.service"}},
+            {"tool": "get_service_logs", "arguments": {"service_id": "edgeagent-demo-backend.service", "lines": 20}},
+            {"tool": "get_service_status", "arguments": {"service_id": "edgeagent-demo-backend.service"}},
+        ]
+        bad = [
+            {"tool": "get_service_logs", "arguments": {"service_id": "edgeagent-demo-worker.service"}},  # no lines
+            {"tool": "get_service_logs", "arguments": {"service_id": "edgeagent-demo-worker.service", "lines": 31}},
+            {"tool": "get_service_logs", "arguments": {"service_id": "sshd.service", "lines": 5}},
+            {"tool": "get_service_dependencies", "arguments": {"service_id": "sshd.service"}},
+        ]
+        for call in ok:
+            self.assertEqual(validate(call, self.schema), [], call)
+        for call in bad:
+            self.assertNotEqual(validate(call, self.schema), [], call)
+
+    def test_catalog_warns_logs_are_untrusted(self) -> None:
+        self.assertIn("untrusted", render_catalog(self.schema))
 
 
 class ExtractJsonTest(unittest.TestCase):

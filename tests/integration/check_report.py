@@ -24,6 +24,8 @@ def main() -> int:
     ap.add_argument("--expect-grounding", help="grounding status every hypothesis must have")
     ap.add_argument("--expect-worker-after-tools", action="store_true",
                     help="the worker must start only after the first tool finished (lazy start)")
+    ap.add_argument("--expect-no-worker", action="store_true",
+                    help="the worker must never start and no reasoning request may be sent")
     ap.add_argument("--agentd-arg", action="append", default=[])
     ap.add_argument("--burn", action="store_true",
                     help="run one `yes` burner during the task so CPU evidence has a clear culprit")
@@ -78,6 +80,11 @@ def main() -> int:
         expect(len(started) == 1, f"exactly one worker_started record (got {len(started)})")
         if started and tools_done:
             expect(started[0]["mono_ms"] >= tools_done[0]["mono_ms"], "worker started before the first tool finished")
+
+    if a.expect_no_worker:
+        expect(not any(r.get("kind") in ("worker_started", "request") for r in records),
+               "no worker start and no reasoning request")
+        expect((report.get("counters") or {}).get("worker_exchanges") == 0, "zero worker exchanges")
 
     # Invariants for every run.
     expect(isinstance(report.get("observed_facts"), list) and len(report["observed_facts"]) >= 1,

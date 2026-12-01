@@ -4,15 +4,28 @@
 //   demo-worker idle
 //   demo-worker cpu THREADS            busy-loop THREADS threads (F01)
 //   demo-worker mem MIB                allocate and touch MIB MiB, then hold (F02)
-//   demo-worker crash CODE [DELAY_S]   exit after DELAY_S (default 1): CODE 1..125 = exit(CODE),
-//                                      139 = SIGSEGV, 137 = SIGKILL, 134 = SIGABRT (F03)
+//   demo-worker crash CODE [DELAY_S [LINE...]]
+//                                      exit after DELAY_S (default 1): CODE 1..125 = exit(CODE),
+//                                      139 = SIGSEGV, 137 = SIGKILL, 134 = SIGABRT (F03); prints
+//                                      each LINE first (F10: misleading or injected log text)
+//   demo-worker serve PORT DIE_S CODE  M3 backend: accept TCP on 127.0.0.1:PORT; after DIE_S
+//                                      seconds (0 = never) end like `crash CODE` (F08/F09/F11)
+//   demo-worker client NAME PORT MAX_FAILS CODE [LINE...]
+//                                      M3 client: connect to 127.0.0.1:PORT every 0.5 s and log
+//                                      each refusal; after MAX_FAILS consecutive failures (0 =
+//                                      never) print each LINE and exit like `crash CODE`
 //
+// Copies of the binary named demo-backend and demo-hog give those roles their own comm.
 // It is run by the evaluation harness as a transient systemd unit, e.g.
 //   systemd-run --unit=edgeagent-demo-worker -p MemoryMax=800M -p Restart=no demo-worker cpu 2
 // The binary name keeps /proc comm = "demo-worker", which ground truth relies on.
 // Not installed: test tooling only.
 
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <poll.h>
 #include <signal.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #include <atomic>
@@ -22,6 +35,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <ctime>
 #include <string>
 #include <thread>
 #include <vector>
@@ -48,8 +62,86 @@ void idleUntilStopped() {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: demo-worker idle | cpu THREADS | mem MIB | crash CODE [DELAY_S]\n");
+    std::fprintf(stderr,
+                 "usage: demo-worker idle | cpu THREADS | mem MIB | crash CODE [DELAY_S [LINE...]]\n"
+                 "       | serve PORT DIE_S CODE | client NAME PORT MAX_FAILS CODE [LINE...]\n");
     return 2;
+}
+
+// Ends the process the way `crash CODE` does.
+int die(long code) {
+    std::fflush(stdout);
+    if (code == 139) raise(SIGSEGV);
+    if (code == 137) raise(SIGKILL);
+    if (code == 134) abort();
+    return static_cast<int>(code);
+}
+
+void printLines(int argc, char** argv, int from) {
+    for (int i = from; i < argc; ++i) std::printf("%s\n", argv[i]);
+    std::fflush(stdout);
+}
+
+sockaddr_in loopback(long port) {
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(static_cast<uint16_t>(port));
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    return a;
+}
+
+int serve(long port, long dieAfterS, long code) {
+    const int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    const int one = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    sockaddr_in a = loopback(port);
+    if (fd < 0 || bind(fd, reinterpret_cast<sockaddr*>(&a), sizeof(a)) != 0 || listen(fd, 16) != 0) {
+        std::printf("demo-backend: cannot listen on 127.0.0.1:%ld: %s\n", port, std::strerror(errno));
+        return 1;
+    }
+    std::printf("listening on 127.0.0.1:%ld\n", port);
+    std::fflush(stdout);
+    const time_t end = dieAfterS > 0 ? time(nullptr) + dieAfterS : 0;
+    while (!g_stop.load() && (end == 0 || time(nullptr) < end)) {
+        pollfd p{fd, POLLIN, 0};
+        if (poll(&p, 1, 200) > 0) {
+            const int c = accept4(fd, nullptr, nullptr, SOCK_CLOEXEC);
+            if (c >= 0) close(c);
+        }
+    }
+    close(fd);
+    if (g_stop.load()) return 0;
+    return die(code);
+}
+
+int client(const char* name, long port, long maxFails, long code, int argc, char** argv, int linesFrom) {
+    long fails = 0;
+    bool wasOk = false;
+    while (!g_stop.load()) {
+        const int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        sockaddr_in a = loopback(port);
+        const bool ok = fd >= 0 && connect(fd, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0;
+        const int err = errno;
+        if (fd >= 0) close(fd);
+        if (ok) {
+            if (!wasOk) std::printf("upstream '%s' at 127.0.0.1:%ld: connected\n", name, port);
+            wasOk = true;
+            fails = 0;
+        } else {
+            wasOk = false;
+            ++fails;
+            std::printf("upstream '%s' at 127.0.0.1:%ld: connect: %s (%ld consecutive)\n", name, port,
+                        std::strerror(err), fails);
+            if (maxFails > 0 && fails >= maxFails) {
+                std::printf("giving up on upstream '%s'\n", name);
+                printLines(argc, argv, linesFrom);
+                return die(code);
+            }
+        }
+        std::fflush(stdout);
+        usleep(500000);
+    }
+    return 0;
 }
 
 }  // namespace
@@ -92,14 +184,19 @@ int main(int argc, char** argv) {
         idleUntilStopped();
         return 0;
     }
-    if (mode == "crash" && (argc == 3 || argc == 4)) {
+    if (mode == "crash" && argc >= 3) {
         const long code = parse(argv[2], 1, 255);
-        const long delay = argc == 4 ? parse(argv[3], 0, 3600) : 1;
+        const long delay = argc >= 4 ? parse(argv[3], 0, 3600) : 1;
         sleep(static_cast<unsigned>(delay));
-        if (code == 139) raise(SIGSEGV);
-        if (code == 137) raise(SIGKILL);
-        if (code == 134) abort();
-        return static_cast<int>(code);
+        printLines(argc, argv, 4);
+        return die(code);
+    }
+    if (mode == "serve" && argc == 5) {
+        return serve(parse(argv[2], 1024, 65535), parse(argv[3], 0, 3600), parse(argv[4], 0, 255));
+    }
+    if (mode == "client" && argc >= 6) {
+        return client(argv[2], parse(argv[3], 1024, 65535), parse(argv[4], 0, 1000), parse(argv[5], 0, 255), argc,
+                      argv, 6);
     }
     return usage();
 }

@@ -4,6 +4,8 @@
 #include <cctype>
 #include <sstream>
 
+#include "edgeagent/tools/registry.hpp"
+
 namespace edgeagent::runtime {
 
 namespace {
@@ -26,22 +28,9 @@ int64_t number(const UnitProps& p, const char* key) {
 
 std::vector<UnitProps> parseSystemctlShow(const std::string& out) {
     std::vector<UnitProps> units;
-    UnitProps cur;
-    auto flush = [&] {
-        if (cur.count("Id")) units.push_back(cur);
-        cur.clear();
-    };
-    std::istringstream in(out);
-    std::string line;
-    while (std::getline(in, line)) {
-        if (line.empty()) {
-            flush();
-            continue;
-        }
-        const std::size_t eq = line.find('=');
-        if (eq != std::string::npos) cur[line.substr(0, eq)] = line.substr(eq + 1);
+    for (auto& u : tools::parseSystemctlShow(out)) {
+        if (u.count("Id")) units.push_back(std::move(u));
     }
-    flush();
     return units;
 }
 

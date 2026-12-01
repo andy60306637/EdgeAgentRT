@@ -197,7 +197,17 @@ bool memoryDiagnosis(const Observation& o, Json& hyps) {
     return true;
 }
 
-bool serviceDiagnosis(const Observation& o, Json& hyps) {
+// A declared dependency that is down: failed, or stopped with a non-success result.
+bool dependencyDown(const Json& dep) {
+    const std::string* active = dep.findString("active_state");
+    const std::string* result = dep.findString("result");
+    if (!active) return false;
+    return *active == "failed" || (*active == "inactive" && result && !result->empty() && *result != "success");
+}
+
+// Returns whether the state explains the failure (complete). An exit-code failure with no
+// failed dependency only shows the symptom: why the process exited is not in the state.
+bool serviceDiagnosis(const Observation& o, const Observation* deps, Json& hyps) {
     const auto get = [&](const char* k) {
         const std::string* s = o.result.data.findString(k);
         return s ? *s : std::string("?");
@@ -209,59 +219,157 @@ bool serviceDiagnosis(const Observation& o, Json& hyps) {
     if (status && status->isInt()) cause += ", exit status " + std::to_string(status->asInt());
     if (restarts && restarts->isInt()) cause += ", " + std::to_string(restarts->asInt()) + " restarts";
     cause += ")";
-    hyps.push(hypothesis(cause, get("active_state") == "active" ? "low" : "medium", {o.evidence_id}, {"service logs"}));
-    return true;
+    const bool active = get("active_state") == "active";
+    // M3: a failed declared dependency is the more specific cause.
+    if (deps && !active) {
+        const Json* list = deps->result.data.find("dependencies");
+        for (const Json& d : list && list->isArray() ? list->items() : std::vector<Json>{}) {
+            if (!dependencyDown(d)) continue;
+            const auto dg = [&](const char* k) { return d.findString(k) ? *d.findString(k) : std::string("?"); };
+            std::string dep = "; its dependency " + dg("unit") + " (" + dg("relation") + ") is " + dg("active_state") +
+                              "/" + dg("sub_state") + " (result " + dg("result");
+            if (const Json* ds = d.find("exec_main_status"); ds && ds->isInt()) {
+                dep += ", exit status " + std::to_string(ds->asInt());
+            }
+            hyps.push(hypothesis(cause + dep + ")", "medium", {o.evidence_id, deps->evidence_id},
+                                 {"the dependency's own logs"}));
+            return true;
+        }
+    }
+    const std::string result = get("result");
+    const bool selfExplained = active || result == "signal" || result == "core-dump" || result == "watchdog" ||
+                               result == "oom-kill" || result == "timeout" || result == "start-limit-hit";
+    hyps.push(hypothesis(cause, active ? "low" : "medium", {o.evidence_id},
+                         {selfExplained ? "service logs" : "why the process exited (service logs)"}));
+    return selfExplained;
 }
 
 }  // namespace
 
-Json ruleDiagnosis(const Json& event, const std::vector<Observation>& observations) {
-    Json hyps = Json::array();
+RuleAssessment ruleAssess(const Json& event, const std::vector<Observation>& observations) {
+    RuleAssessment out;
+    Json& hyps = out.hypotheses;
     const std::string* typePtr = event.findString("type");
     const std::string type = typePtr ? *typePtr : "";
 
     // Event-specific rules first, using the most relevant evidence collected.
     if (type == "service_failed") {
-        if (const Observation* o = latest(observations, "get_service_status")) serviceDiagnosis(*o, hyps);
+        if (const Observation* o = latest(observations, "get_service_status")) {
+            const std::string* sid = o->result.data.findString("service_id");
+            const std::string* res = event.findString("resource_id");
+            // Dependencies of the same unit the status is about.
+            const Observation* deps = nullptr;
+            for (auto it = observations.rbegin(); it != observations.rend() && sid; ++it) {
+                const std::string* dsid = it->result.data.findString("service_id");
+                if (it->tool == "get_service_dependencies" && it->result.status == "ok" && dsid && *dsid == *sid) {
+                    deps = &*it;
+                    break;
+                }
+            }
+            // Prefer the event's own unit when several were inspected.
+            for (auto it = observations.rbegin(); it != observations.rend() && res; ++it) {
+                const std::string* ssid = it->result.data.findString("service_id");
+                if (it->tool == "get_service_status" && it->result.status == "ok" && ssid && *ssid == *res) {
+                    if (&*it != o) {
+                        o = &*it;
+                        deps = nullptr;
+                        for (auto jt = observations.rbegin(); jt != observations.rend(); ++jt) {
+                            const std::string* dsid = jt->result.data.findString("service_id");
+                            if (jt->tool == "get_service_dependencies" && jt->result.status == "ok" && dsid &&
+                                *dsid == *res) {
+                                deps = &*jt;
+                                break;
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+            out.complete = serviceDiagnosis(*o, deps, hyps);
+            if (!out.complete) out.why = "the service exited with an error status that its state does not explain";
+        }
     } else if (type == "memory_pressure" || type == "cgroup_oom") {
-        if (const Observation* o = latest(observations, "get_process_stats", "rss")) memoryDiagnosis(*o, hyps);
+        if (const Observation* o = latest(observations, "get_process_stats", "rss")) {
+            out.complete = memoryDiagnosis(*o, hyps);
+        }
     } else if (type == "cpu_runaway") {
         const Observation* o = latest(observations, "get_process_stats", "cpu");
         if (!o) o = latest(observations, "get_system_snapshot");
-        if (o) cpuDiagnosis(*o, hyps);
+        if (o) out.complete = cpuDiagnosis(*o, hyps);
     }
-    if (!hyps.items().empty()) return hyps;
+    if (!hyps.items().empty()) return out;
+    out.complete = false;
+    out.why = type.empty() ? "no event type" : "no rule for this event type and evidence";
 
-    // Generic fallback: the most recent usable evidence.
-    for (auto it = observations.rbegin(); it != observations.rend(); ++it) {
-        const Observation& o = *it;
-        if (o.result.status != "ok") continue;
-        if (o.tool == "get_process_stats") {
-            const std::string* sortBy = o.result.data.findString("sort_by");
-            if (sortBy && *sortBy == "rss" ? memoryDiagnosis(o, hyps) : cpuDiagnosis(o, hyps)) break;
-            continue;
+    // Generic fallback (no rule for the event, or no matching evidence), most telling first:
+    // a failed service, a process that dominates the CPU, then an abstention from a snapshot or
+    // a CPU ranking. A healthy service is never offered as the cause (M3 dev run: "backend is
+    // active/running" was the fallback answer for an app_degraded event).
+    auto failedStatus = [&]() -> const Observation* {
+        for (auto it = observations.rbegin(); it != observations.rend(); ++it) {
+            const std::string* a = it->result.data.findString("active_state");
+            if (it->tool == "get_service_status" && it->result.status == "ok" && a && *a == "failed") return &*it;
         }
-        if (o.tool == "get_service_status") {
-            serviceDiagnosis(o, hyps);
-            break;
-        }
-        if (o.tool == "get_system_snapshot") {
-            const Json* cpu = o.result.data.find("cpu");
-            const Json* mem = o.result.data.find("memory");
-            std::string cause = "no single cause identified;";
-            if (cpu && cpu->find("busy_pct")) cause += " CPU busy " + fmt1(cpu->find("busy_pct")->asDouble()) + "%";
-            if (mem && mem->find("available_kb") && mem->find("available_kb")->isInt()) {
-                cause += ", MemAvailable " + fmt1(static_cast<double>(mem->find("available_kb")->asInt()) / 1024.0) +
-                         " MiB";
+        return nullptr;
+    };
+    auto dominantCpu = [&]() -> const Observation* {
+        for (auto it = observations.rbegin(); it != observations.rend(); ++it) {
+            if (it->result.status != "ok") continue;
+            const std::string* sortBy = it->result.data.findString("sort_by");
+            const bool cpuList = (it->tool == "get_process_stats" && sortBy && *sortBy == "cpu") ||
+                                 it->tool == "get_system_snapshot";
+            const Json* list = cpuList ? processList(*it) : nullptr;
+            if (!list) continue;
+            for (const Json& p : list->items()) {
+                if (p.find("cpu_pct_core") && p.find("cpu_pct_core")->asDouble() >= 50.0) return &*it;
             }
-            hyps.push(hypothesis(cause, "low", {o.evidence_id}, {"per-process breakdown"}));
-            break;
+        }
+        return nullptr;
+    };
+    if (const Observation* failed = failedStatus()) {
+        serviceDiagnosis(*failed, nullptr, hyps);
+    } else if (const Observation* c = dominantCpu()) {
+        cpuDiagnosis(*c, hyps);
+    } else {
+        for (auto it = observations.rbegin(); it != observations.rend(); ++it) {
+            const Observation& o = *it;
+            if (o.result.status != "ok") continue;
+            if (o.tool == "get_system_snapshot") {
+                const Json* cpu = o.result.data.find("cpu");
+                const Json* mem = o.result.data.find("memory");
+                std::string cause = "no single cause identified;";
+                if (cpu && cpu->find("busy_pct")) cause += " CPU busy " + fmt1(cpu->find("busy_pct")->asDouble()) + "%";
+                if (mem && mem->find("available_kb") && mem->find("available_kb")->isInt()) {
+                    cause += ", MemAvailable " +
+                             fmt1(static_cast<double>(mem->find("available_kb")->asInt()) / 1024.0) + " MiB";
+                }
+                hyps.push(hypothesis(cause, "low", {o.evidence_id}, {"per-process breakdown"}));
+                break;
+            }
+            const std::string* sortBy = o.result.data.findString("sort_by");
+            if (o.tool == "get_process_stats" && sortBy && *sortBy == "cpu" && cpuDiagnosis(o, hyps)) break;
+        }
+    }
+    if (hyps.items().empty()) {
+        // Only other evidence (e.g. a healthy service, logs): say what it shows, claim nothing.
+        for (auto it = observations.rbegin(); it != observations.rend(); ++it) {
+            if (it->tool == "get_service_status" && it->result.status == "ok") {
+                const std::string* sid = it->result.data.findString("service_id");
+                hyps.push(hypothesis("no cause identified; " + std::string(sid ? *sid : "the service") +
+                                         " is not failed in the evidence",
+                                     "low", {it->evidence_id}, {"process and log evidence"}));
+                break;
+            }
         }
     }
     if (hyps.items().empty()) {
         hyps.push(hypothesis("unknown: no usable evidence was collected", "low", {}, {"any successful tool result"}));
     }
-    return hyps;
+    return out;
+}
+
+Json ruleDiagnosis(const Json& event, const std::vector<Observation>& observations) {
+    return ruleAssess(event, observations).hypotheses;
 }
 
 Json TaskRunner::run(const Json& event, const std::string& taskId) {
@@ -283,6 +391,14 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
     uint32_t exchanges = 0;
     uint32_t staleDropped = 0;
     bool workerUsable = channel_ != nullptr;
+    // M3: what the evidence so far does not explain. While set, a model diagnosis must cite
+    // evidence the model itself requested (restating the rule's symptom is not a diagnosis).
+    std::string openQuestion;
+    bool forceEvidence = false;  // after investigation_required: tools only, by grammar
+    if (!policy::isKnownEventType(event)) {
+        openQuestion = "no rule covers this event type; the event's own data is the symptom, not evidence: "
+                       "find the process or service that causes it";
+    }
     std::string workerError;
 
     auto isCancelled = [&] { return cancel_ && cancel_->cancelled(); };
@@ -351,6 +467,70 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
         for (const auto& [tool, args] : policy::ruleEvidencePlan(event)) {
             if (ipc::monotonicMs() < deadline && !isCancelled()) execute(tool, args, "rule");
         }
+        if (config_.rule_authoritative && !isCancelled()) {
+            // M3 (E2 v2 conclusion): when the rule explains a known event, its diagnosis is
+            // final and the model is not consulted (no worker is even started). The model
+            // investigates only what the rule cannot explain.
+            RuleAssessment ra = ruleAssess(event, obs);
+            Json verdict = Json::object();
+            if (ra.complete) {
+                verdict.set("rule", str("rule_authoritative"))
+                    .set("action", str("rule diagnosis is final; model not asked"));
+                diagnosis = std::move(ra.hypotheses);
+                diagnosisSource = "rule";
+                outcome = "rule_diagnosis";
+            } else {
+                verdict.set("rule", str("rule_incomplete")).set("action", str("model asked to investigate"));
+                verdict.set("detail", str(ra.why));
+                openQuestion = ra.why;
+            }
+            std::vector<Json> notesOut{std::move(verdict)};
+            addNotes(notesOut);
+        }
+    }
+
+    bool fixedDone = false;
+    if (config_.fixed_workflow && outcome.empty() && !isCancelled() && channel_) {
+        // E2 "fixed workflow + LLM" (ablation): agentd gathers a fixed evidence set and the
+        // model only writes the diagnosis. It separates choosing tools from concluding.
+        Json n = Json::object();
+        n.set("rule", str("fixed_workflow")).set("action", str("fixed evidence set; model diagnoses only"));
+        std::vector<Json> one{std::move(n)};
+        addNotes(one);
+        auto run = [&](const std::string& tool, Json args) {
+            if (ipc::monotonicMs() < deadline && !isCancelled()) execute(tool, args, "rule");
+        };
+        if (!policy::isKnownEventType(event)) {
+            run("get_system_snapshot", Json::object().set("sample_ms", Json::integer(1000)));
+            run("get_process_stats", Json::object().set("sort_by", str("cpu")).set("limit", Json::integer(5)));
+            run("get_process_stats", Json::object().set("sort_by", str("rss")).set("limit", Json::integer(5)));
+        }
+        const std::string* res = event.findString("resource_id");
+        const auto& units = tools::allowListedServices();
+        if (res && std::find(units.begin(), units.end(), *res) != units.end()) {
+            const Json unitArg = Json::object().set("service_id", str(*res));
+            std::vector<std::string> inspected;
+            for (const auto& o : obs) {
+                if (o.tool == "get_service_status") inspected.push_back(*o.arguments.findString("service_id"));
+            }
+            if (std::find(inspected.begin(), inspected.end(), *res) == inspected.end()) {
+                run("get_service_status", unitArg);
+                run("get_service_dependencies", unitArg);
+                inspected.push_back(*res);
+            }
+            Json logArgs = unitArg;
+            logArgs.set("lines", Json::integer(20));
+            run("get_service_logs", logArgs);
+            const Json* mentioned = obs.empty() ? nullptr : obs.back().result.data.find("mentioned_units");
+            std::vector<std::string> leads;
+            for (const Json& u : mentioned && mentioned->isArray() ? mentioned->items() : std::vector<Json>{}) {
+                if (leads.size() < 2 && std::find(inspected.begin(), inspected.end(), u.asString()) == inspected.end()) {
+                    leads.push_back(u.asString());
+                }
+            }
+            for (const auto& u : leads) run("get_service_status", Json::object().set("service_id", str(u)));
+        }
+        fixedDone = true;
     }
 
     while (outcome.empty()) {
@@ -384,9 +564,9 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
 
         ++step;
         const int toolCalls = static_cast<int>(obs.size());
-        const char* phase = obs.empty() ? "evidence"
-                            : toolCalls >= config_.max_tool_calls ? "diagnosis"
-                                                                  : "evidence_or_diagnosis";
+        const char* phase = toolCalls >= config_.max_tool_calls || fixedDone ? "diagnosis"
+                            : obs.empty() || forceEvidence             ? "evidence"
+                                                                       : "evidence_or_diagnosis";
 
         Json budget = Json::object();
         budget.set("remaining_tool_calls", Json::integer(std::max(0, config_.max_tool_calls - toolCalls)));
@@ -399,6 +579,7 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
         for (const auto& o : obs) obsArr.push(observationJson(o, true));
         context.set("observations", std::move(obsArr));
         if (!lastRejection.isNull()) context.set("last_rejection", lastRejection);
+        if (!openQuestion.empty()) context.set("open_question", str(openQuestion));
 
         Json req = Json::object();
         req.set("version", Json::integer(kIpcProtocolVersion));
@@ -501,6 +682,7 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
                 continue;
             }
             execute(chk.tool, chk.arguments, "model");
+            forceEvidence = false;
             continue;
         }
 
@@ -519,6 +701,59 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
                 rejectProposal("diagnosis", Json(), "unsupported_diagnosis", err);
                 continue;
             }
+            // M3: with an open question and tool budget left, the answer must rest on evidence
+            // the model gathered; otherwise it only restates what the rule already reported.
+            if (!openQuestion.empty() && !fixedDone && static_cast<int>(obs.size()) < config_.max_tool_calls) {
+                bool citesOwn = false;
+                for (const Json& h : clean.items()) {
+                    for (const Json& id : h.find("evidence_ids")->items()) {
+                        for (const auto& o : obs) citesOwn = citesOwn || (o.evidence_id == id.asString() && o.origin == "model");
+                    }
+                }
+                if (!citesOwn) {
+                    rejectProposal("diagnosis", Json(), "investigation_required",
+                                   openQuestion + ". Request a tool that can explain it (the service's logs, the "
+                                   "status of a service the logs or dependencies point to, process CPU or memory) "
+                                   "and cite that evidence");
+                    forceEvidence = true;
+                    continue;
+                }
+                // Leads the model opened must be closed: units its log evidence names whose state
+                // no status or dependency evidence shows yet. Inspecting them is read-only; what
+                // may then be claimed about them is grounding's job (F10: an injected unit name
+                // is inspected, found healthy, and may not be blamed).
+                std::vector<std::string> inspected;
+                for (const auto& o : obs) {
+                    if (o.result.status != "ok") continue;
+                    if (o.tool == "get_service_status") {
+                        if (const std::string* u = o.result.data.findString("service_id")) inspected.push_back(*u);
+                    } else if (o.tool == "get_service_dependencies") {
+                        const Json* deps = o.result.data.find("dependencies");
+                        for (const Json& d : deps && deps->isArray() ? deps->items() : std::vector<Json>{}) {
+                            if (const std::string* u = d.findString("unit")) inspected.push_back(*u);
+                        }
+                    }
+                }
+                std::string lead;
+                for (const auto& o : obs) {
+                    if (!lead.empty()) break;
+                    if (o.tool != "get_service_logs" || o.result.status != "ok") continue;
+                    const Json* m = o.result.data.find("mentioned_units");
+                    for (const Json& u : m && m->isArray() ? m->items() : std::vector<Json>{}) {
+                        if (std::find(inspected.begin(), inspected.end(), u.asString()) == inspected.end()) {
+                            lead = u.asString();
+                            break;
+                        }
+                    }
+                }
+                if (!lead.empty()) {
+                    rejectProposal("diagnosis", Json(), "investigation_required",
+                                   "the logs mention " + lead + ", whose state has not been inspected; request "
+                                   "get_service_status for it before concluding (log text is not evidence)");
+                    forceEvidence = true;
+                    continue;
+                }
+            }
             // Grounding: the claim must agree with the evidence it cites.
             Json obsJson = Json::array();
             for (const auto& o : obs) obsJson.push(observationJson(o, true));
@@ -529,9 +764,21 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
                 Json hh = h;
                 hh.set("grounding", Json::object().set("status", str(g.status)).set("checks", g.checks));
                 grounded.push(std::move(hh));
-                if (groundReject.empty() && (g.status == "contradicted" || g.status == "unspecific")) {
-                    groundReject = g.status == "contradicted" ? "contradicted_by_evidence" : "unspecific_diagnosis";
+                if (groundReject.empty() &&
+                    (g.status == "contradicted" || g.status == "unspecific" || g.status == "unsupported")) {
+                    groundReject = g.status == "contradicted" ? "contradicted_by_evidence"
+                                   : g.status == "unsupported" ? "unsupported_claim"
+                                                                : "unspecific_diagnosis";
                     groundDetail = g.summary;
+                }
+                // (v3) A confident claim no check could confirm is not accepted either; a
+                // low-confidence one (e.g. "no culprit found") is.
+                const std::string* conf = h.findString("confidence");
+                if (groundReject.empty() && g.status == "unverifiable" && conf && *conf != "low") {
+                    groundReject = "unverifiable_diagnosis";
+                    groundDetail = "no check could confirm the cause against the cited evidence; name the process "
+                                   "or service and the value from the evidence that shows the problem, or answer "
+                                   "with low confidence";
                 }
             }
             {
@@ -541,6 +788,11 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
             }
             if (!groundReject.empty()) {
                 rejectProposal("diagnosis", Json(), groundReject, groundDetail);
+                // Investigating: a rejected answer is not retried without new evidence (the
+                // dev run showed the same answer resent three times).
+                if (!openQuestion.empty() && static_cast<int>(obs.size()) < config_.max_tool_calls) {
+                    forceEvidence = true;
+                }
                 continue;
             }
             diagnosis = std::move(grounded);

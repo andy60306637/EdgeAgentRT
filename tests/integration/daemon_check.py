@@ -148,7 +148,8 @@ def storm(agentd: str) -> None:
 
 def shutdown(agentd: str) -> None:
     with tempfile.TemporaryDirectory() as tmp:
-        proc, trace, fifo = start(agentd, tmp, ["--monitors", "none", "--worker", f"{MOCK} sleep"])
+        proc, trace, fifo = start(agentd, tmp, ["--monitors", "none", "--no-rule-authoritative",
+                                                 "--worker", f"{MOCK} sleep"])
         with open(fifo, "w", encoding="utf-8") as f:
             f.write(json.dumps({"type": "cpu_runaway", "source": "test", "severity": "warning"}) + "\n")
         # The worker is spawned after the rule evidence (~1 s) and then hangs for an hour.

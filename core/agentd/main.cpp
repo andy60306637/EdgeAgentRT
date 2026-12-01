@@ -13,10 +13,13 @@
 //   --proc-root DIR       procfs root for tools and the monitor (default /proc)
 //   --max-tool-calls N    --task-deadline-ms N    --step-timeout-ms N
 //   --no-rule-first       let the model choose evidence even for known P0 event types
+//   --no-rule-authoritative  ask the model even when the rule explains a known event (ablation)
+//   --fixed-workflow      E2 ablation: agentd gathers a fixed evidence set, the model only diagnoses
 // Daemon options:
 //   --monitors LIST       comma list of cpu,memory,service, or "none" (default all three)
 //   --service-interval-ms N (2000)   --watch-units U1,U2 (default: the allow-listed units)
-//   --systemctl PATH      systemctl binary for the service monitor and tool (tests)
+//   --systemctl PATH      systemctl binary for the service monitor and tools (tests)
+//   --journalctl PATH     journalctl binary for get_service_logs (tests)
 //   --cpu-threshold PCT (85)   --cpu-samples N (3)
 //   --mem-available-pct PCT (10)   --mem-samples N (3)
 //   --sample-interval-ms N (1000)  --cooldown-s N (60: re-raise interval of a persisting condition)
@@ -61,9 +64,11 @@ void printUsage(const char* prog) {
     std::printf(
         "Usage: %s (--event FILE | --daemon | --watch-cpu) [--worker \"CMD ARGS\"] [--trace FILE]\n"
         "          [--report-dir DIR] [--proc-root DIR] [--max-tool-calls N] [--task-deadline-ms N]\n"
-        "          [--step-timeout-ms N] [--no-rule-first]\n"
+        "          [--step-timeout-ms N] [--no-rule-first] [--no-rule-authoritative]\n"
+        "          [--fixed-workflow]\n"
         "          [--monitors cpu,memory,service|none] [--cpu-threshold PCT] [--cpu-samples N]\n"
         "          [--service-interval-ms N] [--watch-units U1,U2] [--systemctl PATH]\n"
+        "          [--journalctl PATH]\n"
         "          [--mem-available-pct PCT] [--mem-samples N] [--sample-interval-ms N] [--cooldown-s N]\n"
         "          [--queue-capacity N] [--event-fifo PATH] [--health-interval-s N] [--max-tasks N]\n"
         "       %s --version | --help\n",
@@ -169,6 +174,10 @@ int main(int argc, char** argv) {
             d.agent.procRoot = next("--proc-root");
         } else if (a == "--no-rule-first") {
             d.agent.task.rule_first_evidence = false;
+        } else if (a == "--fixed-workflow") {
+            d.agent.task.fixed_workflow = true;
+        } else if (a == "--no-rule-authoritative") {
+            d.agent.task.rule_authoritative = false;
         } else if (a == "--max-tool-calls") {
             d.agent.task.max_tool_calls = static_cast<int>(num("--max-tool-calls", 1, 8));
         } else if (a == "--task-deadline-ms") {
@@ -205,6 +214,8 @@ int main(int argc, char** argv) {
             }
         } else if (a == "--systemctl") {
             d.agent.systemctl = next("--systemctl");
+        } else if (a == "--journalctl") {
+            d.agent.journalctl = next("--journalctl");
         } else if (a == "--event-fifo") {
             d.eventFifo = next("--event-fifo");
         } else if (a == "--health-interval-s") {

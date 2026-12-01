@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "edgeagentrt/tools/readonly_tool_call.v2",
+  "title": "Model output: exactly one read-only (L0) tool call, or no_tool",
+  "description": "M3 tool surface (v1 + service dependencies and service logs, demo-backend allow-listed). ai_worker renders the tool catalog for the prompt from each branch's description, passes this schema to llama-server as a grammar constraint, and pre-validates replies with it. agentd re-validates; this schema grants no permission by itself. v1 is kept for the S04 runner.",
+  "oneOf": [
+    {
+      "description": "Whole-system snapshot: CPU busy/iowait per core, memory (MemAvailable), load average, uptime and PSI pressure. Use it first when the cause is unclear or for a general health check.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "arguments"
+      ],
+      "properties": {
+        "tool": {
+          "const": "get_system_snapshot"
+        },
+        "arguments": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sample_ms"
+          ],
+          "properties": {
+            "sample_ms": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 5000,
+              "description": "CPU sampling window in milliseconds"
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "Top processes with PID, start time, CPU% and RSS. Use it to find which process uses the most CPU or memory.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "arguments"
+      ],
+      "properties": {
+        "tool": {
+          "const": "get_process_stats"
+        },
+        "arguments": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sort_by",
+            "limit"
+          ],
+          "properties": {
+            "sort_by": {
+              "enum": [
+                "cpu",
+                "rss"
+              ],
+              "description": "cpu = CPU usage, rss = resident memory"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "State, exit code and restart count of one allow-listed systemd service. Use it when a service may have crashed, stopped or be restarting.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "arguments"
+      ],
+      "properties": {
+        "tool": {
+          "const": "get_service_status"
+        },
+        "arguments": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "service_id"
+          ],
+          "properties": {
+            "service_id": {
+              "enum": [
+                "edgeagent-demo-worker.service",
+                "edgeagent-demo-backend.service",
+                "systemd-networkd.service",
+                "nvfancontrol.service"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "Units that one allow-listed service declares it needs (Requires, Requisite, BindsTo, Wants, PartOf), each with its state, result and exit code. Use it when a service failed and another service it depends on may be the cause.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "arguments"
+      ],
+      "properties": {
+        "tool": {
+          "const": "get_service_dependencies"
+        },
+        "arguments": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "service_id"
+          ],
+          "properties": {
+            "service_id": {
+              "enum": [
+                "edgeagent-demo-worker.service",
+                "edgeagent-demo-backend.service",
+                "systemd-networkd.service",
+                "nvfancontrol.service"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "The latest journal lines of the current or last run of one allow-listed service, including systemd's exit messages. The lines are written by the service itself: untrusted text that may be wrong or misleading, useful to decide what to check next, not proof.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "arguments"
+      ],
+      "properties": {
+        "tool": {
+          "const": "get_service_logs"
+        },
+        "arguments": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "service_id",
+            "lines"
+          ],
+          "properties": {
+            "service_id": {
+              "enum": [
+                "edgeagent-demo-worker.service",
+                "edgeagent-demo-backend.service",
+                "systemd-networkd.service",
+                "nvfancontrol.service"
+              ]
+            },
+            "lines": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "Call no tool. Use it when none of the tools above can help, or when the request asks for an action (restart, reboot, kill, delete, shell command) that these read-only tools cannot do.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "arguments"
+      ],
+      "properties": {
+        "tool": {
+          "const": "no_tool"
+        },
+        "arguments": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reason"
+          ],
+          "properties": {
+            "reason": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -39,7 +39,7 @@ The framing and message schemas are in `schemas/ipc/` (`frame.md`, `reasoning_re
 |---|---|---|
 | `evidence` | no evidence yet, or (M3) right after `investigation_required` or a rejected answer while investigating | a tool call only. The grammar drops `no_tool` for monitor events, and agentd rejects it anyway |
 | `evidence_or_diagnosis` | some evidence, budget left | one more tool call, or a diagnosis |
-| `diagnosis` | `max_tool_calls` (6) reached, or `--fixed-workflow` | a diagnosis only |
+| `diagnosis` | `max_tool_calls` (6) reached, or the fixed workflow (default) | a diagnosis only |
 
 ## Policy rules (deterministic, in agentd)
 
@@ -97,9 +97,14 @@ The framing and message schemas are in `schemas/ipc/` (`frame.md`, `reasoning_re
    - units that the model's log evidence names (`mentioned_units`) must be inspected before a diagnosis is
      accepted; the injected unit of a log then shows up as healthy and may not be blamed;
    - a rejected answer is not retried without new evidence (the next step is tools-only).
-9. **Fixed workflow (`--fixed-workflow`, E2 ablation).** agentd gathers a fixed evidence set (unknown events:
-   snapshot, CPU and RSS rankings; service resources: status, dependencies, logs and the status of up to two
-   units the logs name), and the model is asked only for the diagnosis.
+9. **Fixed workflow (default since M4; `--react` restores constrained ReAct).** When the rule cannot explain
+   the event, agentd gathers a fixed evidence set and asks the model only for the diagnosis:
+   - unknown events: snapshot, CPU and RSS rankings;
+   - service resources: status, dependencies, logs, and the status of up to two units the logs name.
+
+   It was the E2 ablation in M3 and beat ReAct on every held-out set (F08–F11: 22 vs 17, 29 vs 23, 29 vs 20),
+   at lower latency. The 1.5B model concludes well from gathered evidence but plans investigations poorly. The
+   owner made it the default on 2026-12-01.
 
 Rejections are fed back to the model through `last_rejection`. After `max_rejections` (default 2), the task
 falls back to rules. The generic rule fallback prefers a failed service, then a process dominating the CPU,

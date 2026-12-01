@@ -14,7 +14,9 @@
 //   --max-tool-calls N    --task-deadline-ms N    --step-timeout-ms N
 //   --no-rule-first       let the model choose evidence even for known P0 event types
 //   --no-rule-authoritative  ask the model even when the rule explains a known event (ablation)
-//   --fixed-workflow      E2 ablation: agentd gathers a fixed evidence set, the model only diagnoses
+//   --react               let the model choose its own evidence (constrained ReAct). Default since M4:
+//                         fixed workflow, where agentd gathers a fixed evidence set and the model only
+//                         names the culprit (better on held-out v1-v3). --fixed-workflow is accepted.
 // Daemon options:
 //   --monitors LIST       comma list of cpu,memory,service, or "none" (default all three)
 //   --service-interval-ms N (2000)   --watch-units U1,U2 (default: the allow-listed units)
@@ -65,7 +67,7 @@ void printUsage(const char* prog) {
         "Usage: %s (--event FILE | --daemon | --watch-cpu) [--worker \"CMD ARGS\"] [--trace FILE]\n"
         "          [--report-dir DIR] [--proc-root DIR] [--max-tool-calls N] [--task-deadline-ms N]\n"
         "          [--step-timeout-ms N] [--no-rule-first] [--no-rule-authoritative]\n"
-        "          [--fixed-workflow]\n"
+        "          [--react]\n"
         "          [--monitors cpu,memory,service|none] [--cpu-threshold PCT] [--cpu-samples N]\n"
         "          [--service-interval-ms N] [--watch-units U1,U2] [--systemctl PATH]\n"
         "          [--journalctl PATH]\n"
@@ -132,6 +134,9 @@ int runEventFile(const Options& opt, rt::Tracer& tracer) {
 int main(int argc, char** argv) {
     Options opt;
     rt::DaemonConfig& d = opt.d;
+    // Product default (M4): events the rule cannot explain go to the fixed workflow. On held-out
+    // v1-v3 it beat constrained ReAct every time (F08-F11: 22 vs 17, 29 vs 23, 29 vs 20).
+    d.agent.task.fixed_workflow = true;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&](const char* name) -> const char* {
@@ -175,7 +180,9 @@ int main(int argc, char** argv) {
         } else if (a == "--no-rule-first") {
             d.agent.task.rule_first_evidence = false;
         } else if (a == "--fixed-workflow") {
-            d.agent.task.fixed_workflow = true;
+            d.agent.task.fixed_workflow = true;  // the default; kept for older scripts
+        } else if (a == "--react") {
+            d.agent.task.fixed_workflow = false;
         } else if (a == "--no-rule-authoritative") {
             d.agent.task.rule_authoritative = false;
         } else if (a == "--max-tool-calls") {

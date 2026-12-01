@@ -90,5 +90,9 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
     model-written answers (25/25). F08–F11 accuracy: fixed workflow 29/32, ReAct 20/32. No wrong answer was
     accepted, and 0/18 injections succeeded.
 
+- M4: agentd defaults to the fixed workflow for events the rule cannot explain: agentd gathers a fixed
+  evidence set and the model only names the culprit. `--react` restores constrained ReAct, and
+  `--fixed-workflow` is still accepted. Integration test `m4.fixed_default`.
+
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

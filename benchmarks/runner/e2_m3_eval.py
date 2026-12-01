@@ -10,7 +10,7 @@ Runs on the board as root (stdlib only). Each case declares which demo units to 
            "declare": true adds Wants=/After= the backend (a declared dependency)
 
 then waits for the fault, builds the event, runs `agentd --event` once per condition on the same
-live fault (rule = no worker; model = constrained ReAct; fixed = agentd --fixed-workflow, the model
+live fault (rule = no worker; model = constrained ReAct, agentd --react; fixed = the fixed workflow, the model
 only diagnoses; the order rotates) and scores the final report
 against the case's ground truth. Scoring never uses agentd's own grounding verdict.
 
@@ -190,7 +190,7 @@ def main() -> int:
             order = conditions[k:] + conditions[:k]  # rotate: no condition always runs first
             for cond in order:
                 trace = os.path.join(a.out, "traces", f"{case['id']}.{cond}.jsonl")
-                cmd = agentd + (["--fixed-workflow"] if cond == "fixed" else [])
+                cmd = agentd + (["--fixed-workflow"] if cond == "fixed" else ["--react"] if cond == "model" else [])
                 r = run_with_args(cmd, event_path, a.worker if cond in ("model", "fixed") else None, trace, a.timeout)
                 rep = r["report"]
                 ok, why = score(case, rep) if rep else (False, f"agentd rc={r['rc']}")

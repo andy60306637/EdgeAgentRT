@@ -1,0 +1,188 @@
+[
+ {
+  "version": 1,
+  "type": "task_report",
+  "task_id": "task-mx4pz3pv-1",
+  "correlation_id": "corr-1634125-1",
+  "event_id": "ev-1634125-1",
+  "event_type": "cpu_runaway",
+  "resource_id": "system",
+  "outcome": "rule_diagnosis",
+  "diagnosis_source": "rule",
+  "observed_facts": [
+   {
+    "evidence_id": "task-mx4pz3pv-1-ev1",
+    "fact": "top process by CPU: 'demo-worker' (pid 4543) 597.0% of one CPU, 1.7 MiB RSS"
+   }
+  ],
+  "hypotheses": [
+   {
+    "culprit": {
+     "kind": "process",
+     "id": "demo-worker"
+    },
+    "cause": "process 'demo-worker' (pid 4543) uses 597.0% of one CPU, the highest on the system",
+    "confidence": "medium",
+    "evidence_ids": [
+     "task-mx4pz3pv-1-ev1"
+    ],
+    "missing_evidence": [
+     "whether this load is expected"
+    ],
+    "grounding": {
+     "status": "consistent",
+     "checks": [
+      {
+       "check": "pid_in_evidence",
+       "result": "pass",
+       "detail": "pid 4543 appears in the cited evidence"
+      },
+      {
+       "check": "cpu_number_in_evidence",
+       "result": "pass",
+       "detail": "597.0% matches the cited evidence"
+      },
+      {
+       "check": "culprit_supported",
+       "result": "pass",
+       "detail": "'demo-worker' is busy (597.0% of one CPU) in the cited evidence"
+      }
+     ]
+    }
+   }
+  ],
+  "observations": [
+   {
+    "evidence_id": "task-mx4pz3pv-1-ev1",
+    "tool": "get_process_stats",
+    "arguments": {
+     "sort_by": "cpu",
+     "limit": 5
+    },
+    "origin": "rule",
+    "status": "ok",
+    "data": {
+     "sort_by": "cpu",
+     "interval_ms": 1003,
+     "cpu_online": 6,
+     "process_count": 216,
+     "new_during_interval": 1,
+     "processes": [
+      {
+       "pid": 4543,
+       "starttime_ticks": 163054,
+       "comm": "demo-worker",
+       "state": "S",
+       "cpu_pct_core": 597.01,
+       "cpu_pct_system": 99.5,
+       "rss_kb": 1736,
+       "threads": 7
+      },
+      {
+       "pid": 1,
+       "starttime_ticks": 0,
+       "comm": "systemd",
+       "state": "S",
+       "cpu_pct_core": 1.0,
+       "cpu_pct_system": 0.17,
+       "rss_kb": 11724,
+       "threads": 1
+      },
+      {
+       "pid": 4502,
+       "starttime_ticks": 162708,
+       "comm": "agentd",
+       "state": "S",
+       "cpu_pct_core": 1.0,
+       "cpu_pct_system": 0.17,
+       "rss_kb": 4364,
+       "threads": 6
+      },
+      {
+       "pid": 683,
+       "starttime_ticks": 841,
+       "comm": "dbus-daemon",
+       "state": "S",
+       "cpu_pct_core": 1.0,
+       "cpu_pct_system": 0.17,
+       "rss_kb": 3948,
+       "threads": 1
+      },
+      {
+       "pid": 4135,
+       "starttime_ticks": 155569,
+       "comm": "python3",
+       "state": "S",
+       "cpu_pct_core": 0.0,
+       "cpu_pct_system": 0.0,
+       "rss_kb": 13884,
+       "threads": 1
+      }
+     ]
+    }
+   }
+  ],
+  "policy_notes": [
+   {
+    "rule": "rule_first_evidence",
+    "action": "ran the rule evidence plan before the model"
+   },
+   {
+    "rule": "rule_authoritative",
+    "action": "rule diagnosis is final; model not asked"
+   }
+  ],
+  "counters": {
+   "steps": 0,
+   "tool_calls": 1,
+   "rejections": 0,
+   "worker_exchanges": 0,
+   "stale_replies_dropped": 0
+  },
+  "duration_ms": 1007,
+  "recovery": {
+   "status": "recovered",
+   "reason": "every action verified",
+   "actions": [
+    {
+     "action_id": "task-mx4pz3pv-1-a1",
+     "tool": "restart_service",
+     "unit": "edgeagent-demo-worker.service",
+     "culprit_process": "demo-worker",
+     "reason": "cpu",
+     "precondition": "'demo-worker' (pid 4543) uses 597.0% of one CPU, the highest",
+     "helper": {
+      "version": 1,
+      "type": "action_result",
+      "action_id": "task-mx4pz3pv-1-a1",
+      "before": {
+       "ActiveState": "active",
+       "SubState": "running",
+       "Result": "success",
+       "MainPID": "4543",
+       "NRestarts": "0"
+      },
+      "after": {
+       "ActiveState": "active",
+       "SubState": "running",
+       "Result": "success",
+       "MainPID": "4557",
+       "NRestarts": "0"
+      },
+      "status": "done",
+      "code": "restarted",
+      "detail": "unit CPU 598.7% of one core (minimum 50%)"
+     },
+     "verification": {
+      "status": "recovered",
+      "detail": "unit active and stable; 'agentd' (pid 4502) uses 2.0% of one CPU, the highest",
+      "elapsed_ms": 6040
+     },
+     "status": "recovered"
+    }
+   ],
+   "task_id": "task-mx4pz3pv-1",
+   "correlation_id": "corr-1634125-1"
+  }
+ }
+]

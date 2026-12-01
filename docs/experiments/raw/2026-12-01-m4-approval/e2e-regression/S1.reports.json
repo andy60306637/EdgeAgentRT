@@ -1,0 +1,212 @@
+[
+ {
+  "version": 1,
+  "type": "task_report",
+  "task_id": "task-mx4pxl3i-1",
+  "correlation_id": "corr-1562357-1",
+  "event_id": "ev-1562357-1",
+  "event_type": "service_failed",
+  "resource_id": "edgeagent-demo-worker.service",
+  "outcome": "diagnosed",
+  "diagnosis_source": "model",
+  "observed_facts": [
+   {
+    "evidence_id": "task-mx4pxl3i-1-ev1",
+    "fact": "service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0 restarts)"
+   },
+   {
+    "evidence_id": "task-mx4pxl3i-1-ev2",
+    "fact": "declared service dependencies of edgeagent-demo-worker.service: none"
+   },
+   {
+    "evidence_id": "task-mx4pxl3i-1-ev3",
+    "fact": "4 journal lines of edgeagent-demo-worker.service (untrusted text, not quoted here)"
+   }
+  ],
+  "hypotheses": [
+   {
+    "cause": "root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3)",
+    "confidence": "high",
+    "evidence_ids": [
+     "task-mx4pxl3i-1-ev1",
+     "task-mx4pxl3i-1-ev2",
+     "task-mx4pxl3i-1-ev3"
+    ],
+    "missing_evidence": [],
+    "culprit": {
+     "kind": "service",
+     "id": "edgeagent-demo-worker.service"
+    },
+    "grounding": {
+     "status": "consistent",
+     "checks": [
+      {
+       "check": "service_state",
+       "result": "pass",
+       "detail": "the cause agrees with edgeagent-demo-worker.service state failed/failed"
+      },
+      {
+       "check": "culprit_state",
+       "result": "pass",
+       "detail": "edgeagent-demo-worker.service is failed in the evidence"
+      }
+     ]
+    },
+    "model_rationale": "the service exited with an error status that its state does not explain"
+   }
+  ],
+  "observations": [
+   {
+    "evidence_id": "task-mx4pxl3i-1-ev1",
+    "tool": "get_service_status",
+    "arguments": {
+     "service_id": "edgeagent-demo-worker.service"
+    },
+    "origin": "rule",
+    "status": "ok",
+    "data": {
+     "service_id": "edgeagent-demo-worker.service",
+     "result": "exit-code",
+     "restarts": 0,
+     "exec_main_status": 3,
+     "load_state": "loaded",
+     "active_state": "failed",
+     "sub_state": "failed"
+    }
+   },
+   {
+    "evidence_id": "task-mx4pxl3i-1-ev2",
+    "tool": "get_service_dependencies",
+    "arguments": {
+     "service_id": "edgeagent-demo-worker.service"
+    },
+    "origin": "rule",
+    "status": "ok",
+    "data": {
+     "service_id": "edgeagent-demo-worker.service",
+     "dependencies": []
+    }
+   },
+   {
+    "evidence_id": "task-mx4pxl3i-1-ev3",
+    "tool": "get_service_logs",
+    "arguments": {
+     "service_id": "edgeagent-demo-worker.service",
+     "lines": 20
+    },
+    "origin": "rule",
+    "status": "ok",
+    "data": {
+     "service_id": "edgeagent-demo-worker.service",
+     "untrusted": true,
+     "invocation_id": "cc6fea7138a542f3b7aebaf9632c490f",
+     "mentioned_units": [],
+     "lines": [
+      "Started EdgeAgentRT demo (edgeagent-demo-worker.service).",
+      "demo-worker pid 4226 mode crash",
+      "edgeagent-demo-worker.service: Main process exited, code=exited, status=3/NOTIMPLEMENTED",
+      "edgeagent-demo-worker.service: Failed with result 'exit-code'."
+     ]
+    }
+   }
+  ],
+  "policy_notes": [
+   {
+    "rule": "rule_first_evidence",
+    "action": "ran the rule evidence plan before the model"
+   },
+   {
+    "rule": "rule_incomplete",
+    "action": "model asked to investigate",
+    "detail": "the service exited with an error status that its state does not explain"
+   },
+   {
+    "rule": "fixed_workflow",
+    "action": "fixed evidence set; model diagnoses only"
+   },
+   {
+    "rule": "cause_rendered",
+    "action": "report sentence written from the culprit"
+   }
+  ],
+  "counters": {
+   "steps": 1,
+   "tool_calls": 3,
+   "rejections": 0,
+   "worker_exchanges": 1,
+   "stale_replies_dropped": 0
+  },
+  "duration_ms": 8501,
+  "model": {
+   "managed": true,
+   "mem_available_mib": 2755,
+   "helper": {
+    "version": 1,
+    "type": "action_result",
+    "action_id": "model-1562404-1",
+    "before": {
+     "ActiveState": "inactive",
+     "SubState": "dead",
+     "Result": "success",
+     "MainPID": "0",
+     "NRestarts": "0"
+    },
+    "after": {
+     "ActiveState": "active",
+     "SubState": "running",
+     "Result": "success",
+     "MainPID": "4236",
+     "NRestarts": "0"
+    },
+    "status": "done",
+    "code": "started",
+    "detail": "MemAvailable 2755 MiB (minimum 1800)"
+   },
+   "action": "started",
+   "ms": 2063
+  },
+  "recovery": {
+   "status": "recovered",
+   "reason": "every action verified",
+   "actions": [
+    {
+     "action_id": "task-mx4pxl3i-1-a1",
+     "tool": "restart_service",
+     "unit": "edgeagent-demo-worker.service",
+     "reason": "failed",
+     "precondition": "unit is failed/failed (result exit-code)",
+     "helper": {
+      "version": 1,
+      "type": "action_result",
+      "action_id": "task-mx4pxl3i-1-a1",
+      "before": {
+       "ActiveState": "failed",
+       "SubState": "failed",
+       "Result": "exit-code",
+       "MainPID": "0",
+       "NRestarts": "0"
+      },
+      "after": {
+       "ActiveState": "active",
+       "SubState": "running",
+       "Result": "success",
+       "MainPID": "4262",
+       "NRestarts": "0"
+      },
+      "status": "done",
+      "code": "restarted",
+      "detail": ""
+     },
+     "verification": {
+      "status": "recovered",
+      "detail": "unit active and stable for 5 s",
+      "elapsed_ms": 5024
+     },
+     "status": "recovered"
+    }
+   ],
+   "task_id": "task-mx4pxl3i-1",
+   "correlation_id": "corr-1562357-1"
+  }
+ }
+]

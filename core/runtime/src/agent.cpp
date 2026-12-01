@@ -116,14 +116,19 @@ Agent::Agent(AgentConfig config, Tracer& tracer, const ipc::CancelToken* cancel)
                                                   [this](const Json& r) { tracer_.write(r); }, cancel_);
     }
     if (config_.recoveryEnabled) {
-        audit_ = std::make_unique<recovery::AuditLog>(config_.auditLog);
+        recovery::AuditLog* audit = config_.sharedAudit;
+        if (!audit) {
+            ownAudit_ = std::make_unique<recovery::AuditLog>(config_.auditLog);
+            audit = ownAudit_.get();
+        }
         executor_ = std::make_unique<recovery::SocketActionExecutor>(config_.helperSocket, cancel_);
         recovery::RecoveryDeps deps;
         deps.services = &services_;
         deps.tools = &tools_;
         deps.procRoot = config_.procRoot;
         deps.executor = executor_.get();
-        deps.audit = audit_.get();
+        deps.audit = audit;
+        deps.approvals = config_.approvals;
         deps.cancel = cancel_;
         deps.trace = [this](const Json& r) { tracer_.write(r); };
         recovery_ = std::make_unique<recovery::RecoveryManager>(config_.recoveryPolicy, std::move(deps));
@@ -141,6 +146,28 @@ Agent::~Agent() {
 
 void Agent::tick() {
     if (model_) model_->tick();
+    if (recovery_) recovery_->expireApprovals();
+}
+
+std::optional<Json> Agent::runApproved() {
+    if (!recovery_ || !config_.approvals || (cancel_ && cancel_->cancelled())) return std::nullopt;
+    std::optional<recovery::PendingApproval> p = config_.approvals->takeGranted();
+    if (!p) return std::nullopt;
+    const int64_t t0 = ipc::monotonicMs();
+    const std::string taskId = "task-" + runId_ + "-" + std::to_string(++taskSeq_);
+    // A task report without a diagnosis: the event is the operator's grant, the correlation is
+    // the task that asked for it, and "recovery" is what was done.
+    Json report = Json::object();
+    report.set("version", Json::integer(1)).set("type", Json::string("task_report"));
+    report.set("task_id", Json::string(taskId)).set("correlation_id", Json::string(p->task_id));
+    report.set("event_type", Json::string("approval_granted")).set("resource_id", Json::string(p->unit));
+    report.set("outcome", Json::string("approved_action"));
+    report.set("diagnosis_source", Json::string(p->diagnosis_source));
+    Json rec = recovery_->executeApproved(*p, taskId);
+    rec.set("task_id", Json::string(taskId)).set("correlation_id", Json::string(p->task_id));
+    report.set("recovery", std::move(rec));
+    report.set("duration_ms", Json::integer(ipc::monotonicMs() - t0));
+    return report;
 }
 
 Json Agent::runTask(const Json& event) {

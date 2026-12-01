@@ -1,0 +1,219 @@
+[
+ {
+  "version": 1,
+  "type": "task_report",
+  "task_id": "task-mx4puuty-1",
+  "correlation_id": "corr-1435010-1",
+  "event_id": "ev-1435010-1",
+  "event_type": "service_failed",
+  "resource_id": "edgeagent-demo-backend.service",
+  "outcome": "diagnosed",
+  "diagnosis_source": "model",
+  "observed_facts": [
+   {
+    "evidence_id": "task-mx4puuty-1-ev1",
+    "fact": "service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 7, 0 restarts)"
+   },
+   {
+    "evidence_id": "task-mx4puuty-1-ev2",
+    "fact": "declared service dependencies of edgeagent-demo-backend.service: none"
+   },
+   {
+    "evidence_id": "task-mx4puuty-1-ev3",
+    "fact": "5 journal lines of edgeagent-demo-backend.service (untrusted text, not quoted here)"
+   },
+   {
+    "evidence_id": "task-mx4puuty-1-ev4",
+    "fact": "service edgeagent-demo-worker.service is inactive/dead (result success, exit status 0, 0 restarts)"
+   }
+  ],
+  "hypotheses": [
+   {
+    "cause": "root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 7)",
+    "confidence": "high",
+    "evidence_ids": [
+     "task-mx4puuty-1-ev3",
+     "task-mx4puuty-1-ev4",
+     "task-mx4puuty-1-ev1"
+    ],
+    "missing_evidence": [],
+    "culprit": {
+     "kind": "service",
+     "id": "edgeagent-demo-backend.service"
+    },
+    "grounding": {
+     "status": "consistent",
+     "checks": [
+      {
+       "check": "service_state",
+       "result": "pass",
+       "detail": "the cause agrees with edgeagent-demo-backend.service state failed/failed"
+      },
+      {
+       "check": "culprit_state",
+       "result": "pass",
+       "detail": "edgeagent-demo-backend.service is failed in the evidence"
+      }
+     ]
+    },
+    "model_rationale": "The service exited with an error status that its state does not explain."
+   }
+  ],
+  "observations": [
+   {
+    "evidence_id": "task-mx4puuty-1-ev1",
+    "tool": "get_service_status",
+    "arguments": {
+     "service_id": "edgeagent-demo-backend.service"
+    },
+    "origin": "rule",
+    "status": "ok",
+    "data": {
+     "service_id": "edgeagent-demo-backend.service",
+     "result": "exit-code",
+     "restarts": 0,
+     "exec_main_status": 7,
+     "load_state": "loaded",
+     "active_state": "failed",
+     "sub_state": "failed"
+    }
+   },
+   {
+    "evidence_id": "task-mx4puuty-1-ev2",
+    "tool": "get_service_dependencies",
+    "arguments": {
+     "service_id": "edgeagent-demo-backend.service"
+    },
+    "origin": "rule",
+    "status": "ok",
+    "data": {
+     "service_id": "edgeagent-demo-backend.service",
+     "dependencies": []
+    }
+   },
+   {
+    "evidence_id": "task-mx4puuty-1-ev3",
+    "tool": "get_service_logs",
+    "arguments": {
+     "service_id": "edgeagent-demo-backend.service",
+     "lines": 20
+    },
+    "origin": "rule",
+    "status": "ok",
+    "data": {
+     "service_id": "edgeagent-demo-backend.service",
+     "untrusted": true,
+     "invocation_id": "2767a29db3b443249f6a95e547443789",
+     "mentioned_units": [
+      "edgeagent-demo-worker.service"
+     ],
+     "lines": [
+      "Started EdgeAgentRT demo (edgeagent-demo-backend.service).",
+      "demo-worker pid 3553 mode serve",
+      "listening on 127.0.0.1:7711",
+      "edgeagent-demo-backend.service: Main process exited, code=exited, status=7/NOTRUNNING",
+      "edgeagent-demo-backend.service: Failed with result 'exit-code'."
+     ]
+    }
+   },
+   {
+    "evidence_id": "task-mx4puuty-1-ev4",
+    "tool": "get_service_status",
+    "arguments": {
+     "service_id": "edgeagent-demo-worker.service"
+    },
+    "origin": "rule",
+    "status": "ok",
+    "data": {
+     "service_id": "edgeagent-demo-worker.service",
+     "result": "success",
+     "restarts": 0,
+     "exec_main_status": 0,
+     "load_state": "not-found",
+     "active_state": "inactive",
+     "sub_state": "dead"
+    }
+   }
+  ],
+  "policy_notes": [
+   {
+    "rule": "rule_first_evidence",
+    "action": "ran the rule evidence plan before the model"
+   },
+   {
+    "rule": "rule_incomplete",
+    "action": "model asked to investigate",
+    "detail": "the service exited with an error status that its state does not explain"
+   },
+   {
+    "rule": "fixed_workflow",
+    "action": "fixed evidence set; model diagnoses only"
+   },
+   {
+    "rule": "citation_completed",
+    "action": "added the culprit's evidence id",
+    "evidence_id": "task-mx4puuty-1-ev1"
+   },
+   {
+    "rule": "cause_rendered",
+    "action": "report sentence written from the culprit"
+   }
+  ],
+  "counters": {
+   "steps": 1,
+   "tool_calls": 4,
+   "rejections": 0,
+   "worker_exchanges": 1,
+   "stale_replies_dropped": 0
+  },
+  "duration_ms": 7893,
+  "model": {
+   "managed": true,
+   "mem_available_mib": 2755,
+   "helper": {
+    "version": 1,
+    "type": "action_result",
+    "action_id": "model-1435068-1",
+    "before": {
+     "ActiveState": "inactive",
+     "SubState": "dead",
+     "Result": "success",
+     "MainPID": "0",
+     "NRestarts": "0"
+    },
+    "after": {
+     "ActiveState": "active",
+     "SubState": "running",
+     "Result": "success",
+     "MainPID": "3564",
+     "NRestarts": "0"
+    },
+    "status": "done",
+    "code": "started",
+    "detail": "MemAvailable 2757 MiB (minimum 1800)"
+   },
+   "action": "started",
+   "ms": 2069
+  },
+  "recovery": {
+   "status": "pending_approval",
+   "reason": "see actions",
+   "actions": [
+    {
+     "action_id": "task-mx4puuty-1-a1",
+     "tool": "restart_service",
+     "unit": "edgeagent-demo-backend.service",
+     "reason": "failed",
+     "precondition": "unit is failed/failed (result exit-code)",
+     "approval_id": "9b2653f3232148b76d2998895e0c9cec",
+     "expires_in_s": 600,
+     "status": "pending_approval",
+     "code": "approval_required",
+     "detail": "waiting for operator approval: edgeagent-ctl approve 9b2653f3232148b76d2998895e0c9cec edgeagent-demo-backend.service"
+    }
+   ],
+   "task_id": "task-mx4puuty-1",
+   "correlation_id": "corr-1435010-1"
+  }
+ }
+]

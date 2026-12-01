@@ -152,6 +152,19 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
 - v0.2 demo on a freshly flashed `edgeagentrt-image` (commit 5c6c7f4): 7/7. agentd and the helper start at boot
   with the production flags; only the model file and the demo binaries were added by hand.
   - Fixed: the demo script now creates `/run/edgeagent-demo` itself (a clean boot does not have it).
+- Operator approval (T05, ADR-22):
+  - agentd's control socket (`--control-socket`, `/run/edgeagent/control.sock`, 0600) and
+    `edgeagent-ctl list|approve|deny`;
+  - only root may decide, and agentd's own uid (also the AI worker's) is always refused;
+  - an approval is bound to its record (random id plus unit), single use, with a TTL
+    (`approval_ttl_s`, default 600 s), and every decision is audited before it takes effect;
+  - after a grant, the scheduler runs every gate again before the helper is called;
+  - a later event caused by the same culprit attaches its unit as a dependent restart.
+  - The shipped policy now puts the demo backend at `approval`.
+  - Results:
+    - on the device: S5, S6 and A1–A4 6/6, S1–S4 regression 4/4, and the v0.2 demo with the
+      approval in scene B 7/7 twice (`docs/experiments/2026-12-01-m4-approval.md`);
+    - on the host: 52 CTest under plain, ASan, UBSan and TSan.
 
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

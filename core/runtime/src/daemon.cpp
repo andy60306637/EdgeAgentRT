@@ -2,7 +2,9 @@
 
 #include <fcntl.h>
 #include <poll.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -10,6 +12,8 @@
 #include <atomic>
 #include <cerrno>
 #include <cstring>
+#include <memory>
+#include <set>
 #include <thread>
 
 #include "edgeagent/event/event_queue.hpp"
@@ -44,6 +48,10 @@ struct Shared {
     std::atomic<uint64_t> servicePollErrors{0};
     std::atomic<uint64_t> intakeAccepted{0};
     std::atomic<uint64_t> intakeRejected{0};
+    std::atomic<uint64_t> controlRequests{0};
+    // Operator approvals (ADR-22): shared by the control thread and the scheduler's Agent.
+    std::unique_ptr<recovery::AuditLog> audit;
+    std::unique_ptr<recovery::ApprovalBook> approvals;
 
     Shared(const DaemonConfig& c, Tracer& t) : config(c), tracer(t), queue(c.queueCapacity) {}
 
@@ -240,18 +248,109 @@ void intakeThread(Shared& s, int rfd) {
     s.health.finished("intake", monotonicMs());
 }
 
+// ---- control thread -------------------------------------------------------------
+
+// Creates the control socket, mode 0600 (agentd's user and root can connect; only root may
+// decide). A stale socket of ours is replaced; anything else at the path is refused.
+int openControlSocket(const std::string& path, std::string& error) {
+    sockaddr_un addr{};
+    addr.sun_family = AF_UNIX;
+    if (path.size() >= sizeof(addr.sun_path)) {
+        error = "path too long";
+        return -1;
+    }
+    struct stat st {};
+    if (lstat(path.c_str(), &st) == 0) {
+        if (!S_ISSOCK(st.st_mode) || st.st_uid != geteuid()) {
+            error = "exists and is not agentd's socket";
+            return -1;
+        }
+        unlink(path.c_str());
+    }
+    const int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) {
+        error = std::string("socket: ") + std::strerror(errno);
+        return -1;
+    }
+    std::memcpy(addr.sun_path, path.c_str(), path.size() + 1);
+    const mode_t old = umask(0177);
+    const int b = bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
+    umask(old);
+    if (b != 0 || listen(fd, 4) != 0) {
+        error = std::string("bind: ") + std::strerror(errno);
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+void controlThread(Shared& s, int lfd) {
+    constexpr int64_t kRequestDeadlineMs = 2000;
+    for (;;) {
+        s.health.beat("control", "waiting", 5000, monotonicMs());
+        if (s.stop.cancelled()) break;
+        pollfd p[2] = {{lfd, POLLIN, 0}, {s.stop.fd(), POLLIN, 0}};
+        const int r = poll(p, s.stop.fd() >= 0 ? 2 : 1, 1000);
+        if (r < 0 && errno != EINTR) break;
+        if (r <= 0 || !(p[0].revents & POLLIN)) continue;
+        const int cfd = accept4(lfd, nullptr, nullptr, SOCK_CLOEXEC);
+        if (cfd < 0) continue;
+        // Deciding includes an fsync'ed audit write.
+        s.health.beat("control", "serving", kRequestDeadlineMs * 2 + 10000, monotonicMs());
+        ucred cred{};
+        socklen_t len = sizeof(cred);
+        const bool haveCred = getsockopt(cfd, SOL_SOCKET, SO_PEERCRED, &cred, &len) == 0;
+        ipc::FrameDecoder dec;
+        std::string payload;
+        const ipc::IoStatus rs = ipc::readFrame(cfd, dec, payload, monotonicMs() + kRequestDeadlineMs, &s.stop);
+        ++s.controlRequests;
+        Json t = Json::object();
+        t.set("peer_uid", Json::integer(haveCred ? static_cast<int64_t>(cred.uid) : -1));
+        t.set("peer_pid", Json::integer(haveCred ? static_cast<int64_t>(cred.pid) : -1));
+        if (rs != ipc::IoStatus::kOk) {
+            close(cfd);
+            t.set("io", Json::string(ipc::ioStatusName(rs)));
+            s.trace("control_bad_frame", std::move(t));
+            continue;
+        }
+        JsonParseResult req = parseJson(payload);
+        const int64_t peerUid = haveCred ? static_cast<int64_t>(cred.uid) : -1;
+        const Json reply = s.approvals->handle(req.ok ? req.value : Json(), peerUid, monotonicMs());
+        ipc::writeFrame(cfd, reply.dump(), monotonicMs() + kRequestDeadlineMs, &s.stop);
+        close(cfd);
+        if (req.ok && req.value.isObject()) {
+            if (const std::string* type = req.value.findString("type")) t.set("type", Json::string(*type));
+            if (const std::string* id = req.value.findString("approval_id")) t.set("approval_id", Json::string(*id));
+        }
+        t.set("status", *reply.find("status")).set("code", *reply.find("code"));
+        s.trace("control_request", std::move(t));
+    }
+    s.health.finished("control", monotonicMs());
+}
+
 // ---- scheduler thread -----------------------------------------------------------
 
 void schedulerThread(Shared& s, ReportOutput& out) {
     const DaemonConfig& c = s.config;
-    Agent agent(c.agent, s.tracer, &s.stop);
+    AgentConfig ac = c.agent;
+    ac.approvals = s.approvals.get();
+    ac.sharedAudit = s.audit.get();
+    Agent agent(std::move(ac), s.tracer, &s.stop);
     // A task can legitimately run up to its deadline; anything longer means a wait
     // escaped its deadline, which the health check must catch.
     const int64_t busyBudget = agent.taskBudgetMs() + 15000;
     for (;;) {
         s.health.beat("scheduler", "idle", 5000, monotonicMs());
         std::optional<event::QueuedEvent> q = s.queue.pop(monotonicMs() + 1000);
-        agent.tick();  // idle model unload (T06); bounded by the helper deadline
+        agent.tick();  // idle model unload (T06), approval expiry; bounded by the helper deadline
+        // Granted approvals (ADR-22) run between tasks, each as its own report.
+        for (;;) {
+            s.health.beat("scheduler", "busy", busyBudget, monotonicMs());
+            std::optional<Json> approved = agent.runApproved();
+            if (!approved) break;
+            const std::string* id = approved->findString("task_id");
+            out.emit(id ? *id : "task", *approved);
+        }
         if (!q) {
             if (s.queue.closed() || s.stop.cancelled()) break;
             continue;
@@ -294,12 +393,33 @@ int runDaemon(const DaemonConfig& config, Tracer& tracer, const sigset_t& stopSi
     Shared s(config, tracer);
     ReportOutput out(config.reportDir);
 
+    int cfd = -1;
+    if (!config.controlSocket.empty()) {
+        if (!config.agent.recoveryEnabled) {
+            std::fprintf(stderr, "agentd: --control-socket needs --recovery-policy\n");
+            return 2;
+        }
+        std::string err;
+        cfd = openControlSocket(config.controlSocket, err);
+        if (cfd < 0) {
+            std::fprintf(stderr, "agentd: --control-socket %s: %s\n", config.controlSocket.c_str(), err.c_str());
+            return 2;
+        }
+        s.audit = std::make_unique<recovery::AuditLog>(config.agent.auditLog);
+        // Approvers: root only (ADR-22). agentd's own uid is refused inside the book as well.
+        s.approvals = std::make_unique<recovery::ApprovalBook>(s.audit.get(), std::set<int64_t>{0},
+                                                               static_cast<int64_t>(geteuid()));
+    }
     int rfd = -1;
     int wfd = -1;
     if (!config.eventFifo.empty()) {
         std::string err;
         if (!openFifo(config.eventFifo, rfd, wfd, err)) {
             std::fprintf(stderr, "agentd: --event-fifo %s: %s\n", config.eventFifo.c_str(), err.c_str());
+            if (cfd >= 0) {
+                close(cfd);
+                unlink(config.controlSocket.c_str());
+            }
             return 2;
         }
     }
@@ -313,6 +433,7 @@ int runDaemon(const DaemonConfig& config, Tracer& tracer, const sigset_t& stopSi
             .set("monitors", std::move(mon))
             .set("queue_capacity", Json::integer(static_cast<int64_t>(config.queueCapacity)))
             .set("event_fifo", Json::string(config.eventFifo))
+            .set("control_socket", Json::string(config.controlSocket))
             .set("worker", Json::boolean(!config.agent.worker.empty()));
         s.trace("agentd_started", std::move(t));
     }
@@ -323,6 +444,8 @@ int runDaemon(const DaemonConfig& config, Tracer& tracer, const sigset_t& stopSi
     if (config.cpuMonitor || config.memoryMonitor) monitor = std::thread(monitorThread, std::ref(s));
     std::thread intake;
     if (rfd >= 0) intake = std::thread(intakeThread, std::ref(s), rfd);
+    std::thread control;
+    if (cfd >= 0) control = std::thread(controlThread, std::ref(s), cfd);
     std::thread services;
     if (config.serviceMonitor) {
         std::vector<std::string> units = config.watchUnits;
@@ -355,7 +478,8 @@ int runDaemon(const DaemonConfig& config, Tracer& tracer, const sigset_t& stopSi
             .set("service_events", Json::integer(static_cast<int64_t>(s.serviceEvents.load())))
             .set("service_poll_errors", Json::integer(static_cast<int64_t>(s.servicePollErrors.load())))
             .set("intake_accepted", Json::integer(static_cast<int64_t>(s.intakeAccepted.load())))
-            .set("intake_rejected", Json::integer(static_cast<int64_t>(s.intakeRejected.load())));
+            .set("intake_rejected", Json::integer(static_cast<int64_t>(s.intakeRejected.load())))
+            .set("control_requests", Json::integer(static_cast<int64_t>(s.controlRequests.load())));
         s.trace(kind, std::move(h));
     };
     for (;;) {
@@ -416,12 +540,17 @@ int runDaemon(const DaemonConfig& config, Tracer& tracer, const sigset_t& stopSi
     s.stop.cancel();
     s.queue.close();
     if (intake.joinable()) intake.join();
+    if (control.joinable()) control.join();
     if (services.joinable()) services.join();
     if (monitor.joinable()) monitor.join();
     scheduler.join();
     const std::size_t discarded = s.queue.drain();
     if (wfd >= 0) close(wfd);
     if (rfd >= 0) close(rfd);
+    if (cfd >= 0) {
+        close(cfd);
+        unlink(config.controlSocket.c_str());
+    }
     Json t = Json::object();
     t.set("reason", Json::string(reason))
         .set("shutdown_ms", Json::integer(monotonicMs() - t0))

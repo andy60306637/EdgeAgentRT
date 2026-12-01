@@ -7,6 +7,9 @@
 //   services thread   polls the watched systemd units; ServiceTracker raises service_failed
 //                     on a transition (T04; producer)
 //   intake thread     reads JSON-line events from a FIFO (--event-fifo; producer)
+//   control thread    serves operator requests on --control-socket: list, approve, deny
+//                     (ADR-22). Only root may decide, never agentd's own uid. A grant only
+//                     marks the approval; the scheduler executes it between tasks
 //   scheduler thread  the only owner of task state: pops events, runs one task at a time
 //                     (consumer)
 //   main thread       consumes SIGTERM/SIGINT, writes health records, talks to systemd
@@ -44,6 +47,7 @@ struct DaemonConfig {
     int64_t reraiseMs = 60000;  // a persisting condition is raised again at most this often
     std::size_t queueCapacity = 32;
     std::string eventFifo;  // "" = no intake thread
+    std::string controlSocket;  // "" = no control thread (approvals are reported, never acted on)
     int64_t healthIntervalMs = 10000;
     int maxTasks = 0;  // stop after this many tasks (0 = never); for tests
 };

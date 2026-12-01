@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -63,6 +64,11 @@ struct AgentConfig {
     recovery::RecoveryPolicy recoveryPolicy;
     std::string helperSocket = "/run/edgeagent-helper/helper.sock";
     std::string auditLog = "/var/lib/edgeagent/audit.jsonl";
+    // Operator approvals (ADR-22), shared with the daemon's control thread. With a book the
+    // audit log is shared too (one writer object per file); without, "approval" units are
+    // reported and never acted on.
+    recovery::ApprovalBook* approvals = nullptr;
+    recovery::AuditLog* sharedAudit = nullptr;
     ModelConfig model;  // T06: on-demand model server via the helper
 };
 
@@ -73,8 +79,10 @@ public:
     Agent(AgentConfig config, Tracer& tracer, const ipc::CancelToken* cancel);
     ~Agent();
     Json runTask(const Json& event);
-    // Between tasks (scheduler thread): stops an idle model.
+    // Between tasks (scheduler thread): stops an idle model, expires undecided approvals.
     void tick();
+    // A granted operator approval, executed as its own task; nullopt when none is waiting.
+    std::optional<Json> runApproved();
     // The longest a runTask() call may take (diagnosis deadline + recovery), for health checks.
     int64_t taskBudgetMs() const;
 
@@ -84,7 +92,7 @@ private:
     const ipc::CancelToken* cancel_;
     tools::SystemctlQuery services_;
     tools::ToolExecutor tools_;
-    std::unique_ptr<recovery::AuditLog> audit_;
+    std::unique_ptr<recovery::AuditLog> ownAudit_;
     std::unique_ptr<recovery::SocketActionExecutor> executor_;
     std::unique_ptr<recovery::RecoveryManager> recovery_;
     // Model start/stop must survive a cancelled task (shutdown unloads the model), so it uses

@@ -1,0 +1,373 @@
+[
+ {
+  "version": 1,
+  "type": "task_report",
+  "task_id": "task-mx4pzhlu-1",
+  "correlation_id": "corr-1654548-1",
+  "event_id": "ev-1654548-1",
+  "event_type": "memory_pressure",
+  "resource_id": "system",
+  "outcome": "rule_diagnosis",
+  "diagnosis_source": "rule",
+  "observed_facts": [
+   {
+    "evidence_id": "task-mx4pzhlu-1-ev1",
+    "fact": "top process by RSS: 'demo-worker' (pid 4663) 0.0% of one CPU, 705.7 MiB RSS"
+   },
+   {
+    "evidence_id": "task-mx4pzhlu-1-ev2",
+    "fact": "CPU busy 0.8% of all CPUs"
+   },
+   {
+    "evidence_id": "task-mx4pzhlu-1-ev2",
+    "fact": "MemAvailable 2256.3 MiB"
+   },
+   {
+    "evidence_id": "task-mx4pzhlu-1-ev2",
+    "fact": "top process by CPU: 'demo-worker' (pid 4663) 0.0% of one CPU, 705.7 MiB RSS"
+   }
+  ],
+  "hypotheses": [
+   {
+    "culprit": {
+     "kind": "process",
+     "id": "demo-worker"
+    },
+    "cause": "process 'demo-worker' (pid 4663) holds the most resident memory outside the agent, 705.7 MiB",
+    "confidence": "medium",
+    "evidence_ids": [
+     "task-mx4pzhlu-1-ev1"
+    ],
+    "missing_evidence": [
+     "memory growth trend"
+    ],
+    "grounding": {
+     "status": "consistent",
+     "checks": [
+      {
+       "check": "pid_in_evidence",
+       "result": "pass",
+       "detail": "pid 4663 appears in the cited evidence"
+      },
+      {
+       "check": "culprit_supported",
+       "result": "pass",
+       "detail": "'demo-worker' is the largest memory holder in the cited evidence"
+      }
+     ]
+    }
+   }
+  ],
+  "observations": [
+   {
+    "evidence_id": "task-mx4pzhlu-1-ev1",
+    "tool": "get_process_stats",
+    "arguments": {
+     "sort_by": "rss",
+     "limit": 5
+    },
+    "origin": "rule",
+    "status": "ok",
+    "data": {
+     "sort_by": "rss",
+     "interval_ms": 1007,
+     "cpu_online": 6,
+     "process_count": 215,
+     "new_during_interval": 0,
+     "processes": [
+      {
+       "pid": 4663,
+       "starttime_ticks": 164854,
+       "comm": "demo-worker",
+       "state": "S",
+       "cpu_pct_core": 0.0,
+       "cpu_pct_system": 0.0,
+       "rss_kb": 722604,
+       "threads": 1
+      },
+      {
+       "pid": 4135,
+       "starttime_ticks": 155569,
+       "comm": "python3",
+       "state": "S",
+       "cpu_pct_core": 0.0,
+       "cpu_pct_system": 0.0,
+       "rss_kb": 13052,
+       "threads": 1
+      },
+      {
+       "pid": 1,
+       "starttime_ticks": 0,
+       "comm": "systemd",
+       "state": "S",
+       "cpu_pct_core": 1.0,
+       "cpu_pct_system": 0.17,
+       "rss_kb": 11724,
+       "threads": 1
+      },
+      {
+       "pid": 511,
+       "starttime_ticks": 710,
+       "comm": "systemd-journal",
+       "state": "S",
+       "cpu_pct_core": 0.0,
+       "cpu_pct_system": 0.0,
+       "rss_kb": 10360,
+       "threads": 1
+      },
+      {
+       "pid": 2948,
+       "starttime_ticks": 133856,
+       "comm": "systemd",
+       "state": "S",
+       "cpu_pct_core": 0.0,
+       "cpu_pct_system": 0.0,
+       "rss_kb": 9856,
+       "threads": 1
+      }
+     ]
+    }
+   },
+   {
+    "evidence_id": "task-mx4pzhlu-1-ev2",
+    "tool": "get_system_snapshot",
+    "arguments": {
+     "sample_ms": 200
+    },
+    "origin": "rule",
+    "status": "ok",
+    "data": {
+     "version": 1,
+     "kind": "system_snapshot",
+     "observed_at": "2026-12-01T13:15:48.739Z",
+     "monotonic_ms": 1655772,
+     "interval_ms": 206,
+     "cpu": {
+      "status": "ok",
+      "online": 6,
+      "busy_pct": 0.81,
+      "iowait_pct": 0.0,
+      "per_cpu": [
+       {
+        "cpu": 0,
+        "busy_pct": 0.0,
+        "iowait_pct": 0.0
+       },
+       {
+        "cpu": 1,
+        "busy_pct": 0.0,
+        "iowait_pct": 0.0
+       },
+       {
+        "cpu": 2,
+        "busy_pct": 0.0,
+        "iowait_pct": 0.0
+       },
+       {
+        "cpu": 3,
+        "busy_pct": 0.0,
+        "iowait_pct": 0.0
+       },
+       {
+        "cpu": 4,
+        "busy_pct": 0.0,
+        "iowait_pct": 0.0
+       },
+       {
+        "cpu": 5,
+        "busy_pct": 0.0,
+        "iowait_pct": 0.0
+       }
+      ]
+     },
+     "memory": {
+      "status": "ok",
+      "total_kb": 3689212,
+      "available_kb": 2310448,
+      "used_kb": 1378764,
+      "free_kb": 1096996,
+      "buffers_kb": 6732,
+      "cached_kb": 1310152,
+      "shmem_kb": 10624,
+      "swap_total_kb": 0,
+      "swap_free_kb": 0
+     },
+     "load": {
+      "status": "ok",
+      "load1": 0.9,
+      "load5": 0.3,
+      "load15": 0.14,
+      "runnable": 1,
+      "entities": 223
+     },
+     "uptime": {
+      "status": "ok",
+      "seconds": 1655.77
+     },
+     "pressure": {
+      "cpu": {
+       "status": "ok",
+       "some": {
+        "avg10": 0.0,
+        "avg60": 0.31,
+        "avg300": 0.25,
+        "total_us": 3521722
+       },
+       "full": {
+        "avg10": 0.0,
+        "avg60": 0.0,
+        "avg300": 0.0,
+        "total_us": 0
+       }
+      },
+      "memory": {
+       "status": "ok",
+       "some": {
+        "avg10": 0.48,
+        "avg60": 0.12,
+        "avg300": 0.02,
+        "total_us": 85674
+       },
+       "full": {
+        "avg10": 0.48,
+        "avg60": 0.12,
+        "avg300": 0.02,
+        "total_us": 84294
+       }
+      },
+      "io": {
+       "status": "ok",
+       "some": {
+        "avg10": 0.0,
+        "avg60": 0.0,
+        "avg300": 0.0,
+        "total_us": 660612
+       },
+       "full": {
+        "avg10": 0.0,
+        "avg60": 0.0,
+        "avg300": 0.0,
+        "total_us": 645493
+       }
+      }
+     },
+     "processes": {
+      "status": "ok",
+      "count": 215,
+      "new": 0,
+      "vanished": 0,
+      "top": [
+       {
+        "pid": 4663,
+        "comm": "demo-worker",
+        "state": "S",
+        "cpu_pct_core": 0.0,
+        "cpu_pct_system": 0.0,
+        "rss_kb": 722604,
+        "threads": 1
+       },
+       {
+        "pid": 4135,
+        "comm": "python3",
+        "state": "S",
+        "cpu_pct_core": 0.0,
+        "cpu_pct_system": 0.0,
+        "rss_kb": 13052,
+        "threads": 1
+       },
+       {
+        "pid": 1,
+        "comm": "systemd",
+        "state": "S",
+        "cpu_pct_core": 0.0,
+        "cpu_pct_system": 0.0,
+        "rss_kb": 11724,
+        "threads": 1
+       },
+       {
+        "pid": 511,
+        "comm": "systemd-journal",
+        "state": "S",
+        "cpu_pct_core": 0.0,
+        "cpu_pct_system": 0.0,
+        "rss_kb": 10360,
+        "threads": 1
+       },
+       {
+        "pid": 2948,
+        "comm": "systemd",
+        "state": "S",
+        "cpu_pct_core": 0.0,
+        "cpu_pct_system": 0.0,
+        "rss_kb": 9856,
+        "threads": 1
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "policy_notes": [
+   {
+    "rule": "rule_first_evidence",
+    "action": "ran the rule evidence plan before the model"
+   },
+   {
+    "rule": "rule_authoritative",
+    "action": "rule diagnosis is final; model not asked"
+   }
+  ],
+  "counters": {
+   "steps": 0,
+   "tool_calls": 2,
+   "rejections": 0,
+   "worker_exchanges": 0,
+   "stale_replies_dropped": 0
+  },
+  "duration_ms": 1230,
+  "recovery": {
+   "status": "recovered",
+   "reason": "every action verified",
+   "actions": [
+    {
+     "action_id": "task-mx4pzhlu-1-a1",
+     "tool": "restart_service",
+     "unit": "edgeagent-demo-worker.service",
+     "culprit_process": "demo-worker",
+     "reason": "memory",
+     "precondition": "'demo-worker' (pid 4663) holds 705.7 MiB, the most outside the agent",
+     "helper": {
+      "version": 1,
+      "type": "action_result",
+      "action_id": "task-mx4pzhlu-1-a1",
+      "before": {
+       "ActiveState": "active",
+       "SubState": "running",
+       "Result": "success",
+       "MainPID": "4663",
+       "NRestarts": "0"
+      },
+      "after": {
+       "ActiveState": "active",
+       "SubState": "running",
+       "Result": "success",
+       "MainPID": "4672",
+       "NRestarts": "0"
+      },
+      "status": "done",
+      "code": "restarted",
+      "detail": "unit memory 706 MiB (minimum 200)"
+     },
+     "verification": {
+      "status": "recovered",
+      "detail": "unit active and stable; 'python3' (pid 4135) holds 12.7 MiB, the most outside the agent",
+      "elapsed_ms": 6041
+     },
+     "status": "recovered"
+    }
+   ],
+   "task_id": "task-mx4pzhlu-1",
+   "correlation_id": "corr-1654548-1"
+  }
+ }
+]

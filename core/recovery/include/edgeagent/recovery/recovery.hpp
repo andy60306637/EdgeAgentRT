@@ -7,7 +7,9 @@
 // - its grounding is consistent;
 // - the culprit is a failed service, or a process whose service unit agentd can read from
 //   /proc/<pid>/cgroup;
-// - the unit is auto-allowed in the recovery policy (deny by default);
+// - the unit is in the recovery policy (deny by default): "auto" acts, "approval" files an
+//   operator approval (approval.hpp, ADR-22) after the gates below and acts only once granted,
+//   running the gates again;
 // - no earlier attempt on the unit falls inside the cooldown;
 // - a fresh check shows the problem still holds;
 // - the audit record of the request is written (fail closed).
@@ -23,6 +25,7 @@
 
 #include "edgeagent/ipc/cancel.hpp"
 #include "edgeagent/json.hpp"
+#include "edgeagent/recovery/approval.hpp"
 #include "edgeagent/tools/registry.hpp"
 
 namespace edgeagent::recovery {
@@ -35,6 +38,7 @@ struct RecoveryPolicy {
     int64_t cooldown_ms = 300000;             // between attempts on one unit (agentd side)
     int64_t verify_timeout_ms = 30000;        // the unit must recover within this
     int64_t stable_ms = 5000;                 // ...and stay healthy this long
+    int64_t approval_ttl_ms = 600000;         // an operator approval expires after this
     bool allow_model_diagnosis = true;        // act on a grounded model diagnosis too
 };
 
@@ -86,6 +90,7 @@ struct RecoveryDeps {
     const ipc::CancelToken* cancel = nullptr;
     std::function<void(const Json&)> trace;
     std::function<std::string()> nonce;  // default: 32 hex chars from /dev/urandom
+    ApprovalBook* approvals = nullptr;   // null: "approval" units are reported, never acted on
 };
 
 class RecoveryManager {
@@ -93,6 +98,10 @@ public:
     RecoveryManager(RecoveryPolicy policy, RecoveryDeps deps);
     // The report's "recovery" section. Runs on the scheduler thread; every wait is cancellable.
     Json recover(const Json& event, const Json& report, const std::string& taskId);
+    // A granted approval (scheduler thread): the same gates again, then the helper and verify.
+    Json executeApproved(const PendingApproval& approval, const std::string& taskId);
+    // Audits and drops undecided approvals past their TTL (scheduler thread, between tasks).
+    void expireApprovals();
     // Upper bound of one recover() call, for the scheduler's health budget.
     int64_t budgetMs() const;
 
@@ -104,7 +113,13 @@ private:
         std::string detail;  // the fresh evidence that the problem still holds
     };
     // Gates and the helper call for one unit. Appends the action record to `actions`.
-    std::string act(const Target& t, const std::string& taskId, int index, Json& actions);
+    // `dependent` is kept with an approval request; `approved` is the grant being executed.
+    std::string act(const Target& t, const std::string& taskId, int index, Json& actions,
+                    const std::string& dependent = "", const PendingApproval* approved = nullptr);
+    std::string requestApproval(const Target& t, const std::string& taskId, const std::string& dependent, Json& rec,
+                                Json& actions);
+    // After the culprit recovered: the event's own unit (F08), through the same gates.
+    std::string restartDependent(const std::string& unit, const std::string& taskId, int index, Json& actions);
     bool freshCheck(Target& t, std::string& why);
     std::string verify(const Target& t, Json& record);
     bool processStillDominant(const std::string& comm, const std::string& reason, std::string& detail);
@@ -114,6 +129,7 @@ private:
     RecoveryDeps deps_;
     std::map<std::string, int64_t> lastAttemptMs_;  // unit -> monotonic ms
     std::string taskId_;                            // of the running recover() call
+    std::string diagnosisSource_;                   // of the running recover() call
 };
 
 }  // namespace edgeagent::recovery

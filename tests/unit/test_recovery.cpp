@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "check.hpp"
+#include "edgeagent/ipc/frame.hpp"
 #include "edgeagent/json.hpp"
 #include "edgeagent/recovery/recovery.hpp"
 
@@ -105,6 +106,7 @@ struct Rig {
     FakeAudit audit;
     std::string procRoot;
     RecoveryPolicy policy;
+    recovery::ApprovalBook* approvals = nullptr;
     Rig() {
         executor.services = &services;
         executor.tools = &tools;
@@ -121,6 +123,7 @@ struct Rig {
         d.procRoot = procRoot;
         d.executor = &executor;
         d.audit = &audit;
+        d.approvals = approvals;
         int n = 0;
         d.nonce = [n]() mutable { return "nonce-test-000000-" + std::to_string(++n); };
         return RecoveryManager(policy, std::move(d));
@@ -167,6 +170,7 @@ static void policyParsing() {
     RecoveryPolicy shipped;
     CHECK(recovery::loadRecoveryPolicy(std::string(EDGEAGENT_SOURCE_DIR) + "/configs/recovery-policy.json", shipped, err));
     CHECK(shipped.units.at(kWorker) == recovery::Permission::kAuto);
+    CHECK(shipped.units.at(kBackend) == recovery::Permission::kApproval);
 }
 
 static void failedServiceRecovered() {
@@ -216,13 +220,14 @@ static void gates() {
         CHECK(rig.executor.requests.empty());
         CHECK_EQ(rig.audit.count("recovery_decision"), 1);
     }
-    // Approval required: reported, not executed.
+    // Approval required, but no approval channel (one-shot mode): reported, never executed.
     {
         Rig rig;
         rig.policy.units[kWorker] = recovery::Permission::kApproval;
         rig.services.active[kWorker] = "failed";
         Json rec = rig.manager().recover(event(), report("service", kWorker), "task-1");
         CHECK_EQ(st(rec), std::string("pending_approval"));
+        CHECK_EQ(actionCode(rec), std::string("no_approval_channel"));
         CHECK(rig.executor.requests.empty());
     }
     // The problem cleared since the diagnosis.
@@ -343,8 +348,163 @@ static void dependentRestart() {
     CHECK(r2.executor.requests.empty());
 }
 
+static Json approveReq(const std::string& id, const std::string& unit) {
+    Json r = Json::object();
+    r.set("version", Json::integer(1)).set("type", Json::string("approve"));
+    r.set("approval_id", Json::string(id)).set("unit", Json::string(unit));
+    return r;
+}
+
+static void approvalFlow() {
+    // F08 with the backend at "approval": the request waits, the worker's restart waits with it.
+    Rig rig;
+    recovery::ApprovalBook book(&rig.audit, {0}, 996);
+    rig.approvals = &book;
+    rig.policy.units[kBackend] = recovery::Permission::kApproval;
+    rig.services.active[kBackend] = "failed";
+    rig.services.active[kWorker] = "failed";
+    RecoveryManager m = rig.manager();
+    Json rec = m.recover(event(), report("service", kBackend, "consistent", "model"), "task-1");
+    CHECK_EQ(st(rec), std::string("pending_approval"));
+    CHECK_EQ(actionCode(rec), std::string("approval_required"));
+    CHECK(rig.executor.requests.empty());
+    CHECK_EQ(rig.audit.count("approval_requested"), 1);
+    const Json& a = rec.find("actions")->items()[0];
+    const std::string id = *a.findString("approval_id");
+    CHECK_EQ(a.find("then_restart")->items()[0].asString(), std::string(kWorker));
+    CHECK_EQ(book.openIdFor(kBackend), id);
+    // The same incident again: pointed at the open approval, nothing new filed.
+    Json again = m.recover(event(), report("service", kBackend), "task-2");
+    CHECK_EQ(actionCode(again), std::string("approval_pending"));
+    CHECK_EQ(*again.find("actions")->items()[0].findString("approval_id"), id);
+    CHECK_EQ(rig.audit.count("approval_requested"), 1);
+    // Nothing runs until root grants it.
+    CHECK(!book.takeGranted());
+    const Json grant = book.handle(approveReq(id, kBackend), 0, ipc::monotonicMs());
+    CHECK_EQ(*grant.findString("code"), std::string("granted"));
+    std::optional<recovery::PendingApproval> g = book.takeGranted();
+    CHECK(g.has_value());
+    Json done = m.executeApproved(*g, "task-3");
+    CHECK_EQ(st(done), std::string("recovered"));
+    CHECK_EQ(rig.executor.requests.size(), 2u);
+    CHECK_EQ(*rig.executor.requests[0].findString("unit"), std::string(kBackend));
+    CHECK_EQ(*rig.executor.requests[1].findString("unit"), std::string(kWorker));
+    CHECK_EQ(*done.find("approval")->findString("approval_id"), id);
+    CHECK(done.find("approval")->find("started_after_grant_ms")->asInt() >= 0);
+    // The executed action's audit names the approval and the operator.
+    bool named = false;
+    for (const Json& r : rig.audit.records) {
+        if (r.findString("kind") && *r.findString("kind") == "action_requested" && r.findString("approval_id") &&
+            *r.findString("approval_id") == id && r.find("approved_by_uid")->asInt() == 0) {
+            named = true;
+        }
+    }
+    CHECK(named);
+    // The cooldown now covers the backend: a new incident is refused before any approval.
+    rig.services.active[kBackend] = "failed";
+    Json later = m.recover(event(), report("service", kBackend), "task-4");
+    CHECK_EQ(actionCode(later), std::string("cooldown"));
+    CHECK_EQ(book.openIdFor(kBackend), std::string(""));
+}
+
+static void approvalDependentLate() {
+    // The backend's own event files the approval first; the worker's event, which fails because
+    // of the backend, attaches the worker to it. One grant restarts both, backend first.
+    Rig rig;
+    recovery::ApprovalBook book(&rig.audit, {0}, 996);
+    rig.approvals = &book;
+    rig.policy.units[kBackend] = recovery::Permission::kApproval;
+    rig.services.active[kBackend] = "failed";
+    rig.services.active[kWorker] = "failed";
+    RecoveryManager m = rig.manager();
+    Json first = m.recover(event("service_failed", kBackend), report("service", kBackend), "task-1");
+    const std::string id = *first.find("actions")->items()[0].findString("approval_id");
+    CHECK(!first.find("actions")->items()[0].find("then_restart"));
+    Json second = m.recover(event("service_failed", kWorker), report("service", kBackend), "task-2");
+    CHECK_EQ(actionCode(second), std::string("approval_pending"));
+    CHECK_EQ(second.find("actions")->items()[0].find("then_restart")->items()[0].asString(), std::string(kWorker));
+    book.handle(approveReq(id, kBackend), 0, ipc::monotonicMs());
+    Json done = m.executeApproved(*book.takeGranted(), "task-3");
+    CHECK_EQ(st(done), std::string("recovered"));
+    CHECK_EQ(rig.executor.requests.size(), 2u);
+    CHECK_EQ(*rig.executor.requests[0].findString("unit"), std::string(kBackend));
+    CHECK_EQ(*rig.executor.requests[1].findString("unit"), std::string(kWorker));
+}
+
+static void approvalRechecked() {
+    // Granted, but the backend came back on its own meanwhile: the fresh check stops it.
+    Rig rig;
+    recovery::ApprovalBook book(&rig.audit, {0}, 996);
+    rig.approvals = &book;
+    rig.policy.units[kBackend] = recovery::Permission::kApproval;
+    rig.services.active[kBackend] = "failed";
+    RecoveryManager m = rig.manager();
+    Json rec = m.recover(event("service_failed", kBackend), report("service", kBackend), "task-1");
+    const std::string id = *rec.find("actions")->items()[0].findString("approval_id");
+    book.handle(approveReq(id, kBackend), 0, ipc::monotonicMs());
+    rig.services.active[kBackend] = "active";
+    Json done = m.executeApproved(*book.takeGranted(), "task-2");
+    CHECK_EQ(st(done), std::string("skipped"));
+    CHECK_EQ(actionCode(done), std::string("condition_cleared"));
+    CHECK(rig.executor.requests.empty());
+    // The policy changed to deny between request and execution (a restarted agentd with a new
+    // policy would not have the approval at all; this covers the gate itself).
+    Rig r2;
+    recovery::ApprovalBook b2(&r2.audit, {0}, 996);
+    r2.approvals = &b2;
+    r2.policy.units[kBackend] = recovery::Permission::kApproval;
+    r2.services.active[kBackend] = "failed";
+    Json rec2 = r2.manager().recover(event("service_failed", kBackend), report("service", kBackend), "task-1");
+    const std::string id2 = *rec2.find("actions")->items()[0].findString("approval_id");
+    b2.handle(approveReq(id2, kBackend), 0, ipc::monotonicMs());
+    r2.policy.units[kBackend] = recovery::Permission::kDeny;
+    Json done2 = r2.manager().executeApproved(*b2.takeGranted(), "task-2");
+    CHECK_EQ(actionCode(done2), std::string("policy_deny"));
+    CHECK(r2.executor.requests.empty());
+}
+
+static void approvalAuditAndExpiry() {
+    // No audit record, no approval.
+    {
+        Rig rig;
+        recovery::ApprovalBook book(&rig.audit, {0}, 996);
+        rig.approvals = &book;
+        rig.policy.units[kBackend] = recovery::Permission::kApproval;
+        rig.services.active[kBackend] = "failed";
+        rig.audit.fail = true;
+        Json rec = rig.manager().recover(event("service_failed", kBackend), report("service", kBackend), "task-1");
+        CHECK_EQ(actionCode(rec), std::string("audit_unavailable"));
+        CHECK_EQ(book.openIdFor(kBackend), std::string(""));
+    }
+    // Undecided past the TTL: dropped and audited; nothing done.
+    {
+        Rig rig;
+        recovery::ApprovalBook book(&rig.audit, {0}, 996);
+        rig.approvals = &book;
+        rig.policy.units[kBackend] = recovery::Permission::kApproval;
+        rig.policy.approval_ttl_ms = 0;
+        rig.services.active[kBackend] = "failed";
+        RecoveryManager m = rig.manager();
+        m.recover(event("service_failed", kBackend), report("service", kBackend), "task-1");
+        m.expireApprovals();
+        CHECK_EQ(rig.audit.count("approval_expired"), 1);
+        CHECK_EQ(book.openIdFor(kBackend), std::string(""));
+        CHECK(rig.executor.requests.empty());
+    }
+    // The policy's approval_ttl_s.
+    RecoveryPolicy p;
+    std::string err;
+    CHECK(recovery::parseRecoveryPolicy(parse(R"({"version":1,"restart_service":{"units":{},"approval_ttl_s":120}})"), p, err));
+    CHECK_EQ(p.approval_ttl_ms, static_cast<int64_t>(120000));
+    CHECK(!recovery::parseRecoveryPolicy(parse(R"({"version":1,"restart_service":{"units":{},"approval_ttl_s":5}})"), p, err));
+}
+
 int main() {
     policyParsing();
+    approvalFlow();
+    approvalDependentLate();
+    approvalRechecked();
+    approvalAuditAndExpiry();
     failedServiceRecovered();
     gates();
     processCulprit();

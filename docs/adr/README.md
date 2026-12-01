@@ -26,3 +26,4 @@ performance benefit is verified; the Evidence section links to measured data whe
 | 18 | Public, Apache-2.0 | Accepted, pre-release review pending |
 | 20 | [Headless Yocto image (OE4T meta-tegra) as the target platform](ADR-20-yocto-headless-platform.md) | Accepted |
 | 21 | [Action helper runs as root in a strict sandbox (no polkit on the image)](ADR-21-action-helper-privilege.md) | Accepted |
+| 22 | [Operator approval through agentd's control socket, root only](ADR-22-operator-approval.md) | Accepted |

@@ -75,8 +75,8 @@ bool parseRecoveryPolicy(const Json& j, RecoveryPolicy& out, std::string& error)
         error = "restart_service must be an object";
         return false;
     }
-    static const char* known[] = {"units", "max_attempts_per_incident", "cooldown_s", "verify_timeout_s", "stable_s",
-                                  "allow_model_diagnosis"};
+    static const char* known[] = {"units",    "max_attempts_per_incident", "cooldown_s",
+                                  "verify_timeout_s", "stable_s", "allow_model_diagnosis", "approval_ttl_s"};
     for (const auto& m : rs->members()) {
         if (std::find_if(std::begin(known), std::end(known), [&](const char* k) { return m.first == k; }) ==
             std::end(known)) {
@@ -121,9 +121,10 @@ bool parseRecoveryPolicy(const Json& j, RecoveryPolicy& out, std::string& error)
         dst = v->asInt();
         return true;
     };
-    int64_t attempts = 0, cooldown = 0, verify = 0, stable = 0;
+    int64_t attempts = 0, cooldown = 0, verify = 0, stable = 0, ttl = 0;
     if (!num("max_attempts_per_incident", 0, 3, 1, attempts) || !num("cooldown_s", 0, 86400, 300, cooldown) ||
-        !num("verify_timeout_s", 5, 120, 30, verify) || !num("stable_s", 0, 60, 5, stable)) {
+        !num("verify_timeout_s", 5, 120, 30, verify) || !num("stable_s", 0, 60, 5, stable) ||
+        !num("approval_ttl_s", 30, 86400, 600, ttl)) {
         return false;
     }
     if (stable * 1000 >= verify * 1000) {
@@ -134,6 +135,7 @@ bool parseRecoveryPolicy(const Json& j, RecoveryPolicy& out, std::string& error)
     out.cooldown_ms = cooldown * 1000;
     out.verify_timeout_ms = verify * 1000;
     out.stable_ms = stable * 1000;
+    out.approval_ttl_ms = ttl * 1000;
     if (const Json* m = rs->find("allow_model_diagnosis")) {
         if (!m->isBool()) {
             error = "restart_service.allow_model_diagnosis must be a boolean";
@@ -384,12 +386,16 @@ std::string RecoveryManager::verify(const Target& t, Json& record) {
     return finish("recovered", "unit active and stable for " + std::to_string(policy_.stable_ms / 1000) + " s");
 }
 
-std::string RecoveryManager::act(const Target& target, const std::string& taskId, int index, Json& actions) {
+std::string RecoveryManager::act(const Target& target, const std::string& taskId, int index, Json& actions,
+                                 const std::string& dependent, const PendingApproval* approved) {
     Target t = target;
     const std::string actionId = taskId + "-a" + std::to_string(index);
     Json rec = Json::object();
     rec.set("action_id", str(actionId)).set("tool", str("restart_service")).set("unit", str(t.unit));
     if (!t.comm.empty()) rec.set("culprit_process", str(t.comm));
+    if (approved) {
+        rec.set("approval_id", str(approved->approval_id)).set("approved_by_uid", Json::integer(approved->operator_uid));
+    }
     auto decide = [&](const char* status, const std::string& code, const std::string& detail) {
         rec.set("status", str(status)).set("code", str(code)).set("detail", str(detail));
         Json a = rec;
@@ -402,9 +408,11 @@ std::string RecoveryManager::act(const Target& target, const std::string& taskId
     auto it = policy_.units.find(t.unit);
     if (it == policy_.units.end()) return decide("denied", "not_in_policy", t.unit + " is not in the recovery policy");
     if (it->second == Permission::kDeny) return decide("denied", "policy_deny", "the policy denies restarting " + t.unit);
-    if (it->second == Permission::kApproval) {
-        return decide("pending_approval", "approval_required",
-                      "the policy requires operator approval for " + t.unit + "; no action taken");
+    const bool needsApproval = it->second == Permission::kApproval && !approved;
+    if (needsApproval && !deps_.approvals) {
+        return decide("pending_approval", "no_approval_channel",
+                      "the policy requires operator approval for " + t.unit +
+                          ", and agentd has no control socket; no action taken");
     }
     if (policy_.max_attempts_per_incident <= 0) return decide("denied", "no_attempts", "max_attempts_per_incident is 0");
     const int64_t now = ipc::monotonicMs();
@@ -418,6 +426,7 @@ std::string RecoveryManager::act(const Target& target, const std::string& taskId
     std::string why;
     if (!freshCheck(t, why)) return decide("skipped", "condition_cleared", why);
     rec.set("reason", str(t.reason)).set("precondition", str(t.detail));
+    if (needsApproval) return requestApproval(t, taskId, dependent, rec, actions);
     // Audit before acting; no record, no action.
     Json req = Json::object();
     req.set("version", Json::integer(1)).set("type", str("restart_service")).set("action_id", str(actionId));
@@ -456,6 +465,123 @@ std::string RecoveryManager::act(const Target& target, const std::string& taskId
     return status;
 }
 
+std::string RecoveryManager::requestApproval(const Target& t, const std::string& taskId, const std::string& dependent,
+                                             Json& rec, Json& actions) {
+    auto decide = [&](const char* status, const std::string& code, const std::string& detail) {
+        rec.set("status", str(status)).set("code", str(code)).set("detail", str(detail));
+        Json a = rec;
+        a.set("kind", str("recovery_decision")).set("task_id", str(taskId));
+        if (deps_.audit) deps_.audit->append(a);
+        actions.push(rec);
+        return std::string(status);
+    };
+    // One open approval per unit: a repeated incident points at the one already waiting.
+    const std::string open = deps_.approvals->openIdFor(t.unit);
+    if (!open.empty()) {
+        rec.set("approval_id", str(open));
+        std::string detail = "already waiting for operator approval " + open;
+        if (!dependent.empty()) {
+            if (deps_.approvals->addDependent(open, dependent)) {
+                rec.set("then_restart", Json::array().push(str(dependent)));
+                detail += "; " + dependent + " will be restarted after it";
+            } else {
+                detail += "; " + dependent + " could not be attached to it";
+            }
+        }
+        return decide("pending_approval", "approval_pending", detail);
+    }
+    if (deps_.approvals->full()) {
+        return decide("denied", "approvals_full",
+                      std::to_string(ApprovalBook::kMaxPending) + " approvals are already waiting; not filing another");
+    }
+    const int64_t now = ipc::monotonicMs();
+    PendingApproval p;
+    p.approval_id = deps_.nonce();
+    p.action_id = *rec.findString("action_id");
+    p.task_id = taskId;
+    p.unit = t.unit;
+    p.reason = t.reason;
+    p.comm = t.comm;
+    p.precondition = t.detail;
+    if (!dependent.empty()) p.dependent_units.push_back(dependent);
+    p.diagnosis_source = diagnosisSource_;
+    p.created_ms = now;
+    p.expires_ms = now + policy_.approval_ttl_ms;
+    // Audited before it can be granted: no record, no approval.
+    Json a = rec;
+    a.set("approval_id", str(p.approval_id)).set("expires_in_s", Json::integer(policy_.approval_ttl_ms / 1000));
+    if (!dependent.empty()) a.set("then_restart", Json::array().push(str(dependent)));
+    a.set("kind", str("approval_requested")).set("task_id", str(taskId));
+    if (!deps_.audit || !deps_.audit->append(a)) {
+        return decide("denied", "audit_unavailable", "the audit record could not be written; not filing an approval");
+    }
+    rec.set("approval_id", str(p.approval_id));
+    rec.set("expires_in_s", Json::integer(policy_.approval_ttl_ms / 1000));
+    if (!dependent.empty()) rec.set("then_restart", Json::array().push(str(dependent)));
+    deps_.approvals->add(p);
+    rec.set("status", str("pending_approval")).set("code", str("approval_required"));
+    rec.set("detail", str("waiting for operator approval: edgeagent-ctl approve " + p.approval_id + " " + t.unit));
+    traceRecord("approval_requested", rec);
+    actions.push(rec);
+    return "pending_approval";
+}
+
+std::string RecoveryManager::restartDependent(const std::string& unit, const std::string& taskId, int index,
+                                             Json& actions) {
+    Target dep;
+    dep.unit = unit;
+    dep.reason = "failed";
+    std::string why;
+    Target probe = dep;
+    if (!freshCheck(probe, why)) return "";
+    return act(dep, taskId, index, actions);
+}
+
+Json RecoveryManager::executeApproved(const PendingApproval& approval, const std::string& taskId) {
+    taskId_ = taskId;
+    diagnosisSource_ = approval.diagnosis_source;
+    // Grants run between tasks: a task in progress delays them. The report says by how much.
+    const int64_t startedAfterGrant = ipc::monotonicMs() - approval.granted_ms;
+    Json out = Json::object();
+    Json actions = Json::array();
+    Target t;
+    t.unit = approval.unit;
+    t.reason = approval.reason == "failed" ? "failed" : "process";
+    t.comm = approval.comm;
+    // Every gate again: the policy, the cooldown, a fresh check, the audit; then the helper.
+    std::string overall = act(t, taskId, 1, actions, "", &approval);
+    if (overall == "recovered") {
+        int index = 2;
+        for (const std::string& unit : approval.dependent_units) {
+            const std::string d = restartDependent(unit, taskId, index++, actions);
+            if (!d.empty() && d != "recovered") overall = d;
+        }
+    }
+    Json ap = Json::object();
+    ap.set("approval_id", str(approval.approval_id)).set("operator_uid", Json::integer(approval.operator_uid));
+    ap.set("requested_by_task", str(approval.task_id));
+    ap.set("waited_ms", Json::integer(approval.granted_ms - approval.created_ms));
+    ap.set("started_after_grant_ms", Json::integer(startedAfterGrant));
+    if (!approval.note.empty()) ap.set("note", str(approval.note));
+    out.set("status", str(overall)).set("reason", str(overall == "recovered" ? "every action verified" : "see actions"));
+    out.set("approval", ap).set("actions", actions);
+    traceRecord("recovery", out);
+    return out;
+}
+
+void RecoveryManager::expireApprovals() {
+    if (!deps_.approvals) return;
+    for (const PendingApproval& p : deps_.approvals->takeExpired(ipc::monotonicMs())) {
+        Json a = Json::object();
+        a.set("kind", str("approval_expired")).set("approval_id", str(p.approval_id)).set("unit", str(p.unit));
+        a.set("task_id", str(p.task_id)).set("action_id", str(p.action_id));
+        a.set("detail", str("no operator decision within " + std::to_string(policy_.approval_ttl_ms / 1000) +
+                            " s; nothing was done"));
+        if (deps_.audit) deps_.audit->append(a);
+        if (deps_.trace) deps_.trace(a);
+    }
+}
+
 Json RecoveryManager::recover(const Json& event, const Json& report, const std::string& taskId) {
     taskId_ = taskId;
     Json out = Json::object();
@@ -472,6 +598,7 @@ Json RecoveryManager::recover(const Json& event, const Json& report, const std::
     const std::string grounding = g && g->findString("status") ? *g->findString("status") : "none";
     if (grounding != "consistent") return done("skipped", "diagnosis not verified (grounding " + grounding + ")");
     const std::string source = report.findString("diagnosis_source") ? *report.findString("diagnosis_source") : "";
+    diagnosisSource_ = source;
     if (source == "model" && !policy_.allow_model_diagnosis) {
         return done("skipped", "the policy does not act on model diagnoses");
     }
@@ -505,19 +632,19 @@ Json RecoveryManager::recover(const Json& event, const Json& report, const std::
         t.comm = id;
         if (t.unit.empty()) return done("skipped", "process '" + id + "' is not in a service unit");
     }
-    const std::string first = act(t, taskId, 1, actions);
-    std::string overall = first;
     // The event's own unit, when it failed because of the culprit (F08): only after the
-    // culprit recovered, and through the same gates.
+    // culprit recovered, and through the same gates. When the culprit needs approval, the
+    // dependent restart waits with it.
     const std::string* res = event.findString("resource_id");
-    if (first == "recovered" && res && *res != t.unit && res->size() > 8 &&
-        res->compare(res->size() - 8, 8, ".service") == 0) {
-        Target dep;
-        dep.unit = *res;
-        dep.reason = "failed";
-        std::string why;
-        Target probe = dep;
-        if (freshCheck(probe, why)) overall = act(dep, taskId, 2, actions);
+    const std::string dependent = res && *res != t.unit && res->size() > 8 &&
+                                          res->compare(res->size() - 8, 8, ".service") == 0
+                                      ? *res
+                                      : "";
+    const std::string first = act(t, taskId, 1, actions, dependent);
+    std::string overall = first;
+    if (first == "recovered" && !dependent.empty()) {
+        const std::string d = restartDependent(dependent, taskId, 2, actions);
+        if (!d.empty()) overall = d;
     }
     return done(overall, overall == "recovered" ? "every action verified" : "see actions");
 }

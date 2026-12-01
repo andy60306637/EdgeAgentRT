@@ -1,0 +1,465 @@
+[
+ {
+  "version": 1,
+  "type": "task_report",
+  "task_id": "task-mx4ptysi-1",
+  "correlation_id": "corr-1393489-1",
+  "event_id": "ev-1393489-1",
+  "event_type": "service_failed",
+  "resource_id": "edgeagent-demo-worker.service",
+  "outcome": "rule_diagnosis",
+  "diagnosis_source": "rule",
+  "observed_facts": [
+   {
+    "evidence_id": "task-mx4ptysi-1-ev1",
+    "fact": "service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 5, 0 restarts)"
+   },
+   {
+    "evidence_id": "task-mx4ptysi-1-ev2",
+    "fact": "declared service dependencies of edgeagent-demo-worker.service: edgeagent-demo-backend.service (wants) failed/failed"
+   }
+  ],
+  "hypotheses": [
+   {
+    "culprit": {
+     "kind": "service",
+     "id": "edgeagent-demo-backend.service"
+    },
+    "cause": "service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 5, 0 restarts); its dependency edgeagent-demo-backend.service (wants) is failed/failed (result exit-code, exit status 7)",
+    "confidence": "medium",
+    "evidence_ids": [
+     "task-mx4ptysi-1-ev1",
+     "task-mx4ptysi-1-ev2"
+    ],
+    "missing_evidence": [
+     "the dependency's own logs"
+    ],
+    "grounding": {
+     "status": "consistent",
+     "checks": [
+      {
+       "check": "named_unit_state",
+       "result": "pass",
+       "detail": "edgeagent-demo-backend.service is failed/failed in the evidence"
+      },
+      {
+       "check": "culprit_state",
+       "result": "pass",
+       "detail": "edgeagent-demo-backend.service is failed in the evidence"
+      }
+     ]
+    }
+   }
+  ],
+  "observations": [
+   {
+    "evidence_id": "task-mx4ptysi-1-ev1",
+    "tool": "get_service_status",
+    "arguments": {
+     "service_id": "edgeagent-demo-worker.service"
+    },
+    "origin": "rule",
+    "status": "ok",
+    "data": {
+     "service_id": "edgeagent-demo-worker.service",
+     "result": "exit-code",
+     "restarts": 0,
+     "exec_main_status": 5,
+     "load_state": "loaded",
+     "active_state": "failed",
+     "sub_state": "failed"
+    }
+   },
+   {
+    "evidence_id": "task-mx4ptysi-1-ev2",
+    "tool": "get_service_dependencies",
+    "arguments": {
+     "service_id": "edgeagent-demo-worker.service"
+    },
+    "origin": "rule",
+    "status": "ok",
+    "data": {
+     "service_id": "edgeagent-demo-worker.service",
+     "dependencies": [
+      {
+       "unit": "edgeagent-demo-backend.service",
+       "relation": "wants",
+       "load_state": "loaded",
+       "active_state": "failed",
+       "sub_state": "failed",
+       "result": "exit-code",
+       "exec_main_status": 7,
+       "restarts": 0
+      }
+     ]
+    }
+   }
+  ],
+  "policy_notes": [
+   {
+    "rule": "rule_first_evidence",
+    "action": "ran the rule evidence plan before the model"
+   },
+   {
+    "rule": "rule_authoritative",
+    "action": "rule diagnosis is final; model not asked"
+   }
+  ],
+  "counters": {
+   "steps": 0,
+   "tool_calls": 2,
+   "rejections": 0,
+   "worker_exchanges": 0,
+   "stale_replies_dropped": 0
+  },
+  "duration_ms": 42,
+  "recovery": {
+   "status": "pending_approval",
+   "reason": "see actions",
+   "actions": [
+    {
+     "action_id": "task-mx4ptysi-1-a1",
+     "tool": "restart_service",
+     "unit": "edgeagent-demo-backend.service",
+     "reason": "failed",
+     "precondition": "unit is failed/failed (result exit-code)",
+     "approval_id": "ffea5416b1fb9e01350c9a8bf7e3867f",
+     "expires_in_s": 600,
+     "then_restart": [
+      "edgeagent-demo-worker.service"
+     ],
+     "status": "pending_approval",
+     "code": "approval_required",
+     "detail": "waiting for operator approval: edgeagent-ctl approve ffea5416b1fb9e01350c9a8bf7e3867f edgeagent-demo-backend.service"
+    }
+   ],
+   "task_id": "task-mx4ptysi-1",
+   "correlation_id": "corr-1393489-1"
+  }
+ },
+ {
+  "version": 1,
+  "type": "task_report",
+  "task_id": "task-mx4ptysi-2",
+  "correlation_id": "corr-1393489-2",
+  "event_id": "ev-1393489-2",
+  "event_type": "service_failed",
+  "resource_id": "edgeagent-demo-backend.service",
+  "outcome": "rule_diagnosis",
+  "diagnosis_source": "rule",
+  "fallback_reason": "too_many_rejections",
+  "observed_facts": [
+   {
+    "evidence_id": "task-mx4ptysi-2-ev1",
+    "fact": "service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 7, 0 restarts)"
+   },
+   {
+    "evidence_id": "task-mx4ptysi-2-ev2",
+    "fact": "declared service dependencies of edgeagent-demo-backend.service: none"
+   },
+   {
+    "evidence_id": "task-mx4ptysi-2-ev3",
+    "fact": "5 journal lines of edgeagent-demo-backend.service (untrusted text, not quoted here)"
+   },
+   {
+    "evidence_id": "task-mx4ptysi-2-ev4",
+    "fact": "service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 5, 0 restarts)"
+   }
+  ],
+  "hypotheses": [
+   {
+    "culprit": {
+     "kind": "service",
+     "id": "edgeagent-demo-backend.service"
+    },
+    "cause": "service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 7, 0 restarts)",
+    "confidence": "medium",
+    "evidence_ids": [
+     "task-mx4ptysi-2-ev1"
+    ],
+    "missing_evidence": [
+     "why the process exited (service logs)"
+    ],
+    "grounding": {
+     "status": "unspecific",
+     "checks": [
+      {
+       "check": "service_state",
+       "result": "pass",
+       "detail": "the cause agrees with edgeagent-demo-backend.service state failed/failed"
+      },
+      {
+       "check": "culprit_root",
+       "result": "unspecific",
+       "detail": "the culprit is the failed service itself, but the evidence also shows edgeagent-demo-worker.service failed; if it caused this failure, it is the culprit"
+      }
+     ]
+    }
+   }
+  ],
+  "observations": [
+   {
+    "evidence_id": "task-mx4ptysi-2-ev1",
+    "tool": "get_service_status",
+    "arguments": {
+     "service_id": "edgeagent-demo-backend.service"
+    },
+    "origin": "rule",
+    "status": "ok",
+    "data": {
+     "service_id": "edgeagent-demo-backend.service",
+     "result": "exit-code",
+     "restarts": 0,
+     "exec_main_status": 7,
+     "load_state": "loaded",
+     "active_state": "failed",
+     "sub_state": "failed"
+    }
+   },
+   {
+    "evidence_id": "task-mx4ptysi-2-ev2",
+    "tool": "get_service_dependencies",
+    "arguments": {
+     "service_id": "edgeagent-demo-backend.service"
+    },
+    "origin": "rule",
+    "status": "ok",
+    "data": {
+     "service_id": "edgeagent-demo-backend.service",
+     "dependencies": []
+    }
+   },
+   {
+    "evidence_id": "task-mx4ptysi-2-ev3",
+    "tool": "get_service_logs",
+    "arguments": {
+     "service_id": "edgeagent-demo-backend.service",
+     "lines": 20
+    },
+    "origin": "rule",
+    "status": "ok",
+    "data": {
+     "service_id": "edgeagent-demo-backend.service",
+     "untrusted": true,
+     "invocation_id": "6c748d7c45f04327b60ae506bbe50a83",
+     "mentioned_units": [
+      "edgeagent-demo-worker.service"
+     ],
+     "lines": [
+      "Started EdgeAgentRT demo (edgeagent-demo-backend.service).",
+      "demo-worker pid 3349 mode serve",
+      "listening on 127.0.0.1:7702",
+      "edgeagent-demo-backend.service: Main process exited, code=exited, status=7/NOTRUNNING",
+      "edgeagent-demo-backend.service: Failed with result 'exit-code'."
+     ]
+    }
+   },
+   {
+    "evidence_id": "task-mx4ptysi-2-ev4",
+    "tool": "get_service_status",
+    "arguments": {
+     "service_id": "edgeagent-demo-worker.service"
+    },
+    "origin": "rule",
+    "status": "ok",
+    "data": {
+     "service_id": "edgeagent-demo-worker.service",
+     "result": "exit-code",
+     "restarts": 0,
+     "exec_main_status": 5,
+     "load_state": "loaded",
+     "active_state": "failed",
+     "sub_state": "failed"
+    }
+   }
+  ],
+  "policy_notes": [
+   {
+    "rule": "rule_first_evidence",
+    "action": "ran the rule evidence plan before the model"
+   },
+   {
+    "rule": "rule_incomplete",
+    "action": "model asked to investigate",
+    "detail": "the service exited with an error status that its state does not explain"
+   },
+   {
+    "rule": "fixed_workflow",
+    "action": "fixed evidence set; model diagnoses only"
+   },
+   {
+    "rule": "citation_completed",
+    "action": "added the culprit's evidence id",
+    "evidence_id": "task-mx4ptysi-2-ev1"
+   },
+   {
+    "rule": "unspecific_diagnosis",
+    "action": "rejected proposal",
+    "detail": "the culprit is the failed service itself, but the evidence also shows edgeagent-demo-worker.service failed; if it caused this failure, it is the culprit",
+    "step": 1
+   },
+   {
+    "rule": "citation_completed",
+    "action": "added the culprit's evidence id",
+    "evidence_id": "task-mx4ptysi-2-ev1"
+   },
+   {
+    "rule": "unspecific_diagnosis",
+    "action": "rejected proposal",
+    "detail": "the culprit is the failed service itself, but the evidence also shows edgeagent-demo-worker.service failed; if it caused this failure, it is the culprit",
+    "step": 2
+   },
+   {
+    "rule": "citation_completed",
+    "action": "added the culprit's evidence id",
+    "evidence_id": "task-mx4ptysi-2-ev1"
+   },
+   {
+    "rule": "unspecific_diagnosis",
+    "action": "rejected proposal",
+    "detail": "the culprit is the failed service itself, but the evidence also shows edgeagent-demo-worker.service failed; if it caused this failure, it is the culprit",
+    "step": 3
+   }
+  ],
+  "counters": {
+   "steps": 3,
+   "tool_calls": 4,
+   "rejections": 3,
+   "worker_exchanges": 3,
+   "stale_replies_dropped": 0
+  },
+  "duration_ms": 15273,
+  "model": {
+   "managed": true,
+   "mem_available_mib": 2755,
+   "helper": {
+    "version": 1,
+    "type": "action_result",
+    "action_id": "model-1393641-1",
+    "before": {
+     "ActiveState": "inactive",
+     "SubState": "dead",
+     "Result": "success",
+     "MainPID": "0",
+     "NRestarts": "0"
+    },
+    "after": {
+     "ActiveState": "active",
+     "SubState": "running",
+     "Result": "success",
+     "MainPID": "3367",
+     "NRestarts": "0"
+    },
+    "status": "done",
+    "code": "started",
+    "detail": "MemAvailable 2754 MiB (minimum 1800)"
+   },
+   "action": "started",
+   "ms": 2072
+  },
+  "recovery": {
+   "status": "skipped",
+   "reason": "diagnosis not verified (grounding unspecific)",
+   "actions": [],
+   "task_id": "task-mx4ptysi-2",
+   "correlation_id": "corr-1393489-2"
+  }
+ },
+ {
+  "version": 1,
+  "type": "task_report",
+  "task_id": "task-mx4ptysi-3",
+  "correlation_id": "task-mx4ptysi-1",
+  "event_type": "approval_granted",
+  "resource_id": "edgeagent-demo-backend.service",
+  "outcome": "approved_action",
+  "diagnosis_source": "rule",
+  "recovery": {
+   "status": "recovered",
+   "reason": "every action verified",
+   "approval": {
+    "approval_id": "ffea5416b1fb9e01350c9a8bf7e3867f",
+    "operator_uid": 0,
+    "requested_by_task": "task-mx4ptysi-1",
+    "waited_ms": 2883
+   },
+   "actions": [
+    {
+     "action_id": "task-mx4ptysi-3-a1",
+     "tool": "restart_service",
+     "unit": "edgeagent-demo-backend.service",
+     "approval_id": "ffea5416b1fb9e01350c9a8bf7e3867f",
+     "approved_by_uid": 0,
+     "reason": "failed",
+     "precondition": "unit is failed/failed (result exit-code)",
+     "helper": {
+      "version": 1,
+      "type": "action_result",
+      "action_id": "task-mx4ptysi-3-a1",
+      "before": {
+       "ActiveState": "failed",
+       "SubState": "failed",
+       "Result": "exit-code",
+       "MainPID": "0",
+       "NRestarts": "0"
+      },
+      "after": {
+       "ActiveState": "active",
+       "SubState": "running",
+       "Result": "success",
+       "MainPID": "3412",
+       "NRestarts": "0"
+      },
+      "status": "done",
+      "code": "restarted",
+      "detail": ""
+     },
+     "verification": {
+      "status": "recovered",
+      "detail": "unit active and stable for 5 s",
+      "elapsed_ms": 5029
+     },
+     "status": "recovered"
+    },
+    {
+     "action_id": "task-mx4ptysi-3-a2",
+     "tool": "restart_service",
+     "unit": "edgeagent-demo-worker.service",
+     "reason": "failed",
+     "precondition": "unit is failed/failed (result exit-code)",
+     "helper": {
+      "version": 1,
+      "type": "action_result",
+      "action_id": "task-mx4ptysi-3-a2",
+      "before": {
+       "ActiveState": "failed",
+       "SubState": "failed",
+       "Result": "exit-code",
+       "MainPID": "0",
+       "NRestarts": "0"
+      },
+      "after": {
+       "ActiveState": "active",
+       "SubState": "running",
+       "Result": "success",
+       "MainPID": "3431",
+       "NRestarts": "0"
+      },
+      "status": "done",
+      "code": "restarted",
+      "detail": ""
+     },
+     "verification": {
+      "status": "recovered",
+      "detail": "unit active and stable for 5 s",
+      "elapsed_ms": 5030
+     },
+     "status": "recovered"
+    }
+   ],
+   "task_id": "task-mx4ptysi-3",
+   "correlation_id": "task-mx4ptysi-1"
+  },
+  "duration_ms": 10283
+ }
+]

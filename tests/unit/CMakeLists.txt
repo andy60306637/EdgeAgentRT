@@ -118,6 +118,13 @@ if(EDGEAGENT_PYTHON3)
         add_test(NAME recovery.${_scenario} COMMAND ${_rec} ${_scenario})
         set_tests_properties(recovery.${_scenario} PROPERTIES TIMEOUT 90)
     endforeach()
+    # ADR-22: operator approvals over agentd's control socket (edgeagent-ctl, fake systemctl).
+    set(_apr ${EDGEAGENT_PYTHON3} ${PROJECT_SOURCE_DIR}/tests/integration/approval_check.py
+        $<TARGET_FILE:agentd> $<TARGET_FILE:edgeagent-ctl>)
+    foreach(_scenario pending startup)
+        add_test(NAME approval.${_scenario} COMMAND ${_apr} ${_scenario})
+        set_tests_properties(approval.${_scenario} PROPERTIES TIMEOUT 90)
+    endforeach()
     # T06: on-demand model server through the helper (fake systemctl, fake /health).
     set(_mdl ${EDGEAGENT_PYTHON3} ${PROJECT_SOURCE_DIR}/tests/integration/model_check.py
         $<TARGET_FILE:agentd> $<TARGET_FILE:edgeagent-helper>)
@@ -135,5 +142,7 @@ target_link_libraries(test_helper_core PRIVATE edgeagent_actions)
 add_test(NAME actions.helper_core COMMAND test_helper_core)
 edgeagent_unit_test(test_recovery test_recovery.cpp)
 add_test(NAME recovery.gates COMMAND test_recovery)
+edgeagent_unit_test(test_approval test_approval.cpp)
+add_test(NAME recovery.approval COMMAND test_approval)
 edgeagent_unit_test(test_model_lifecycle test_model_lifecycle.cpp)
 add_test(NAME runtime.model_lifecycle COMMAND test_model_lifecycle)

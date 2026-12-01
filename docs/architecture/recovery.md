@@ -32,7 +32,7 @@ verify (agentd): active again → stays active, no automatic restart, for stable
 | The policy allows acting on model diagnoses (`allow_model_diagnosis`) | agentd | `skipped` |
 | The culprit is a process or service, not `none` | agentd | `not_needed` |
 | A process culprit is still running and belongs to a `.service` unit | agentd | `skipped` |
-| The unit is `auto` in `recovery-policy.json`. `approval`: reported as `pending_approval`, not executed. Absent: denied | agentd | `denied` (`not_in_policy`, `policy_deny`) |
+| The unit is in `recovery-policy.json`: `auto` acts; `approval` files an operator approval once the next two gates pass (below); absent or `deny` is refused | agentd | `denied` (`not_in_policy`, `policy_deny`) |
 | No attempt on the unit within `cooldown_s` | agentd | `denied` (`cooldown`) |
 | A fresh check shows the problem still holds (failed state; CPU ≥ 50 % of a core, top; or the largest non-agent RSS ≥ 256 MiB) | agentd | `skipped` (`condition_cleared`) |
 | The audit record is written and fsync'ed | agentd | `denied` (`audit_unavailable`) |
@@ -54,6 +54,42 @@ verify (agentd): active again → stays active, no automatic restart, for stable
 culprit recovered, the event's unit is restarted next if it is still failed. It goes through the
 same gates, with its own action id and nonce.
 
+## Operator approval (ADR-22)
+
+For an `approval` unit, agentd runs the policy, cooldown and fresh-check gates, then files a
+request instead of acting.
+
+1. **Request.** The `approval_requested` audit record is written first (fail closed). The
+   action's status is `pending_approval` with code `approval_required`, an `approval_id` and
+   `expires_in_s`. The detail line tells the operator what to run.
+2. **Decide.** On the board, as root:
+   - `edgeagent-ctl list`
+   - `edgeagent-ctl approve <id> <unit>`
+   - `edgeagent-ctl deny <id> <unit> [--note TEXT]`
+
+   The rules:
+   - only uid 0 may decide;
+   - agentd's own uid, which is also the AI worker's, is always refused (`peer_not_allowed`);
+   - the unit must match the request (`unit_mismatch`);
+   - a decided id cannot be decided again;
+   - each decision is audited before it takes effect (`approval_granted` / `approval_denied`,
+     with `operator_uid`).
+3. **Execute.** Between tasks, the scheduler takes the granted entry (single use). It runs the
+   policy, cooldown and fresh-check gates and the audit again, then the helper and verification,
+   and then the dependent units.
+   - It writes a separate report: `outcome: approved_action`, `event_type: approval_granted`,
+     correlated to the requesting task.
+   - `recovery.approval` holds:
+     - the operator uid;
+     - `waited_ms` (request to grant);
+     - `started_after_grant_ms` (grant to execution; a task in progress delays it).
+4. **Expire.** If nobody decides within `approval_ttl_s`, the entry is dropped and audited
+   (`approval_expired`). Nothing is done.
+
+One open approval per unit. A repeated incident, or another unit failing because of the same
+culprit, is pointed at it (`approval_pending`), and that unit is attached as a dependent restart.
+Pending approvals are held in memory: if agentd restarts, they are dropped.
+
 ## Report and audit
 
 `report.recovery` contains:
@@ -65,7 +101,9 @@ same gates, with its own action id and nonce.
 
 **Audit** (`/var/lib/edgeagent/audit.jsonl`, append-only, fsync per record):
 - `recovery_decision` for refusals (best effort);
-- `action_requested`, written before the helper is called;
+- `approval_requested`, `approval_granted`, `approval_denied`, `approval_expired` (ADR-22);
+- `action_requested`, written before the helper is called (with `approval_id` and
+  `approved_by_uid` for an approved action);
 - `action_finished`, written after verification.
 
 **Helper decisions** are also written to the journal (`helper_decision`).
@@ -79,7 +117,10 @@ is invalid), in `restart_service`:
 - `cooldown_s`;
 - `verify_timeout_s`;
 - `stable_s`;
-- `allow_model_diagnosis`.
+- `allow_model_diagnosis`;
+- `approval_ttl_s` (30..86400, default 600).
+
+The shipped policy is `auto` for the demo worker and `approval` for the demo backend.
 
 **`/etc/edgeagentrt/helper.json`** (root 0600; the helper refuses to start if it is invalid):
 - `agentd_user`;
@@ -90,16 +131,16 @@ is invalid), in `restart_service`:
 - `memory_min_mib`;
 - `restart_timeout_s`.
 
-**agentd flags:** `--recovery-policy FILE`, `--helper-socket PATH`, `--audit-log FILE`.
-Recovery is off without a policy.
+**agentd flags:** `--recovery-policy FILE`, `--helper-socket PATH`, `--audit-log FILE`,
+`--control-socket PATH` (daemon mode; without it, `approval` units are reported with
+`no_approval_channel` and never acted on). Recovery is off without a policy.
 
 The daemon's health budget for the scheduler thread includes the recovery budget, so a long
 verification is not mistaken for a stall.
 
 ## Not in v0.2
 
-- **Operator approval.** Approval is reported, not executed. The grant flow comes later (CLI,
-  nonce, TTL, plan §6.1).
+- **Approval while a task runs.** A grant waits for the task in progress (up to the task budget).
 - **Persistence.** agentd's cooldown is held in memory. The helper's limits persist and cover
   agentd restarts.
 - **Restart only.** No other action type. Recovering by unloading the agent's own model on

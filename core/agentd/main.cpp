@@ -31,6 +31,8 @@
 //   --mem-available-pct PCT (10)   --mem-samples N (3)
 //   --sample-interval-ms N (1000)  --cooldown-s N (60: re-raise interval of a persisting condition)
 //   --queue-capacity N (32)   --event-fifo PATH (JSON-line intake, created mode 0600)
+//   --control-socket PATH  operator approvals (ADR-22; needs --recovery-policy): edgeagent-ctl
+//                          lists, approves and denies; only root may decide
 //   --health-interval-s N (10)   --max-tasks N (0 = unlimited)
 //
 // Signals: SIGTERM/SIGINT are blocked in every thread and consumed by the main thread
@@ -79,7 +81,8 @@ void printUsage(const char* prog) {
         "          [--service-interval-ms N] [--watch-units U1,U2] [--systemctl PATH]\n"
         "          [--journalctl PATH]\n"
         "          [--mem-available-pct PCT] [--mem-samples N] [--sample-interval-ms N] [--cooldown-s N]\n"
-        "          [--queue-capacity N] [--event-fifo PATH] [--health-interval-s N] [--max-tasks N]\n"
+        "          [--queue-capacity N] [--event-fifo PATH] [--control-socket PATH]\n"
+        "          [--health-interval-s N] [--max-tasks N]\n"
         "       %s --version | --help\n",
         prog, prog);
 }
@@ -256,6 +259,8 @@ int main(int argc, char** argv) {
             d.agent.journalctl = next("--journalctl");
         } else if (a == "--event-fifo") {
             d.eventFifo = next("--event-fifo");
+        } else if (a == "--control-socket") {
+            d.controlSocket = next("--control-socket");
         } else if (a == "--health-interval-s") {
             d.healthIntervalMs = num("--health-interval-s", 1, 3600) * 1000;
         } else if (a == "--max-tasks") {

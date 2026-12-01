@@ -23,6 +23,7 @@ add_library(edgeagent_core
     runtime/src/notify.cpp
     runtime/src/model_lifecycle.cpp
     recovery/src/recovery.cpp
+    recovery/src/approval.cpp
     ${PROJECT_SOURCE_DIR}/tools/registry/src/registry.cpp)
 target_include_directories(edgeagent_core
     PUBLIC
@@ -43,4 +44,9 @@ add_executable(agentd agentd/main.cpp)
 target_link_libraries(agentd PRIVATE edgeagent_core)
 edgeagent_set_warnings(agentd)
 
-install(TARGETS agentd RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime)
+# The operator's approval client (ADR-22).
+add_executable(edgeagent-ctl agentd/ctl_main.cpp)
+target_link_libraries(edgeagent-ctl PRIVATE edgeagent_core)
+edgeagent_set_warnings(edgeagent-ctl)
+
+install(TARGETS agentd edgeagent-ctl RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime)

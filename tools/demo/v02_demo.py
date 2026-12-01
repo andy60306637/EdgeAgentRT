@@ -6,7 +6,9 @@ Scenes:
   A rule path   F01 CPU runaway on the demo worker: detected, rule diagnosis (no model), restart
                 through the helper, verified
   B model path  F08: the backend dies, the worker fails on it (undeclared dependency): the model is
-                started on demand, diagnoses from the logs, both units are restarted, root cause first
+                started on demand and diagnoses from the logs. The backend needs operator approval
+                (ADR-22): agentd's own user is refused, root approves with edgeagent-ctl, then both
+                units are restarted, root cause first
   C idle        keep-alive expires: the model is stopped and its memory comes back
   D model crash the model server is killed during a model task: the task ends on the rule; the
                 culprit (a CPU hog outside the policy) is diagnosed but not touched: denied
@@ -42,6 +44,7 @@ WORKER = "edgeagent-demo-worker.service"
 BACKEND = "edgeagent-demo-backend.service"
 HOG = "edgeagent-demo-hog.service"
 LLM = "edgeagent-llm.service"
+CTL = "/usr/bin/edgeagent-ctl"
 BLACKHOLES = ("0.0.0.0/1", "128.0.0.0/1")
 
 T0 = time.time()
@@ -144,6 +147,9 @@ def show_report(r: dict, t_fault: float | None = None) -> None:
     h = (r.get("hypotheses") or [{}])[0]
     c = h.get("culprit") or {}
     say(f"  event      {r.get('event_type')} on {r.get('resource_id')}")
+    if r.get("outcome") == "approved_action":
+        show_recovery(r, t_fault)
+        return
     say(f"  diagnosis  by {r.get('diagnosis_source')}"
         + (f" (fallback: {r.get('fallback_reason')})" if r.get("fallback_reason") else "")
         + f", grounding {(h.get('grounding') or {}).get('status')}")
@@ -153,7 +159,16 @@ def show_report(r: dict, t_fault: float | None = None) -> None:
         say(f"  model said {h.get('model_rationale')}")
     m = r.get("model")
     say(f"  model      {m.get('action')} ({m.get('ms')} ms)" if m else "  model      not needed (not started)")
+    show_recovery(r, t_fault)
+
+
+def show_recovery(r: dict, t_fault: float | None) -> None:
     rec = r.get("recovery") or {}
+    ap = rec.get("approval")
+    if ap:
+        say(f"  approved   by uid {ap.get('operator_uid')} {ap.get('waited_ms', 0) / 1000:.1f} s after the request "
+            f"(asked by {ap.get('requested_by_task')}); executed "
+            f"{ap.get('started_after_grant_ms', 0) / 1000:.1f} s after the grant (approvals run between tasks)")
     say(f"  recovery   {rec.get('status')}")
     for a in rec.get("actions", []):
         v = a.get("verification") or {}
@@ -232,6 +247,27 @@ def sceneB() -> None:
     sh(f"systemctl daemon-reload; systemctl start {BACKEND}; sleep 0.5; systemctl start {WORKER}")
     t = time.time()
     say("the backend dies after 2 s; the worker gives up at its first refused connection (no declared dependency)")
+    # The backend is at "approval" in the policy: agentd files a request instead of acting.
+    def asked():
+        for r in reports_since(t):
+            for a in (r.get("recovery") or {}).get("actions", []):
+                if a.get("unit") == BACKEND and a.get("code") == "approval_required":
+                    return r, a.get("approval_id")
+        return None
+    got = wait(asked, 180, 1)
+    approval = ""
+    if got:
+        r, approval = got
+        show_report(r, t)
+        say(f"operator: edgeagent-ctl list")
+        for line in sh(f"{CTL} list").splitlines():
+            say(f"    {line}")
+        as_agent = sh(f"systemd-run --uid=edgeagent --pipe --wait -q {CTL} approve {approval} {BACKEND}").strip()
+        say(f"agentd's own user (the AI worker's) tries to approve: {as_agent}")
+        if PACE:
+            time.sleep(PACE)
+        say(f"operator (root): edgeagent-ctl approve {approval[:8]}... {BACKEND}")
+        say(f"    {sh(f'{CTL} approve {approval} {BACKEND}').strip()}")
     def settled():
         rs = reports_since(t)
         up = prop(WORKER, "ActiveState") == "active" and prop(BACKEND, "ActiveState") == "active"
@@ -240,15 +276,19 @@ def sceneB() -> None:
     wait(settled, 240, 2)
     time.sleep(10)  # a queued second event finishes
     rs = reports_since(t)
+    shown = got[0].get("task_id") if got else None
     for r in rs:
-        show_report(r, t)
+        if r.get("task_id") != shown:
+            show_report(r, t)
     used = [r for r in rs if (r.get("model") or {}).get("action") in ("started", "reused")]
     restarted = [a["unit"] for r in rs for a in (r.get("recovery") or {}).get("actions", [])
                  if (a.get("helper") or {}).get("status") == "done"]
+    approved = [r for r in rs if r.get("outcome") == "approved_action"]
     say(f"model server now {prop(LLM, 'ActiveState')}, MemAvailable {mem_available_mib()} MiB")
-    ok = (bool(used) and prop(WORKER, "ActiveState") == "active" and prop(BACKEND, "ActiveState") == "active"
-          and restarted.count(BACKEND) == 1 and restarted.count(WORKER) <= 1)
-    record("B model path", ok, f"model used in {len(used)} task(s); restarts {restarted}", rs)
+    ok = (bool(used) and bool(approval) and bool(approved) and prop(WORKER, "ActiveState") == "active"
+          and prop(BACKEND, "ActiveState") == "active" and restarted.count(BACKEND) == 1
+          and restarted.count(WORKER) <= 1)
+    record("B model path", ok, f"model used in {len(used)} task(s); approval {approval[:8]}; restarts {restarted}", rs)
 
 
 def sceneC(since: float) -> None:

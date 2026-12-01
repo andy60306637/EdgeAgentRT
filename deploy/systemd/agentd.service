@@ -32,7 +32,7 @@ RestartSec=5s
 # state directory; their rotation comes with T08.
 ExecStart=/usr/bin/agentd --daemon --report-dir /var/lib/edgeagent --event-fifo /run/edgeagent/events.fifo \
     --recovery-policy /etc/edgeagentrt/recovery-policy.json --helper-socket /run/edgeagent-helper/helper.sock \
-    --audit-log /var/lib/edgeagent/audit.jsonl \
+    --audit-log /var/lib/edgeagent/audit.jsonl --control-socket /run/edgeagent/control.sock \
     --worker "python3 -m ai_worker serve --fd 3 --llm-url http://127.0.0.1:8080" --model-managed
 
 User=edgeagent

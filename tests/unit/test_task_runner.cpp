@@ -550,6 +550,14 @@ static void memoryRuleExcludesAgent() {
     const std::string cause = field(h.items()[0], "cause");
     CHECK(cause.find("process 'demo-worker' (pid 3300) holds the most resident memory outside the agent") == 0);
     CHECK(cause.find("the agent's own 'llama-server' (pid 3096) holds") != std::string::npos);
+    // Only small processes (e.g. right after the agent's model was unloaded): no culprit.
+    obs[0].result.data = parse(R"({"sort_by":"rss","processes":[
+        {"pid":40,"comm":"python3","cpu_pct_core":0.0,"rss_kb":12000},
+        {"pid":1,"comm":"systemd","cpu_pct_core":0.0,"rss_kb":11000}]})");
+    Json q = scheduler::ruleDiagnosis(parse(R"({"type":"memory_pressure"})"), obs);
+    CHECK_EQ(field(*q.items()[0].find("culprit"), "kind"), std::string("none"));
+    CHECK(field(q.items()[0], "cause").find("no single process holds significant memory") == 0);
+    CHECK(field(q.items()[0], "cause").find("python3") == std::string::npos);
 }
 
 static void ruleReadsSnapshotTop() {

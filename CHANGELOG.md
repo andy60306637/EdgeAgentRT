@@ -136,5 +136,18 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
   - On the device, 4/4 (`docs/experiments/2026-12-01-m4-model-on-demand.md`). Cold start takes 2.7 s and the
     model costs 1611 MiB.
 
+- v0.2 demo (`tools/demo/v02_demo.py`, `docs/demo/v0.2.md`, results in
+  `docs/experiments/2026-12-01-v02-demo.md`). It runs offline on the device and passed 7/7 scenes in two
+  consecutive runs:
+  - A known fault is handled by the rule without the model.
+  - A dependency fault starts the model on demand; the model names the backend, and both units are restarted
+    root cause first.
+  - The model unloads when idle.
+  - A model crash ends on the rule, and a culprit outside the policy is denied.
+  - An injected instruction is ignored, and direct helper requests are refused.
+  - The audit trail is complete.
+- The rule's memory diagnosis no longer names a process under 256 MiB as the culprit. After a model unload for
+  memory pressure, the report includes MemAvailable before and after.
+
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

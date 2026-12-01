@@ -208,6 +208,15 @@ bool memoryDiagnosis(const Observation& o, Json& hyps) {
         return true;
     }
     const double mib = top->find("rss_kb") ? static_cast<double>(top->find("rss_kb")->asInt()) / 1024.0 : 0.0;
+    if (mib < 256.0) {
+        // Do not blame the largest of small processes (M4-3: after the agent's model was unloaded
+        // for memory pressure, the rule named a 12 MiB script). No process name in the sentence,
+        // as in the quiet-CPU case.
+        hyps.push(hypothesis("no single process holds significant memory (the largest outside the agent holds " +
+                                 fmt1(mib) + " MiB)" + agentNote,
+                             "low", {o.evidence_id}, {"memory growth trend"}));
+        return true;
+    }
     hyps.push(hypothesis("process " + procText(*top) + " holds the most resident memory outside the agent, " +
                              fmt1(mib) + " MiB" + agentNote,
                          "medium", {o.evidence_id}, {"memory growth trend"},

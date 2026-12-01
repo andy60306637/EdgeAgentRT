@@ -153,9 +153,14 @@ Json Agent::runTask(const Json& event) {
     // Memory pressure: the agent's own model goes first (plan §5.2), before anything is diagnosed.
     const std::string* evType = event.findString("type");
     if (model_ && model_->ready() && evType && *evType == "memory_pressure") {
+        const int64_t before = modelControl_->memAvailableMib();
         model_->unload("memory_pressure");
+        const int64_t after = modelControl_->memAvailableMib();
         modelRecord = Json::object();
         modelRecord.set("managed", Json::boolean(true)).set("action", Json::string("unloaded_for_memory_pressure"));
+        // What the unload gave back: the report shows whether the agent itself was the pressure.
+        modelRecord.set("mem_available_mib_before", Json::integer(before))
+            .set("mem_available_mib_after", Json::integer(after));
     }
     ipc::SpawningChannel::PreStart preStart;
     if (model_) {

@@ -19,7 +19,9 @@ Two changes came from E3.
 
 **2. An adaptive keep-alive, now the default.**
 - The window follows the recent *idle gaps*: the time from a task's release of the model to the
-  next task's acquire, over the last 5 tasks. Queued work gives a gap of about 0.
+  next task's acquire, over the last 5 tasks. Queued work gives a short gap: the next task
+  gathers its evidence before its first model exchange, about 3 s. (The first version of this file
+  said "about 0". The smoke test showed 3.1 s, and this was corrected before any E3b run.)
 - The window is 1.5 × the median gap, if that is at most `--model-keepalive-max-s` (300).
   Beyond that, the next task is too far away to be worth the memory, so the window is
   `--model-keepalive-min-s` (0). With no gap known yet, it is also the minimum.

@@ -69,7 +69,7 @@ private:
 };
 
 // The adaptive keep-alive (T07). `gaps` are the most recent idle gaps (release until the next
-// acquire, ms; queued work gives ~0); `startsLastHour` counts model starts in the last 3600 s.
+// acquire, ms; queued work gives a few seconds: the next task's evidence collection); `startsLastHour` counts model starts in the last 3600 s.
 //  - starts at half the helper's hourly cap or more: hold for maxKeepAliveMs, so the cap is never
 //    the thing that stops the model (hysteresis: it stays there until the starts age out);
 //  - no gap yet: minKeepAliveMs;

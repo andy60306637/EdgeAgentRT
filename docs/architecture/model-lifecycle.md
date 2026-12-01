@@ -46,7 +46,8 @@ shutdown: stop_model
 
 **Adaptive, the default.**
 - Idle gaps are measured from a task's release of the model to the next task's acquire. The last
-  5 are kept. Queued work gives a gap of about 0.
+  5 are kept. Queued work gives a short gap: the next task's evidence collection before its first
+  model exchange, about 3 s.
 - The window is 1.5 × their median, if that is at most `--model-keepalive-max-s` (300).
   - Beyond that, the next task is too far away to be worth the memory, so the window is
     `--model-keepalive-min-s` (0).

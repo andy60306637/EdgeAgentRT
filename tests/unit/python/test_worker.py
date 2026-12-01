@@ -80,12 +80,14 @@ class MockPlannerTest(unittest.TestCase):
 
 class _FakeLlama(BaseHTTPRequestHandler):
     reply = "{}"
+    finish_reason = "stop"
     bodies: list = []
 
     def do_POST(self):  # noqa: N802
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         _FakeLlama.bodies.append(body)
-        out = json.dumps({"choices": [{"message": {"content": _FakeLlama.reply}}]}).encode()
+        out = json.dumps({"choices": [{"message": {"content": _FakeLlama.reply},
+                                       "finish_reason": _FakeLlama.finish_reason}]}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(out)))
@@ -153,6 +155,26 @@ class LlmPlannerTest(unittest.TestCase):
         _FakeLlama.reply = '{"tool": "restart_service", "arguments": {}}'
         r = self.planner.decide(request())
         self.assertEqual((r["type"], r["code"]), ("worker_error", "invalid_model_output"))
+
+    def test_truncated_reply_is_tagged(self):
+        # A reply cut off at the token cap: extract_json finds only the inner culprit object.
+        _FakeLlama.reply = '{"diagnosis": {"culprit": {"kind": "process", "id": "burn"}, "cause": "burn uses'
+        _FakeLlama.finish_reason = "length"
+        try:
+            r = self.planner.decide(request("evidence_or_diagnosis", [PROC_OBS], step=2))
+        finally:
+            _FakeLlama.finish_reason = "stop"
+        self.assertEqual((r["type"], r["code"]), ("worker_error", "invalid_model_output"))
+        self.assertTrue(r["message"].startswith("truncated at max_tokens; "))
+        self.assertIn("raw: {\"diagnosis\"", r["message"])
+        self.assertLessEqual(len(r["message"]), 300)
+
+    def test_max_tokens_is_sent(self):
+        p = LlmPlanner(f"http://127.0.0.1:{self.server.server_port}", SCHEMAS, max_tokens=256)
+        _FakeLlama.reply = '{"tool": "get_process_stats", "arguments": {"sort_by": "cpu", "limit": 3}}'
+        p.decide(request())
+        self.assertEqual(_FakeLlama.bodies[-1]["max_tokens"], 256)
+        self.assertEqual(self.planner.max_tokens, 160)  # the default is unchanged
 
     def test_unreachable_server(self):
         p = LlmPlanner("http://127.0.0.1:9", SCHEMAS, timeout_s=1.0)

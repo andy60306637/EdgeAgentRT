@@ -279,13 +279,18 @@ class LlmPlanner:
         try:
             with urllib.request.urlopen(req, timeout=max(1.0, min(self.timeout_s, budget_s - 0.5))) as resp:
                 payload = json.loads(resp.read())
-            content = payload["choices"][0]["message"].get("content") or ""
+            choice = payload["choices"][0]
+            content = choice["message"].get("content") or ""
             obj = extract_json(content)
         except Exception as e:  # noqa: BLE001 - every failure becomes a typed worker_error
             return worker_error(request, "model_call_failed", repr(e))
         errors = validate(obj, schema)
         if errors:
-            return worker_error(request, "invalid_model_output", "; ".join(errors))
+            # Same error code either way; the message says whether the reply hit the token cap and keeps
+            # the start of the raw text, so a trace can tell truncation from a malformed reply.
+            cut = "truncated at max_tokens; " if choice.get("finish_reason") == "length" else ""
+            return worker_error(request, "invalid_model_output",
+                                cut + "; ".join(errors)[:100] + " | raw: " + content[:160])
         if "diagnosis" in obj:
             d = obj["diagnosis"]
             return diagnosis(request, d["cause"], d["confidence"], d["evidence_ids"], d.get("missing_evidence"),

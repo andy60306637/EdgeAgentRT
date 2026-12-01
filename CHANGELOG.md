@@ -77,6 +77,9 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
 - M3 follow-ups: diagnosis reply schema v2 with a structured `culprit`; grounding v4 checks it exactly (process
   support, service root cause, `none`); citation completion (`citation_completed`); RSS ranking and RSS fallback
   for event types without a rule; prompt without numeric examples; runner scoring v2 on the culprit.
+- ai-worker `serve --max-tokens N` (default 160, unchanged). A reply that fails validation after hitting the cap
+  is reported as `truncated at max_tokens`, with the start of the raw reply. `e2_m3_compare.py` compares two
+  runs of one case set.
 
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

@@ -53,6 +53,8 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--llm-url", help="local llama-server base URL, e.g. http://127.0.0.1:8080")
     s.add_argument("--mock-behavior", default="normal")
     s.add_argument("--schema-dir", default=None)
+    s.add_argument("--max-tokens", type=int, default=160,
+                   help="generation cap per model reply (a reply cut off at the cap fails schema validation)")
     args = parser.parse_args(argv)
     if args.version:
         print(f"ai-worker {__version__} (ipc protocol v{IPC_PROTOCOL_VERSION})")
@@ -60,7 +62,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd != "serve":
         parser.print_help(sys.stderr)
         return 2
-    planner = MockPlanner(args.mock_behavior) if args.mock else LlmPlanner(args.llm_url, args.schema_dir)
+    if args.mock:
+        planner = MockPlanner(args.mock_behavior)
+    else:
+        planner = LlmPlanner(args.llm_url, args.schema_dir, max_tokens=args.max_tokens)
     sock = socket.socket(fileno=args.fd)
     try:
         return serve(sock, planner)

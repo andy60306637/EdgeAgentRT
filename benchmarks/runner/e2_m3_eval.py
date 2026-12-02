@@ -11,7 +11,8 @@ Runs on the board as root (stdlib only). Each case declares which demo units to 
 
 then waits for the fault, builds the event, runs `agentd --event` once per condition on the same
 live fault (rule = no worker; model = constrained ReAct, agentd --react; fixed = the fixed workflow, the model
-only diagnoses; fixed3 / model3 = the same with the M3 A' free culprit id; the order rotates) and scores the final report
+only diagnoses; fixed3 / model3 = the same with the M3 A' free culprit id; pick = the fixed workflow with agentd
+picking from the culprit candidates by a fixed order, no model (E2 v5); the order rotates) and scores the final report
 against the case's ground truth. Scoring never uses agentd's own grounding verdict.
 
   e2_m3_eval.py --cases e2_m3_eval.dev.json --agentd ./agentd --bin-dir /root/e2 \
@@ -167,6 +168,8 @@ CONDITION_ARGS = {
     "fixed": ["--fixed-workflow"],
     "model3": ["--react", "--no-culprit-candidates"],
     "fixed3": ["--fixed-workflow", "--no-culprit-candidates"],
+    # E2 v5: agentd picks from the same candidates by a fixed order; the model is not asked.
+    "pick": ["--fixed-workflow", "--culprit-pick", "order"],
 }
 
 

@@ -89,6 +89,10 @@ The framing and message schemas are in `schemas/ipc/` (`frame.md`, `reasoning_re
      offered again. Grounding still checks the pick. Held-out v4: rejections 1.59 -> 0.07 per task, rule
      fallbacks 14 -> 0, F08-F11 32/32 (`docs/experiments/2026-12-02-e2-v4-culprit-candidates.md`).
      `--no-culprit-candidates` restores the free culprit id.
+   - Candidate order (E2 v5, opt-in `--culprit-pick order`): agentd picks from the same candidates by a fixed
+     order per event type (`policy::pickCandidate`), with no worker exchange. The pick goes through the same
+     checks as a model answer; `diagnosis_source` is `candidate_order`. Evaluated against the model in
+     `docs/experiments/2026-12-02-e2-v5-candidate-order.md`.
    - Reports carry `observed_facts` (from evidence, no model) and per-hypothesis `grounding`.
 
    See `docs/experiments/2026-11-30-diagnosis-grounding.md`.

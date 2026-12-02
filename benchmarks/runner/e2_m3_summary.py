@@ -15,7 +15,9 @@ import statistics
 from collections import defaultdict
 
 FAULTS = ["F08", "F09", "F10", "F11", "F01", "F02", "F03", "F12"]
-ALL_CONDS = ["rule", "model", "model3", "fixed", "fixed3"]  # E2 v4 adds the M3 A' arms (…3)
+ALL_CONDS = ["rule", "model", "model3", "fixed", "fixed3", "pick"]  # v4: …3 (M3 A'); v5: pick (fixed order)
+# Where a condition's own answer comes from: the model, or (pick) the fixed order over the candidates.
+OWN_SOURCES = ("model", "candidate_order")
 CONDS = ALL_CONDS
 
 
@@ -86,8 +88,8 @@ def main() -> int:
             if "rule_authoritative" in (r.get("policy_rules") or []):
                 key = "rule (authoritative)"
             src[key] += 1
-        model_ok = sum(1 for r in rs if r["correct"] and r["diagnosis_source"] == "model")
-        print(f"  {c:5s}: {dict(src)}; correct answers written by the model: {model_ok}; "
+        model_ok = sum(1 for r in rs if r["correct"] and r["diagnosis_source"] in OWN_SOURCES)
+        print(f"  {c:5s}: {dict(src)}; correct answers written by the model (pick: the order): {model_ok}; "
               f"median {statistics.median(r['duration_ms'] or 0 for r in rs):.0f} ms")
 
     print("\nRejections by reason (model conditions):")
@@ -105,10 +107,10 @@ def main() -> int:
         rs = [r for r in rows if r["condition"] == c and "rule_authoritative" not in (r.get("policy_rules") or [])]
         if not rs:
             continue
-        written = [r for r in rs if r["diagnosis_source"] == "model"]
+        written = [r for r in rs if r["diagnosis_source"] in OWN_SOURCES]
         wrong = [r["case"] for r in written if not r["correct"]]
         rej = sum(len(r.get("rejections", [])) for r in rs)
-        print(f"  {c:6s}: n={len(rs)}; model-written {len(written)} (accepted wrong {len(wrong)} {wrong}); "
+        print(f"  {c:6s}: n={len(rs)}; own answer {len(written)} (accepted wrong {len(wrong)} {wrong}); "
               f"fell back {len(rs) - len(written)}; rejections {rej} ({rej / len(rs):.2f}/task); "
               f"median {statistics.median(r['duration_ms'] or 0 for r in rs):.0f} ms")
 
@@ -130,6 +132,20 @@ def main() -> int:
                             break
                 sizes["none offered" if first is None else f"{len(first)} candidate(s)"] += 1
             print(f"  {c}: {dict(sorted(sizes.items()))}")
+
+    if "pick" in CONDS and "fixed" in CONDS:
+        # E2 v5 (W3): did the fixed order and the model pick the same culprit? Tasks that reached the model.
+        def key(r: dict) -> str:
+            c = r.get("culprit") or {}
+            return f"{c.get('kind', '')}:{(c.get('id') or '').lower()}"
+        fx = {r["case"]: r for r in rows if r["condition"] == "fixed"
+              and "rule_authoritative" not in (r.get("policy_rules") or [])}
+        pk = {r["case"]: r for r in rows if r["condition"] == "pick"
+              and "rule_authoritative" not in (r.get("policy_rules") or [])}
+        both = sorted(set(fx) & set(pk))
+        same = [c for c in both if key(fx[c]) == key(pk[c]) or (fx[c]["correct"] and pk[c]["correct"])]
+        diff = [(c, key(fx[c]), key(pk[c])) for c in both if c not in same]
+        print(f"\npick vs fixed, same culprit (or both right): {len(same)}/{len(both)}; differ: {diff}")
 
     print("\nModel condition: culprit's evidence gathered vs final answer correct (F08-F11, rule incomplete):")
     for f in ("F08", "F09", "F10", "F11"):

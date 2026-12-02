@@ -164,6 +164,10 @@ void addCheck(GroundingResult& r, const char* check, const char* result, const s
     if (std::string(result) != "pass" && r.summary.empty()) r.summary = detail;
 }
 
+// The "why" of the process candidates; pickCandidate tells the two kinds apart by it.
+const std::string kBusyWhy = "process at ";
+const std::string kHolderWhy = "largest memory holder outside the agent, ";
+
 const std::vector<std::string>& allowListedUnits() { return tools::allowListedServices(); }
 
 // unit -> (active_state, sub_state) from service status and dependency evidence.
@@ -651,12 +655,42 @@ Json culpritCandidates(const Json& event, const Json& observations) {
             }
         }
     }
-    for (const auto& [comm, cpu] : busy) add("process", comm, "process at " + fmt1(cpu) + "% of one CPU");
+    for (const auto& [comm, cpu] : busy) add("process", comm, kBusyWhy + fmt1(cpu) + "% of one CPU");
     for (const auto& [comm, mib] : holders) {
-        if (!busy.count(comm)) add("process", comm, "largest memory holder outside the agent, " + fmt1(mib) + " MiB RSS");
+        if (!busy.count(comm)) add("process", comm, kHolderWhy + fmt1(mib) + " MiB RSS");
     }
     add("none", "", "no culprit in the evidence");
     return out;
+}
+
+Json pickCandidate(const Json& event, const Json& candidates) {
+    const std::string* t = event.findString("type");
+    const std::string type = t ? *t : "";
+    const std::string* r = event.findString("resource_id");
+    const std::string own = r ? *r : "";
+    enum Tier { kOtherService, kOwnService, kBusy, kHolder, kNone };
+    auto tierOf = [&](const Json& c) {
+        const std::string* kind = c.findString("kind");
+        const std::string* id = c.findString("id");
+        const std::string* why = c.findString("why");
+        if (!kind || *kind == "none") return kNone;
+        if (*kind == "service") return id && *id == own ? kOwnService : kOtherService;
+        return why && why->rfind(kHolderWhy, 0) == 0 ? kHolder : kBusy;
+    };
+    std::vector<Tier> order;
+    if (type == "cpu_runaway") {
+        order = {kBusy, kOtherService, kOwnService, kHolder, kNone};
+    } else if (type == "memory_pressure" || type == "cgroup_oom") {
+        order = {kHolder, kBusy, kOtherService, kOwnService, kNone};
+    } else {
+        order = {kOtherService, kOwnService, kBusy, kHolder, kNone};
+    }
+    for (Tier want : order) {
+        for (const Json& c : candidates.isArray() ? candidates.items() : std::vector<Json>{}) {
+            if (tierOf(c) == want) return c;
+        }
+    }
+    return Json();
 }
 
 Json observedFacts(const Json& observations) {

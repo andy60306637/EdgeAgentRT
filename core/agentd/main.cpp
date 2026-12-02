@@ -16,6 +16,8 @@
 //   --no-rule-authoritative  ask the model even when the rule explains a known event (ablation)
 //   --no-culprit-candidates  let the model name any culprit id (M3 A' interface; ablation for E2 v4).
 //                         Default: it picks from the candidates the evidence supports
+//   --culprit-pick model|order  who picks among the candidates in the fixed workflow (default model).
+//                         order: agentd's fixed order (E2 v5), no model; grounding still checks it
 //   --recovery-policy FILE  enable recovery (M4): restart allow-listed units through edgeagent-helper
 //   --helper-socket PATH  (/run/edgeagent-helper/helper.sock)   --audit-log FILE (/var/lib/edgeagent/audit.jsonl)
 //   --model-managed       start/stop the model server on demand through edgeagent-helper (T06)
@@ -81,7 +83,8 @@ void printUsage(const char* prog) {
         "Usage: %s (--event FILE | --daemon | --watch-cpu) [--worker \"CMD ARGS\"] [--trace FILE]\n"
         "          [--report-dir DIR] [--proc-root DIR] [--max-tool-calls N] [--task-deadline-ms N]\n"
         "          [--step-timeout-ms N] [--no-rule-first] [--no-rule-authoritative] [--no-culprit-candidates]\n"
-        "          [--react] [--recovery-policy FILE] [--helper-socket PATH] [--audit-log FILE]\n"
+        "          [--culprit-pick model|order] [--react] [--recovery-policy FILE] [--helper-socket PATH]\n"
+        "          [--audit-log FILE]\n"
         "          [--model-managed] [--model-port N] [--model-need-mib N] [--model-margin-mib N]\n"
         "          [--model-keepalive-s N | --model-keepalive-adaptive [--model-keepalive-min-s N]\n"
         "          [--model-keepalive-max-s N]]\n"
@@ -235,6 +238,13 @@ int main(int argc, char** argv) {
             d.agent.helperSocket = next("--helper-socket");
         } else if (a == "--audit-log") {
             d.agent.auditLog = next("--audit-log");
+        } else if (a == "--culprit-pick") {
+            const std::string v = next("--culprit-pick");
+            if (v != "model" && v != "order") {
+                std::fprintf(stderr, "agentd: --culprit-pick must be model or order\n");
+                return 2;
+            }
+            d.agent.task.culprit_pick_order = v == "order";
         } else if (a == "--no-culprit-candidates") {
             d.agent.task.culprit_candidates = false;  // E2 v4 ablation: the M3 A' free culprit id
         } else if (a == "--no-rule-authoritative") {
@@ -290,6 +300,10 @@ int main(int argc, char** argv) {
             printUsage(argv[0]);
             return 2;
         }
+    }
+    if (d.agent.task.culprit_pick_order && (!d.agent.task.fixed_workflow || !d.agent.task.culprit_candidates)) {
+        std::fprintf(stderr, "agentd: --culprit-pick order needs the fixed workflow and the culprit candidates\n");
+        return 2;
     }
     if (d.agent.model.minKeepAliveMs > d.agent.model.maxKeepAliveMs) {
         std::fprintf(stderr, "agentd: --model-keepalive-min-s is above --model-keepalive-max-s\n");

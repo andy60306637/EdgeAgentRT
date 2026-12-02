@@ -206,5 +206,13 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
     - no accepted wrong answer, no distractor named.
   - All 5 predictions held. A fixed order over the same candidates would likely have made the same picks;
     that is the next test.
+
+- E2 v5, candidate order (pre-registration):
+  - `agentd --culprit-pick order` (opt-in): in the fixed workflow, agentd picks the culprit from the
+    candidates by a fixed order per event type, with no model. The pick goes through the same checks as a
+    model answer; `diagnosis_source` is `candidate_order`.
+  - Held-out v5 frozen; conditions rule, pick and fixed (the model, the v4 default).
 ### Fixed
+- `unitStateText` (the report sentence for a service) kept a pointer into a temporary copy of the dependency
+  list (use after free, found by ASan in E2 v5).
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

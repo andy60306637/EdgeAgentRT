@@ -58,4 +58,15 @@ Json observedFacts(const Json& observations);
 inline constexpr double kMemHolderMib = 200.0;
 Json culpritCandidates(const Json& event, const Json& observations);
 
+// (E2 v5) A fixed order over the candidates, with no model: the culprit a rule would pick.
+// Tiers, first non-empty wins; within a tier, the list order:
+//  - cpu_runaway: a busy process, a failed service other than the event's resource, the event's
+//    own service, a memory holder, none;
+//  - memory_pressure / cgroup_oom: a memory holder, a busy process, another failed service, the
+//    event's own service, none;
+//  - any other event: another failed service, the event's own service, a busy process, a memory
+//    holder, none.
+// Returns the chosen {kind, id, why}; null for an empty list.
+Json pickCandidate(const Json& event, const Json& candidates);
+
 }  // namespace edgeagent::policy

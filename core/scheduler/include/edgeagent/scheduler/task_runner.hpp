@@ -34,6 +34,11 @@ struct TaskConfig {
     // turns them into the answer grammar). A culprit that grounding rejected is not offered again.
     // false: the M3 A' interface (free culprit id).
     bool culprit_candidates = true;
+    // E2 v5: in the fixed workflow's diagnosis phase, agentd picks the culprit from the candidates
+    // by a fixed order (policy::pickCandidate) instead of asking the model. Grounding still checks
+    // the pick; a rejected pick is followed by the next. The report's diagnosis_source is
+    // "candidate_order". Needs fixed_workflow and culprit_candidates; no worker is needed.
+    bool culprit_pick_order = false;
 };
 
 using TraceSink = std::function<void(const Json&)>;

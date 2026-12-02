@@ -313,6 +313,38 @@ static void candidates() {
     CHECK(c.items()[0].findString("why") && *c.items()[0].findString("why") == "service inactive/dead");
 }
 
+static void pickByOrder() {
+    // E2 v5: the fixed order over the candidates, per event type.
+    const Json list = parse(R"([
+      {"kind":"service","id":"edgeagent-demo-backend.service","why":"service failed/failed"},
+      {"kind":"service","id":"edgeagent-demo-worker.service","why":"service failed/failed"},
+      {"kind":"process","id":"burn","why":"process at 300.0% of one CPU"},
+      {"kind":"process","id":"memhog","why":"largest memory holder outside the agent, 450.0 MiB RSS"},
+      {"kind":"none","id":"","why":"no culprit in the evidence"}])");
+    auto pick = [&](const char* event, const Json& c) {
+        const Json p = policy::pickCandidate(parse(event), c);
+        return p.isNull() ? std::string("null") : *p.findString("kind") + ":" + *p.findString("id");
+    };
+    const char* degraded = R"({"type":"app_degraded","resource_id":"edgeagent-demo-worker.service"})";
+    const char* failedOwn = R"({"type":"service_failed","resource_id":"edgeagent-demo-backend.service"})";
+    // Another failed service first, even when it comes later in the list.
+    CHECK_EQ(pick(degraded, list), std::string("service:edgeagent-demo-backend.service"));
+    CHECK_EQ(pick(failedOwn, list), std::string("service:edgeagent-demo-worker.service"));
+    CHECK_EQ(pick(R"({"type":"cpu_runaway","resource_id":"system"})", list), std::string("process:burn"));
+    CHECK_EQ(pick(R"({"type":"memory_pressure","resource_id":"system"})", list), std::string("process:memhog"));
+    // The event's own service before a process; a process before none.
+    const Json own = parse(R"([
+      {"kind":"service","id":"edgeagent-demo-worker.service","why":"service failed/failed"},
+      {"kind":"process","id":"burn","why":"process at 300.0% of one CPU"},
+      {"kind":"none","id":"","why":"no culprit in the evidence"}])");
+    CHECK_EQ(pick(degraded, own), std::string("service:edgeagent-demo-worker.service"));
+    CHECK_EQ(pick(degraded, parse(R"([{"kind":"process","id":"memhog","why":"largest memory holder outside the agent, 450.0 MiB RSS"},
+                                     {"kind":"none","id":"","why":"no culprit in the evidence"}])")),
+             std::string("process:memhog"));
+    CHECK_EQ(pick(degraded, parse(R"([{"kind":"none","id":"","why":"no culprit in the evidence"}])")), std::string("none:"));
+    CHECK_EQ(pick(degraded, Json::array()), std::string("null"));
+}
+
 static void uncitedEvidenceIgnored() {
     // Only cited evidence counts: citing nothing relevant leaves the claim unverifiable.
     Json h = hyp("systemd is consuming the CPU");
@@ -338,6 +370,7 @@ int main() {
     unitsNeedEvidence();
     culprit();
     candidates();
+    pickByOrder();
     uncitedEvidenceIgnored();
     facts();
     return edgeagent::test::finish();

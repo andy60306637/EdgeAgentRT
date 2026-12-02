@@ -306,9 +306,13 @@ std::string unitStateText(const std::string& unit, const std::vector<Observation
             const std::string* sid = it->result.data.findString("service_id");
             if (sid && *sid == unit) src = &it->result.data;
         } else if (it->tool == "get_service_dependencies") {
+            // Iterate the stored items, not a copy: src must outlive the loop (the conditional
+            // `deps ? deps->items() : {}` form copies, and src then dangled; found by ASan in E2 v5).
             const Json* deps = it->result.data.find("dependencies");
-            for (const Json& d : deps && deps->isArray() ? deps->items() : std::vector<Json>{}) {
-                if (d.findString("unit") && *d.findString("unit") == unit) src = &d;
+            if (deps && deps->isArray()) {
+                for (const Json& d : deps->items()) {
+                    if (d.findString("unit") && *d.findString("unit") == unit) src = &d;
+                }
             }
         }
         if (!src) continue;
@@ -379,6 +383,32 @@ std::string renderCause(const Json& event, const Json& h, const std::vector<Obse
         }
     }
     return fallback;
+}
+
+// E2 v5: the diagnosis a fixed order over the culprit candidates gives, in the worker's reply
+// format, so it goes through the same checks as a model answer. It cites every observation that
+// succeeded (the fixed evidence set). Its cause is the candidate's own short reason (the checked
+// sentence must fit kMaxCauseBytes, as a model's must); once accepted, agentd renders the report
+// sentence from the culprit, as for a model answer (dev run 1: a rendered sentence naming two
+// units ran past the limit and was rejected as malformed).
+Json orderedDiagnosis(const Json& event, const Json& candidates, const std::vector<Observation>& obs) {
+    const Json pick = policy::pickCandidate(event, candidates);
+    const std::string* k = pick.isNull() ? nullptr : pick.findString("kind");
+    const std::string* i = pick.isNull() ? nullptr : pick.findString("id");
+    const std::string kind = k ? *k : "none";
+    const std::string id = i ? *i : "";
+    std::vector<std::string> ids;
+    for (const auto& o : obs) {
+        if (o.result.status == "ok") ids.push_back(o.evidence_id);
+    }
+    const std::string* why = pick.isNull() ? nullptr : pick.findString("why");
+    std::string cause = kind == "none" ? std::string("no culprit in the evidence")
+                                       : id + ": " + (why ? *why : kind);
+    if (cause.size() > kMaxCauseBytes) cause.resize(kMaxCauseBytes);
+    Json h = hypothesis(cause, kind == "none" ? "low" : "medium", ids, {}, culprit(kind.c_str(), id));
+    Json hyps = Json::array();
+    hyps.push(std::move(h));
+    return Json::object().set("type", str("diagnosis")).set("hypotheses", std::move(hyps));
 }
 
 }  // namespace
@@ -533,7 +563,9 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
     std::vector<std::string> rejectedCulprits;  // "kind:id" of diagnoses grounding rejected (E2 v4)
     uint32_t exchanges = 0;
     uint32_t staleDropped = 0;
-    bool workerUsable = channel_ != nullptr;
+    // E2 v5: the fixed order over the candidates answers instead of the model (no worker needed).
+    const bool pickOrder = config_.culprit_pick_order && config_.fixed_workflow && config_.culprit_candidates;
+    bool workerUsable = channel_ != nullptr || pickOrder;
     // M3: what the evidence so far does not explain. While set, a model diagnosis must cite
     // evidence the model itself requested (restating the rule's symptom is not a diagnosis).
     std::string openQuestion;
@@ -633,7 +665,7 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
     }
 
     bool fixedDone = false;
-    if (config_.fixed_workflow && outcome.empty() && !isCancelled() && channel_) {
+    if (config_.fixed_workflow && outcome.empty() && !isCancelled() && (channel_ || pickOrder)) {
         // E2 "fixed workflow + LLM" (ablation): agentd gathers a fixed evidence set and the
         // model only writes the diagnosis. It separates choosing tools from concluding.
         Json n = Json::object();
@@ -757,17 +789,32 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
         }
 
         const int64_t exDeadline = std::min(deadline, now + config_.step_timeout_ms);
+        const Json* offeredCandidates = context.find("culprit_candidates");
+        const bool picking = pickOrder && offeredCandidates != nullptr;
+        if (!picking && !channel_) {
+            // Order picking without a worker, outside the diagnosis phase: nothing can answer.
+            workerUsable = false;
+            if (fallbackReason.empty()) fallbackReason = "no_worker";
+            continue;
+        }
         {
             Json t = Json::object();
             t.set("step", Json::integer(step));
             t.set("phase", str(phase));
             t.set("bytes", Json::integer(static_cast<int64_t>(req.dump().size())));
-            if (const Json* c = context.find("culprit_candidates")) t.set("culprit_candidates", *c);
+            if (offeredCandidates) t.set("culprit_candidates", *offeredCandidates);
+            if (picking) t.set("answered_by", str("candidate_order"));
             trace("request", std::move(t));
         }
         const int64_t exStart = ipc::monotonicMs();
-        ipc::ExchangeResult ex = channel_->exchange(req, exDeadline);
-        ++exchanges;
+        ipc::ExchangeResult ex;
+        if (picking) {
+            ex.status = ipc::IoStatus::kOk;
+            ex.reply = orderedDiagnosis(event, *offeredCandidates, obs);
+        } else {
+            ex = channel_->exchange(req, exDeadline);
+            ++exchanges;
+        }
         staleDropped += ex.stale_dropped;
         {
             Json t = Json::object();
@@ -1012,7 +1059,8 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
             for (Json hh : grounded.items()) {
                 const std::string sentence = renderCause(event, hh, obs);
                 if (!sentence.empty()) {
-                    if (const std::string* own = hh.findString("cause")) hh.set("model_rationale", str(*own));
+                    const std::string* own = hh.findString("cause");
+                    if (own && !picking) hh.set("model_rationale", str(*own));
                     hh.set("cause", str(sentence));
                     std::vector<Json> rn(1, Json::object());
                     rn[0].set("rule", str("cause_rendered")).set("action", str("report sentence written from the culprit"));
@@ -1021,7 +1069,7 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
                 rendered.push(std::move(hh));
             }
             diagnosis = std::move(rendered);
-            diagnosisSource = "model";
+            diagnosisSource = picking ? "candidate_order" : "model";
             outcome = "diagnosed";
             continue;
         }

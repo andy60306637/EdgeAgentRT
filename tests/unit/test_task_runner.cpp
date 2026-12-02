@@ -493,6 +493,50 @@ static void culpritCandidatesOffered() {
     }
 }
 
+static void culpritPickedByOrder() {
+    // E2 v5: agentd picks from the candidates by the fixed order; no worker is needed or asked.
+    scheduler::TaskConfig cfg;
+    cfg.fixed_workflow = true;
+    cfg.rule_authoritative = false;
+    cfg.culprit_pick_order = true;
+    {
+        FakeTools tools;
+        std::vector<Json> trace;
+        Json rep = runWith(nullptr, tools, kCpuEvent, &trace, cfg);
+        CHECK_EQ(field(rep, "outcome"), std::string("diagnosed"));
+        CHECK_EQ(field(rep, "diagnosis_source"), std::string("candidate_order"));
+        const Json& h = rep.find("hypotheses")->items()[0];
+        CHECK_EQ(field(*h.find("culprit"), "id"), std::string("burn"));
+        CHECK_EQ(field(*h.find("grounding"), "status"), std::string("consistent"));
+        CHECK(h.find("model_rationale") == nullptr);
+        CHECK_EQ(rep.find("counters")->find("worker_exchanges")->asInt(), int64_t{0});
+        bool answered = false;
+        for (const Json& t : trace) answered = answered || field(t, "answered_by") == "candidate_order";
+        CHECK(answered);
+    }
+    {
+        // A slow app whose dependency failed: the dependency, not the app, not the busy process.
+        // A worker is present and still not asked.
+        const char* degraded = R"({"type":"app_degraded","source":"health_monitor","severity":"warning",
+                                   "resource_id":"edgeagent-demo-worker.service"})";
+        ScriptedChannel ch;
+        FakeTools tools;
+        tools.dependencies = R"([{"unit":"edgeagent-demo-backend.service","active_state":"failed","sub_state":"failed"}])";
+        // A long state text: the rendered two-unit sentence is over kMaxCauseBytes (dev run 1
+        // rejected such a pick as malformed); the checked cause is the candidate's short reason.
+        tools.serviceResult = "exit-code, with a detail long enough to push the rendered sentence past the limit";
+        Json rep = runWith(&ch, tools, degraded, nullptr, cfg);
+        CHECK_EQ(ch.requests.size(), 0u);
+        CHECK_EQ(field(rep, "outcome"), std::string("diagnosed"));
+        CHECK_EQ(field(rep, "diagnosis_source"), std::string("candidate_order"));
+        CHECK(field(rep.find("hypotheses")->items()[0], "cause").rfind("root cause: service edgeagent-demo-backend", 0) == 0);
+        CHECK_EQ(field(rep, "diagnosis_source"), std::string("candidate_order"));
+        const Json& h = rep.find("hypotheses")->items()[0];
+        CHECK_EQ(field(*h.find("culprit"), "id"), std::string("edgeagent-demo-backend.service"));
+        CHECK_EQ(field(*h.find("grounding"), "status"), std::string("consistent"));
+    }
+}
+
 static void malformedCulpritRejected() {
     ScriptedChannel ch;
     const char* bad = R"({"type":"diagnosis","hypotheses":[{"cause":"burn hogs CPU","confidence":"high",
@@ -671,6 +715,7 @@ int main() {
     ruleDoesNotBlameQuietSystem();
     happyPath();
     culpritCandidatesOffered();
+    culpritPickedByOrder();
     ruleOnly();
     policyBlocksModel();
     serviceBinding();

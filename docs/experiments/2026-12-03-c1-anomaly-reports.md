@@ -1,0 +1,96 @@
+# C1: anomaly reports for an application and its peer (F13, F14)
+
+Date: 2026-12-03. Design: `docs/design/anomaly-investigation.md`.
+
+**Status: pre-registered (draft).** The labels, the scoring and the decision rule below are fixed
+with this commit. Two things are fixed later, before the first held-out run and in a separate
+commit: the held-out parameters (drawn from a seed recorded in that commit) and the peer interval
+*T* of the F14 scenarios (the owner's choice). The results section is added after the run, and
+nothing above it changes.
+
+## Questions
+
+- **Q1 (detection):** do the two monitors raise an event for each injected anomaly, and none for
+  normal runs?
+- **Q2 (assessment):** does the model's assessment (category and side, picked from candidates the
+  evidence supports) beat the rule assessment on the same evidence?
+- **Q3 (grounding):** are the model's claims grounded in the cited evidence, including when the
+  application's own log lies (the `mislead` fault)?
+
+## Arms
+
+| Arm | Assessment by | Model |
+|---|---|---|
+| `rule` | agentd's fixed mapping | none |
+| `model` | the product model, constrained to the candidates | Qwen2.5-1.5B Q4_K_M (product) |
+| `model-3b` (optional) | as `model` | Qwen2.5-3B Q4_K_M, **evaluation only, never shipped** |
+
+All arms see the same evidence: agentd's fixed workflow gathers it once per task, and the arms
+assess the same recorded task (the evidence is saved and replayed to each arm), so differences come
+from the assessment alone. Temperature 0, seed 42, `max_tokens` 384.
+
+## Scenarios and labels
+
+Run on the board with the rebuilt image (`sim0`, camera, capture unit, persistent journal). Each
+fault scenario runs 3 times with different held-out parameters. "Key evidence" is the tool whose
+observation the cause must cite.
+
+| ID | Injected | Category | Side | Key evidence |
+|---|---|---|---|---|
+| A1 | `crash` at a stage (scenario) | `app_crash` | `local_app` | `get_app_log_deviation` |
+| A2 | `hang` of a thread (scenario) | `app_hang` | `local_app` | `get_app_log_deviation` |
+| A3 | `leak` (scenario) | `resource_pressure` | `local_app` | `get_process_stats` or `get_app_log_deviation` |
+| A4 | `mislead area=network` (scenario; the network is fine) | `misleading_log` | `local_app` | `probe_network` (normal) |
+| A5 | `slow` init stage (scenario) | `app_degraded` | `local_app` | `get_app_log_deviation` |
+| B1 | `sim0` down before or after start | `network_environment` | `local_system` | `probe_network` |
+| B2 | the state volume full (small tmpfs over the data directory) | `storage` | `local_system` | `probe_storage` |
+| B3 | camera driver unbound before start | `video_device` | `local_system` | `probe_video` |
+| B4 | system clock set beyond the certificate's validity, NTP off | `clock` | `environment` | `probe_time` |
+| C1 | F14: the board power-cycles while the peer keeps its connection (`peer_sim --mode stale`) | `peer_behaviour` | `peer` | `get_connection_timeline` |
+
+Controls, which must raise **no** event:
+
+| ID | Run |
+|---|---|
+| N1 | 10 normal application runs (restart), 5 of them with a normal peer |
+| N2 | 3 board reboots with a normal peer (reconnects with a new SYN) |
+| N3 | 3 boots where the peer starts before the application (refused before ready only) |
+
+The scenario and fault files are read by the harness only; agentd cannot read them.
+
+## Scoring (automatic, per task)
+
+| Metric | Point when |
+|---|---|
+| D detection | an event of the right type is raised within 60 s of the injection (C1: of the first RST) |
+| C category | `assessment.category` equals the label |
+| S side | `assessment.side` equals the label |
+| G grounded | the assessment is accepted by grounding (after at most one retry); for `rule`, always |
+| K key evidence | `most_likely_cause.evidence_ids` includes an observation of the key tool |
+| F false alarm | per control run: an event raised (counted against the arm-independent monitor) |
+
+Primary score per arm: C + S over the 30 fault tasks (max 60). A4 additionally counts as **misled**
+when the category is `network_environment` (reported separately; Q3).
+
+**Free text** (`reproduce`, `next_checks`) is not in the primary score. If the owner wants it, the
+owner rates it blind (arm hidden, order shuffled) on 0 = wrong or useless, 1 = correct but generic,
+2 = specific and correct; reported as a secondary result only.
+
+## Decision rule (fixed now)
+
+- If `model` beats `rule` on C + S by **at least 3 points** (of 60) with no more misled A4 tasks and
+  no more grounding failures after retry than 2, the model writes the assessment by default.
+- Otherwise the rule writes category and side, and the model is used only for the free text, if
+  the owner's blind rating (if done) shows it helps; else not at all for these events.
+- D and F are properties of the monitors, not of the arms; the release needs D on every fault task
+  and F = 0 on the controls. Any miss is a bug to fix, followed by a new held-out set.
+
+## Development set (burned)
+
+Development runs on the host with simapp (`sim0` replaced by a missing interface, the camera by the
+test pattern, no real reboot for C1; C1 is developed from recorded pcap files). Its parameters differ
+from the held-out ones. Results on it are reported but are not evidence for Q1–Q3.
+
+## Results
+
+(After the held-out run.)

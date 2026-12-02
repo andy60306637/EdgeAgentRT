@@ -1,0 +1,220 @@
+# Application and connection anomaly investigation (F13, F14 in agentd)
+
+Date: 2026-12-03. Status: **design, adopted by the owner**. It wires the log baseline
+(`docs/architecture/log-baseline.md`) and the connection capture (`docs/architecture/connection-capture.md`)
+into agentd. Nothing here changes what the model sees for the existing event types.
+
+## Goal
+
+When a product application misbehaves on a device in the field, agentd should
+
+1. notice it without an engineer: the application's log departs from its normal runs (F13), or a peer
+   keeps using a connection the device no longer knows (F14);
+2. check the system state the deviation points to (network, storage, video, kernel, time, memory);
+3. write a report an R&D engineer can act on without the device: what happened in order, the
+   evidence, the most likely cause and which side it is on, what was ruled out, how to reproduce it
+   and what to check next.
+
+Mitigating mild anomalies (for example restarting a hung application through the existing recovery
+policy) is a later step (C2) and is not part of this design.
+
+## Decisions (owner, 2026-12-03)
+
+1. **Two new monitor threads raise the events**: `app_anomaly` from the application's journal,
+   `peer_connection_anomaly` from the capture files.
+2. **Baselines are learned only on an explicit command** at a known-good time
+   (`edgeagent-ctl baseline learn`), never by the agent on its own, so an anomaly is never learned
+   as normal. A baseline is tied to the application binary it was learned from.
+3. **New read-only tools are offered only for the two new event types.** The tool surface of
+   `cpu_runaway`, `memory_pressure`, `service_failed` and the rest stays exactly as in F08–F11, so
+   earlier results stay comparable.
+4. **The report is split**: agentd writes everything deterministic (timeline, evidence, deviations);
+   the model writes only the assessment, and every point of it cites evidence ids that grounding
+   checks.
+5. **Scoring is fixed before the evaluation** (pre-registration
+   `docs/experiments/2026-12-03-c1-anomaly-reports.md`). The formal evaluation runs after the image
+   rebuild, which adds `sim0`, the camera, the capture unit and a persistent journal.
+
+## Events
+
+### `app_anomaly`
+
+The **application monitor** thread handles each application listed in `/etc/edgeagent/apps.d/*.conf`:
+
+```ini
+unit = edgeagent-simapp.service
+baseline = /var/lib/edgeagent/baselines/edgeagent-simapp.service.json
+poll_s = 5
+```
+
+Every `poll_s` it reads the unit's journal for the current boot (`journalctl -u UNIT -b -o json`,
+fixed argv, a byte cap), splits it into runs, and checks the newest run with `logbase::check` while
+it is still in progress (`nowMs`). It raises an event when the verdict turns from `normal` to
+`deviates`, and again only when a deviation of a new kind or template appears in the same run (a key
+per deviation, kept per run). A new run starts a new key set. A thread that keeps finding the same
+deviations raises nothing new.
+
+The event carries the run (pid, start), the verdict summary (spine reached, last step, first
+deviation) and at most 5 deviations. The full check is evidence, fetched by the tool below.
+
+**The baseline must match the binary.** The baseline records the SHA-256 of the unit's `ExecStart`
+executable at learning time. If the running binary differs (an update), the monitor raises no
+anomalies for that unit and writes one `app_baseline_stale` trace record and health note, until the
+baseline is learned again.
+
+Without a baseline the monitor raises nothing for the unit and says so in the health record.
+
+### `peer_connection_anomaly`
+
+The **connection monitor** thread watches `Tcp: OutRsts` in `/proc/net/snmp` every 2 s. The counter
+starts at 0 at boot and grows when this host sends a RST, which is the signature of F14. When it
+grows, or when new capture files appear, the thread runs `netcap::traceConnections` over the current
+boot's capture files for each configured service port (`/etc/edgeagent/connections.conf`:
+`port = 8443`). It raises one event per new finding (`stale_connection_reset`, `connection_refused`,
+`peer_reset`), keyed by kind, peer and time, so a finding is reported once.
+
+Refused connections are common at boot (the peer is faster than the service). Only a burst after the
+service is ready, or one that never ends in a connection, is raised (`connection_refused` with
+`after_ready: true`); refusals before readiness go into the timeline only.
+
+Capture files are readable by agentd through the `edgeagent` group; the capture service writes
+them `0640`.
+
+## Baseline command
+
+```
+edgeagent-ctl baseline learn --unit edgeagent-simapp.service [--runs N] [--exclude-last]
+edgeagent-ctl baseline show  --unit edgeagent-simapp.service
+```
+
+It runs as root, reads the unit's journal, uses the newest `N` complete runs (default: all in the
+journal, at least 3), checks that each of them reached the end of init and ended cleanly (refuses
+otherwise, listing the run), records the binary hash, and writes the baseline atomically. The
+monitor picks up a new baseline file on its next poll.
+
+`learn` is meant for a test rig or an operator, after normal runs. With the volatile journal of
+the current image the runs must be from the current boot; the rebuilt image keeps the journal.
+
+## Tools (only for the two new event types)
+
+All are read-only, take typed arguments, and have a deadline like the existing tools. They are
+added to a second schema, `schemas/tools/investigation_tools.v1.schema.json`, so the v2 schema used
+by F08–F11 is unchanged.
+
+| Tool | Data |
+|---|---|
+| `get_app_log_deviation {service_id}` | the `logbase::check` result for the newest run, plus up to 20 raw lines around the first deviation (marked untrusted) |
+| `get_connection_timeline {port}` | the `traceConnections` result for the current boot, at most 8 connections |
+| `probe_network {interface}` | link state, carrier, addresses, rx/tx errors and drops (`/sys/class/net`), the default route, and the listening state of the configured service ports (`/proc/net/tcp`) |
+| `probe_storage {}` | for `/`, `/var/lib` and the application's state directory: free space and inodes, read-only or not (`statvfs`, `/proc/mounts`) |
+| `probe_video {}` | `/dev/video*` present, the sensor's driver bound (`/sys/class/video4linux/*/name`), the camera's I2C device present |
+| `probe_kernel_log {area}` | kernel messages of the current boot (`journalctl -k -b`), filtered by area (`net`, `storage`, `video`, `memory`, `any`), at most 30 lines, untrusted |
+| `probe_time {}` | NTP synchronised, RTC present, the offset between RTC and system time, time since boot |
+
+The existing `get_system_snapshot`, `get_process_stats`, `get_service_status` and `get_service_logs`
+are also used.
+
+## Workflow
+
+The fixed workflow (the product default since M4) is used here too: agentd gathers the evidence,
+the model only writes the assessment. Which probes run follows from the deviations:
+
+| The deviation is about | Probes |
+|---|---|
+| a network stage, peer, connection or TLS line, or `peer_connection_anomaly` | `probe_network`, `probe_time` (TLS validity depends on the clock), `get_connection_timeline` |
+| a storage stage | `probe_storage` |
+| a video or device stage | `probe_video`, `probe_kernel_log video` |
+| a rising resident size or a memory line | `get_process_stats rss`, `get_system_snapshot` |
+| a stopped or missing spine, a stall, any other | `get_service_status`, `get_service_logs`, `probe_kernel_log any`, `get_system_snapshot` |
+
+The area of a deviation comes from the step it belongs to in the baseline: each spine step and each
+template sits between two stage markers, so a deviation inherits the stage it occurred in. No
+product-specific log codes are built into agentd.
+
+`app_anomaly` always runs `get_app_log_deviation`, `get_service_status` and the area probes;
+`peer_connection_anomaly` always runs `get_connection_timeline`, `probe_network` and, when an
+application is configured for the port, `get_app_log_deviation` for it. That is at most 8 tool calls.
+
+## Report
+
+The task report keeps its v1 fields and adds `rd_report` for the two new event types:
+
+```json
+"rd_report": {
+  "version": 1,
+  "summary": "edgeagent-simapp.service: init stopped after the tls stage; process killed by SIGABRT",
+  "timeline": [
+    {"t_boot_ms": 12010, "source": "app_log", "what": "run started (pid 812)", "evidence_id": "…-ev1"},
+    {"t_boot_ms": 12450, "source": "app_log", "what": "last init step reached: I060 …", "evidence_id": "…-ev1"},
+    {"t_boot_ms": 12460, "source": "service", "what": "main process exited, killed, ABRT", "evidence_id": "…-ev2"}
+  ],
+  "deviations": [ … from logbase or conntrace … ],
+  "probes": {"network": {…}, "time": {…}},
+  "assessment": {
+    "category": "app_crash",
+    "side": "local_app",
+    "most_likely_cause": {"text": "…", "evidence_ids": ["…"]},
+    "ruled_out": [{"cause": "network", "evidence_ids": ["…"]}],
+    "reproduce": "…",
+    "next_checks": ["…"],
+    "confidence": "medium",
+    "source": "model",
+    "grounding": {"status": "accepted", "checks": [ … ]}
+  }
+}
+```
+
+**Deterministic part (agentd):** `summary`, `timeline` (merged from the log check, the service state,
+the connection timeline and the probes, ordered by time since boot), `deviations`, `probes`. Times
+are since boot, because the wall clock may be wrong right after boot.
+
+**Assessment (model):**
+
+- `category` and `side` are picked from **candidates agentd derives from the evidence**, as the
+  culprit candidates of E2 v4: a category is offered only if some evidence supports it, each with a
+  one-line reason. Categories: `app_init_stalled`, `app_crash`, `app_degraded`, `app_hang`,
+  `network_environment`, `peer_behaviour`, `storage`, `video_device`, `clock`, `resource_pressure`,
+  `misleading_log`, `unknown`. Sides: `local_app`, `local_system`, `peer`, `environment`, `unknown`.
+- `most_likely_cause`, `ruled_out`, `reproduce`, `next_checks` are short texts, each claim citing
+  evidence ids.
+
+**Grounding** (agentd, as for diagnoses):
+
+- every cited id exists in this task;
+- the category is one of the offered candidates;
+- `side = peer` needs a `stale_connection_reset` or `peer_reset` finding; `side = local_system` or
+  `environment` needs an abnormal probe; `local_app` needs a log deviation or a failed service state;
+- a `ruled_out` item must cite a probe that came back normal for that area;
+- a claim naming a number, interface, unit or log code must find it in the cited evidence.
+
+A rejected assessment gets one retry with the reason; after that the rule assessment is used.
+
+**Rule assessment:** a fixed mapping from the strongest evidence to a category and side (for
+example, a stale connection reset gives `peer_behaviour` / `peer`; init stopped plus a signal exit
+gives `app_crash` / `local_app`; an interface without carrier gives `network_environment` /
+`local_system`). It is the fallback and the baseline the model must beat, as in E2. The rule writes
+`reproduce` and `next_checks` from templates per category.
+
+**Size:** the model sees at most the summary, the deviations (at most 10), the probes in compact form
+and the candidates; the prompt stays near the size of the F08–F11 prompts. The output schema caps
+each text at 200 characters and the lists at 3 items.
+
+## Safety
+
+- The log lines and the connection data are untrusted (the application or the peer writes them).
+  They are passed as data, marked untrusted, and grounding never accepts a claim only because a log
+  line says it (the `mislead` fault of simapp tests this: N145 says "network down" while the probes
+  show it up).
+- The tools read only `/proc`, `/sys`, the journal and the capture files. No tool runs a command
+  given by the model; the argv are fixed.
+- `edgeagent-ctl baseline learn` requires root, like approvals.
+- The scenario and fault files of simapp (`/run/edgeagent-simapp/`) are ground truth of the tests.
+  agentd never reads them; its sandbox does not include that directory.
+
+## Not in this step
+
+- Mitigation (C2): a mild anomaly with an allow-listed action (restart a hung application) through
+  the existing recovery policy and approvals.
+- Learning a baseline for an application without a run marker, and plain-text logs in agentd (the
+  CLI supports them already).
+- A UDP or non-TLS service in the capture analysis.

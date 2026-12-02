@@ -212,6 +212,10 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
     candidates by a fixed order per event type, with no model. The pick goes through the same checks as a
     model answer; `diagnosis_source` is `candidate_order`.
   - Held-out v5 frozen; conditions rule, pick and fixed (the model, the v4 default).
+  - Held-out v5: all 5 predictions held. F08–F11 pick 32/32, fixed 32/32; same culprit in 28 of 28 tasks;
+    median 83 ms against 6.6 s (F11: about 3 s against 9–10 s); no rejections, no accepted wrong answer,
+    no distractor named, P0 10/10. On these fault families the model adds nothing the order does not.
+    The default stays `model` until the owner decides.
 ### Fixed
 - `unitStateText` (the report sentence for a service) kept a pointer into a temporary copy of the dependency
   list (use after free, found by ASan in E2 v5).

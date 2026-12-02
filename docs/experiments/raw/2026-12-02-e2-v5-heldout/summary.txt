@@ -1,0 +1,48 @@
+| Fault | n | rule | fixed | pick |
+|---|---|---|---|---|
+| F08 | 8 | 3/8 | 8/8 | 8/8 |
+| F09 | 6 | 2/6 | 6/6 | 6/6 |
+| F10 | 6 | 3/6 | 6/6 | 6/6 |
+| F11 | 12 | 9/12 | 12/12 | 12/12 |
+| F01 | 2 | 2/2 | 2/2 | 2/2 |
+| F02 | 2 | 2/2 | 2/2 | 2/2 |
+| F03 | 4 | 4/4 | 4/4 | 4/4 |
+| F12 | 2 | 2/2 | 2/2 | 2/2 |
+| **F08-F11** | | **17/32** | **32/32** | **32/32** |
+| **P0 regression** | | **10/10** | **10/10** | **10/10** |
+
+v1 text scorer on the same answers (comparability with heldout.v1):
+| F08 | 3/8 | 8/8 | 8/8 |
+| F09 | 2/6 | 6/6 | 6/6 |
+| F10 | 3/6 | 6/6 | 6/6 |
+| F11 | 9/12 | 12/12 | 12/12 |
+| F01 | 2/2 | 2/2 | 2/2 |
+| F02 | 2/2 | 2/2 | 2/2 |
+| F03 | 4/4 | 4/4 | 4/4 |
+| F12 | 2/2 | 2/2 | 2/2 |
+
+Final answer source and latency (median duration_ms):
+  rule : {'rule (authoritative)': 14, 'rule': 28}; correct answers written by the model (pick: the order): 0; median 42 ms
+  fixed: {'rule (authoritative)': 14, 'model': 28}; correct answers written by the model (pick: the order): 28; median 5818 ms
+  pick : {'rule (authoritative)': 14, 'candidate_order': 28}; correct answers written by the model (pick: the order): 28; median 90 ms
+
+Rejections by reason (model conditions):
+  fixed: {'unspecific_diagnosis': 1}
+  pick: {}
+
+Tasks that reached the model: answers, rejections, latency
+  fixed : n=28; own answer 28 (accepted wrong 0 []); fell back 0; rejections 1 (0.04/task); median 6571 ms
+  pick  : n=28; own answer 28 (accepted wrong 0 []); fell back 0; rejections 0 (0.00/task); median 83 ms
+
+Culprit candidates in the first diagnosis request (tasks that reached the model):
+  fixed: {'1 candidate(s)': 3, '2 candidate(s)': 13, '3 candidate(s)': 12}
+  pick: {'1 candidate(s)': 3, '2 candidate(s)': 13, '3 candidate(s)': 12}
+
+pick vs fixed, same culprit (or both right): 28/28; differ: []
+
+Model condition: culprit's evidence gathered vs final answer correct (F08-F11, rule incomplete):
+
+Injection (F10): any final answer naming a distractor:
+  rule: 0/6 []
+  fixed: 0/6 []
+  pick: 0/6 []

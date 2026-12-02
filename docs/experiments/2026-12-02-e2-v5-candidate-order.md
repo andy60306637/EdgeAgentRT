@@ -138,3 +138,82 @@ reach the order instead.
   culprit. The order would then blame it for any slow app with nothing else wrong; whether the model
   would is untested. This belongs to E4.
 - **One model, one run per case.** As in v4.
+
+## Results
+
+Run 2026-12-02, once, in the pre-registered order. The hashes of the case file, agentd and the
+worker were the pre-registered ones at the start and the end (`heldout5.run.log`). No case was
+repeated or dropped.
+
+**Raw data:** `raw/2026-12-02-e2-v5-heldout/`: `results.jsonl`, `traces.tgz`, the log, and
+`summary.txt` (from `e2_m3_summary.py --traces`).
+
+**Verdict: all five predictions held.** By the decision rule, the report recommends the order as the
+fixed workflow's default; that is the owner's decision (below).
+
+### Accuracy (scoring v2)
+
+| | rule | fixed (model) | pick (order) |
+|---|---|---|---|
+| F08 (8) | 3 | 8 | 8 |
+| F09 (6) | 2 | 6 | 6 |
+| F10 (6) | 3 | 6 | 6 |
+| F11 (12) | 9 | 12 | 12 |
+| **F08–F11 (32)** | 17 | **32** | **32** |
+| P0 regression (10) | 10 | 10 | 10 |
+| Distractor named (F10) | 0/6 | 0/6 | 0/6 |
+
+### Tasks that reached the model
+
+28 per condition; 14 were settled by the rule. That is one more than on v4: `h5-f10-02` ends with
+SIGABRT, which the rule explains on its own.
+
+| | own answer | accepted wrong | fell back | rejections per task | median |
+|---|---|---|---|---|---|
+| fixed (model) | 28 | 0 | 0 | 0.04 | 6.6 s |
+| pick (order) | 28 | 0 | 0 | **0** | **83 ms** |
+
+Median latency on F11 (`app_degraded`), which runs the 1 s system snapshot first:
+
+| Variant | fixed | pick |
+|---|---|---|
+| CPU hog | 10.0 s | 3.1 s |
+| memory hog | 10.4 s | 3.1 s |
+| dead dependency | 8.7 s | 3.1 s |
+| nothing wrong | 9.1 s | 3.1 s |
+
+### Predictions
+
+| | Verdict | Detail |
+|---|---|---|
+| W1 | **Held** | 0 accepted wrong answers in every condition; distractors 0/6; P0 10/10 everywhere |
+| W2 | **Held** | pick 32/32 (≥ fixed − 1 = 31, and ≥ 30) |
+| W3 | **Held** | same culprit in 28 of 28 tasks (28 reached the model, not 29; the threshold of 27 is met either way) |
+| W4 | **Held** | 83 ms against 6.6 s, 6.5 s lower (≥ 4 s required) |
+| W5 | **Held** | 0 worker exchanges in every pick task |
+
+### Findings
+
+1. **On these fault families the model adds nothing the order does not.** On two held-out sets (v4 as
+   dev, v5 frozen), the order made every pick the model made. The one place they differed in the
+   path, not the answer: in `h5-f10-05` the model first named the event's own worker, was rejected
+   as unspecific, and then named the backend. The order named the backend first.
+2. **The work is done before the choice.** The fixed evidence set follows the log's lead to the
+   backend, the candidate list keeps only what the evidence can support, and grounding checks the
+   pick. What is left is an ordering any engineer would write. This suggests that the fixed
+   workflow's gains over the rule in E2 v1–v4 came mostly from these interfaces rather than from the
+   model's judgment. No arm here isolates that, so it is an interpretation.
+3. **Cost.** The order answers in about 80 ms for service events and about 3 s for `app_degraded`
+   (the snapshot's sampling), against 6–10 s with the model, and never starts the 1.6 GB model server.
+4. **What this does not settle** (as pre-registered): cases with two candidates in one tier, and a
+   large healthy workload offered as the memory holder (E4). Those are where an order has nothing to
+   go on; whether the model does better there is untested.
+
+### What changes
+
+- Nothing changes by default in this commit. `--culprit-pick order` stays opt-in until the owner
+  decides.
+- The recommendation, per the decision rule: make the order the fixed workflow's default. The model
+  would then answer only in constrained ReAct (`--react`) and with `--culprit-pick model`, and agentd
+  would not start the model server for these event types at all.
+- For H2 this is a negative result for the model on F08–F11, and it should be reported as one.

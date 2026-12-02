@@ -151,6 +151,8 @@ edgeagent_unit_test(test_conntrace test_conntrace.cpp)
 add_test(NAME netcap.conntrace COMMAND test_conntrace)
 edgeagent_unit_test(test_logbase test_logbase.cpp)
 add_test(NAME logbase.core COMMAND test_logbase)
+edgeagent_unit_test(test_investigate test_investigate.cpp)
+add_test(NAME investigate.core COMMAND test_investigate)
 
 # edgeagent-simapp (only when its dependencies were found)
 if(EDGEAGENT_SIMAPP_BUILT)
@@ -170,5 +172,13 @@ if(EDGEAGENT_SIMAPP_BUILT)
                          $<TARGET_FILE:edgeagent-simapp> $<TARGET_FILE:edgeagent-logbase>
                          ${PROJECT_SOURCE_DIR}/tools/peer_sim/peer_sim.py)
         set_tests_properties(logbase.simapp PROPERTIES TIMEOUT 300)
+        add_test(NAME investigate.simapp
+                 COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/integration/investigate_simapp.py
+                         $<TARGET_FILE:edgeagent-simapp> $<TARGET_FILE:agentd> $<TARGET_FILE:edgeagent-ctl>
+                         ${PROJECT_SOURCE_DIR}/tools/peer_sim/peer_sim.py
+                         ${PROJECT_SOURCE_DIR}/tests/integration/fake_systemctl.sh
+                         ${PROJECT_SOURCE_DIR}/tests/integration/fake_journalctl_json.py
+                         ${PROJECT_SOURCE_DIR})
+        set_tests_properties(investigate.simapp PROPERTIES TIMEOUT 400)
     endif()
 endif()

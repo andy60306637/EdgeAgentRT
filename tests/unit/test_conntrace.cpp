@@ -7,6 +7,7 @@
 //   normal:  a full session with FIN.
 
 #include "check.hpp"
+#include "pcap_writer.hpp"
 #include "edgeagent/netcap/conntrace.hpp"
 #include "edgeagent/netcap/pcap.hpp"
 
@@ -16,76 +17,9 @@
 
 using namespace edgeagent;
 using namespace edgeagent::netcap;
+using namespace edgeagent::test;
 
 namespace {
-
-constexpr uint32_t kHost = 0x0a000002;
-constexpr uint32_t kPeer = 0x0a000009;
-
-void put16(std::string& s, uint16_t v) {
-    s.push_back(static_cast<char>(v >> 8));
-    s.push_back(static_cast<char>(v & 0xff));
-}
-void put32(std::string& s, uint32_t v) {
-    put16(s, static_cast<uint16_t>(v >> 16));
-    put16(s, static_cast<uint16_t>(v & 0xffff));
-}
-void le32(std::string& s, uint32_t v) {
-    for (int i = 0; i < 4; ++i) s.push_back(static_cast<char>((v >> (8 * i)) & 0xff));
-}
-
-class PcapWriter {
-public:
-    explicit PcapWriter(uint32_t linkType) {
-        le32(bytes, 0xa1b2c3d4);
-        bytes += std::string("\x02\x00\x04\x00", 4);  // version 2.4
-        le32(bytes, 0);
-        le32(bytes, 0);
-        le32(bytes, 65535);
-        le32(bytes, linkType);
-        link = linkType;
-    }
-    // One TCP segment; `payload` is what is captured, `payloadLen` the length the IP header claims.
-    void tcp(int64_t tsUs, bool in, uint16_t peerPort, int flags, const std::string& payload = "",
-             uint32_t payloadLen = 0) {
-        if (!payloadLen) payloadLen = static_cast<uint32_t>(payload.size());
-        std::string ip;
-        ip.push_back(0x45);
-        ip.push_back(0);
-        put16(ip, static_cast<uint16_t>(20 + 20 + payloadLen));
-        put32(ip, 0);
-        ip.push_back(64);
-        ip.push_back(6);
-        put16(ip, 0);
-        put32(ip, in ? kPeer : kHost);
-        put32(ip, in ? kHost : kPeer);
-        put16(ip, in ? peerPort : 8443);
-        put16(ip, in ? 8443 : peerPort);
-        put32(ip, 1000);
-        put32(ip, 2000);
-        ip.push_back(0x50);
-        ip.push_back(static_cast<char>(flags));
-        put16(ip, 65535);
-        put32(ip, 0);
-        ip += payload;
-        std::string frame;
-        if (link == 1) {
-            frame = std::string(12, '\x11');
-            put16(frame, 0x0800);
-        } else if (link == 113) {
-            frame = std::string(14, '\x00');
-            put16(frame, 0x0800);
-        }
-        frame += ip;
-        le32(bytes, static_cast<uint32_t>(tsUs / 1000000));
-        le32(bytes, static_cast<uint32_t>(tsUs % 1000000));
-        le32(bytes, static_cast<uint32_t>(frame.size()));
-        le32(bytes, static_cast<uint32_t>(frame.size() + payloadLen - payload.size()));
-        bytes += frame;
-    }
-    std::string bytes;
-    uint32_t link;
-};
 
 const std::string kClientHello = std::string("\x16\x03\x01\x00\xc8\x01", 6);
 const std::string kAppData = std::string("\x17\x03\x03\x00\x40", 5);

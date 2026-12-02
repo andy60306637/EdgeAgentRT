@@ -254,6 +254,28 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
     - `logbase.simapp`: on real simapp logs, 3 held-out normal runs stay normal, and 7 faults are
       each detected.
   - Checked on the board's journal.
+- C1, investigation of application and connection anomalies in agentd
+  (`docs/design/anomaly-investigation.md`; pre-registration `docs/experiments/2026-12-03-c1-anomaly-reports.md`):
+  - Two monitor threads: `apps` checks each application in `/etc/edgeagentrt/apps.d` against its log
+    baseline and raises `app_anomaly`; `connections` traces the service ports from the capture files
+    after this host sends TCP resets and raises `peer_connection_anomaly` (a stale connection, or
+    refusals after the service was ready).
+  - `edgeagent-ctl baseline learn|show`: a baseline only from finished runs that ended cleanly and
+    check as normal against it, tied to the unit's binary (SHA-256); a baseline from another binary
+    is not used.
+  - A separate fixed workflow for the two events (`InvestigationRunner`); other event types keep the
+    F08–F11 tool surface. New read-only evidence: the log deviation, the connection timeline, and
+    probes of network, storage, video, time and the kernel log.
+  - `rd_report` in the task report: summary, timeline since boot, deviations, probes (deterministic),
+    and an assessment (category and side from candidates the evidence supports, cause, ruled out,
+    reproduction, next checks). A model assessment is grounded (`checkAssessment`); a rejected one gets
+    one retry, then the rule assessment is used. `--assessment rule` uses the rule only.
+  - ai-worker: the `assessment` phase with a grammar narrowed to the candidates and the task's
+    evidence ids (`schemas/tools/assessment_reply.v1.schema.json`).
+  - Tests: `investigate.core` (probes, candidates and rule for each pre-registered scenario,
+    grounding, detectors, the runner with a scripted model) and `investigate.simapp` (real simapp
+    runs: baseline learning, six faults, rejected model answers, the daemon detecting a crash).
+    Clean under ASan, UBSan and TSan.
 ### Fixed
 - `unitStateText` (the report sentence for a service) kept a pointer into a temporary copy of the dependency
   list (use after free, found by ASan in E2 v5).

@@ -39,11 +39,15 @@ policy) is a later step (C2) and is not part of this design.
 
 ### `app_anomaly`
 
-The **application monitor** thread handles each application listed in `/etc/edgeagent/apps.d/*.conf`:
+The **application monitor** thread handles each application listed in `/etc/edgeagentrt/apps.d/*.conf`:
 
 ```ini
 unit = edgeagent-simapp.service
 baseline = /var/lib/edgeagent/baselines/edgeagent-simapp.service.json
+interface = sim0                  # what probe_network checks
+ports = 8443                      # service ports: listening check, connection monitor
+storage = /var/lib/edgeagent-simapp
+camera_i2c = 7-0010               # optional: the sensor probe_video checks
 poll_s = 5
 ```
 
@@ -69,9 +73,9 @@ Without a baseline the monitor raises nothing for the unit and says so in the he
 The **connection monitor** thread watches `Tcp: OutRsts` in `/proc/net/snmp` every 2 s. The counter
 starts at 0 at boot and grows when this host sends a RST, which is the signature of F14. When it
 grows, or when new capture files appear, the thread runs `netcap::traceConnections` over the current
-boot's capture files for each configured service port (`/etc/edgeagent/connections.conf`:
-`port = 8443`). It raises one event per new finding (`stale_connection_reset`, `connection_refused`,
-`peer_reset`), keyed by kind, peer and time, so a finding is reported once.
+boot's capture files for each service port of the configured applications (`ports`). It raises one event per new finding (`stale_connection_reset`, `connection_refused` after
+readiness), keyed by kind, peer and time, so a finding is reported once. `peer_reset` and
+`local_reset` stay in the timeline only: many clients close a connection with a RST.
 
 Refused connections are common at boot (the peer is faster than the service). Only a burst after the
 service is ready, or one that never ends in a connection, is raised (`connection_refused` with
@@ -127,9 +131,11 @@ the model only writes the assessment. Which probes run follows from the deviatio
 | a rising resident size or a memory line | `get_process_stats rss`, `get_system_snapshot` |
 | a stopped or missing spine, a stall, any other | `get_service_status`, `get_service_logs`, `probe_kernel_log any`, `get_system_snapshot` |
 
-The area of a deviation comes from the step it belongs to in the baseline: each spine step and each
-template sits between two stage markers, so a deviation inherits the stage it occurred in. No
-product-specific log codes are built into agentd.
+The area of a deviation comes from the words of its template (for a stopped or slow step, also the
+step before it; for a value, its key): network, interface, peer, connection, TLS → network;
+certificate, clock, NTP → time (and network); storage, disk, volume, space → storage; video,
+camera, frame, pipeline → video; memory, rss, oom, leak → memory. No product-specific log codes
+are built into agentd.
 
 `app_anomaly` always runs `get_app_log_deviation`, `get_service_status` and the area probes;
 `peer_connection_anomaly` always runs `get_connection_timeline`, `probe_network` and, when an
@@ -207,9 +213,40 @@ each text at 200 characters and the lists at 3 items.
   show it up).
 - The tools read only `/proc`, `/sys`, the journal and the capture files. No tool runs a command
   given by the model; the argv are fixed.
-- `edgeagent-ctl baseline learn` requires root, like approvals.
+- `edgeagent-ctl baseline learn` writes into agentd's state directory, so only root can run it.
 - The scenario and fault files of simapp (`/run/edgeagent-simapp/`) are ground truth of the tests.
   agentd never reads them; its sandbox does not include that directory.
+
+## Implementation (2026-12-03)
+
+Code: `core/investigate/` (probes, app config, assessment, app log, detectors, SHA-256),
+`core/scheduler/src/investigation_runner.cpp`, the `apps` and `connections` threads in
+`core/runtime/src/daemon.cpp`, `edgeagent-ctl baseline`, the worker's `assessment` phase. Decided
+while building it:
+
+- **`learn` checks the runs it learns from**: only finished runs; it refuses runs that systemd saw
+  fail (killed, dumped, a watchdog timeout, a non-zero exit), and refuses a baseline that one of its
+  own learning runs does not check as normal against (`--force` keeps it).
+- **A port nobody listens on is not a network problem.** `probe_network` reports it, but only the
+  interface (missing, down, no carrier, no address) makes the probe abnormal; a service that systemd
+  sees active but that does not listen is an `app_degraded` candidate.
+- **`misleading_log` needs a claim of failure** (lost, down, timeout, failed, I/O error, missing, ...)
+  about an area whose probes all came back normal. A true application error about the same area
+  (an expired certificate) is not misleading. Found on the development set.
+- **A value below its learned range is not resource pressure** (a short run's lower resident size).
+  Found on the development set.
+- **`peer_reset` raises nothing** (many clients close with a RST); it stays in the timeline.
+- **Memory:** the app log keeps at most 3 runs, and of a run longer than 10000 lines its first 1000
+  (init) and newest 9000; agentd runs under `MemoryMax=96M`.
+- **Finished runs that ended before agentd started are not reported**, so a restarted agentd does not
+  report them again.
+- Config lives in `/etc/edgeagentrt/apps.d`, like agentd's other configuration.
+
+Verified on the host (development set, not the pre-registered evaluation): the rule assessment names
+the expected category and side for six simapp faults (crash, hang, leak, misleading line, slow stage,
+missing interface) and for the other pre-registered scenarios on synthetic evidence; the mock model's
+assessments pass grounding; made-up evidence ids and a category not offered fall back to the rule; the
+daemon detects a crash by itself. Not yet on the board: it needs the rebuilt image.
 
 ## Not in this step
 

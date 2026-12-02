@@ -37,6 +37,13 @@ do_install:append() {
     install -m 0644 ${S}/configs/edgeagent-capture.default ${D}${sysconfdir}/default/edgeagent-capture
     chown root:edgeagent ${D}${sysconfdir}/edgeagentrt ${D}${sysconfdir}/edgeagentrt/recovery-policy.json
     chown root:root ${D}${sysconfdir}/edgeagentrt/helper.json
+    # C1: applications agentd investigates (one file each; the simapp one ships with ${PN}-simapp).
+    install -d -m 0750 ${D}${sysconfdir}/edgeagentrt/apps.d
+    chown root:edgeagent ${D}${sysconfdir}/edgeagentrt/apps.d
+    if [ -e ${D}${bindir}/edgeagent-simapp ]; then
+        install -m 0640 ${S}/configs/apps.d/edgeagent-simapp.conf ${D}${sysconfdir}/edgeagentrt/apps.d/
+        chown root:edgeagent ${D}${sysconfdir}/edgeagentrt/apps.d/edgeagent-simapp.conf
+    fi
 }
 
 # Separate service accounts (plan §6.2): agentd, ai-worker, llama-server.
@@ -77,11 +84,12 @@ FILES:${PN}-simapp = " \
     ${bindir}/edgeagent-simapp \
     ${libexecdir}/edgeagent-simapp \
     ${sysconfdir}/edgeagent-simapp \
+    ${sysconfdir}/edgeagentrt/apps.d/edgeagent-simapp.conf \
     ${sysconfdir}/systemd/network/10-sim0.netdev \
     ${sysconfdir}/systemd/network/10-sim0.network \
     ${systemd_system_unitdir}/edgeagent-simapp.service \
 "
-CONFFILES:${PN}-simapp = "${sysconfdir}/edgeagent-simapp/app.conf"
+CONFFILES:${PN}-simapp = "${sysconfdir}/edgeagent-simapp/app.conf ${sysconfdir}/edgeagentrt/apps.d/edgeagent-simapp.conf"
 # videotestsrc: the fallback without a camera; coreelements (fakesink) is in gstreamer1.0.
 # openssl-bin: tls-init creates the per-device key. dummy: the sim0 interface.
 RDEPENDS:${PN}-simapp = " \

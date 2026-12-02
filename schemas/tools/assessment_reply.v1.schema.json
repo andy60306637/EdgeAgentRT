@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "edgeagent/tools/assessment_reply.v1",
+  "title": "Model output: assessment of an application or connection anomaly (C1)",
+  "description": "The model's part of rd_report. The worker narrows category, side and the evidence ids to what agentd offered (category_candidates, the task's evidence ids); agentd checks the reply with investigate::checkAssessment.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["assessment"],
+  "properties": {
+    "assessment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category", "side", "most_likely_cause", "ruled_out", "reproduce", "next_checks", "confidence"],
+      "properties": {
+        "category": {"type": "string", "maxLength": 32},
+        "side": {"enum": ["local_app", "local_system", "peer", "environment", "unknown"]},
+        "most_likely_cause": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["text", "evidence_ids"],
+          "properties": {
+            "text": {"type": "string", "maxLength": 200},
+            "evidence_ids": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "maxLength": 64}}
+          }
+        },
+        "ruled_out": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["cause", "evidence_ids"],
+            "properties": {
+              "cause": {"type": "string", "maxLength": 120},
+              "evidence_ids": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"type": "string", "maxLength": 64}}
+            }
+          }
+        },
+        "reproduce": {"type": "string", "maxLength": 200},
+        "next_checks": {"type": "array", "maxItems": 3, "items": {"type": "string", "maxLength": 160}},
+        "confidence": {"enum": ["low", "medium", "high"]}
+      }
+    }
+  }
+}

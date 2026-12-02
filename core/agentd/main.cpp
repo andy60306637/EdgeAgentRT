@@ -31,8 +31,15 @@
 //   --react               let the model choose its own evidence (constrained ReAct). Default since M4:
 //                         fixed workflow, where agentd gathers a fixed evidence set and the model only
 //                         names the culprit (better on held-out v1-v3). --fixed-workflow is accepted.
+// Investigation (C1, docs/design/anomaly-investigation.md):
+//   --apps-dir DIR        applications to watch (*.conf, e.g. /etc/edgeagentrt/apps.d); enables the
+//                         app_anomaly / peer_connection_anomaly workflow and, in the daemon, the apps
+//                         and connections monitors
+//   --capture-dir DIR     edgeagent-capture's files (/var/lib/edgeagent-capture)
+//   --assessment model|rule  who writes the report's assessment (default model; rule = no model)
 // Daemon options:
-//   --monitors LIST       comma list of cpu,memory,service, or "none" (default all three)
+//   --monitors LIST       comma list of cpu,memory,service,apps,connections, or "none" (default:
+//                         all; apps and connections only with --apps-dir)
 //   --service-interval-ms N (2000)   --watch-units U1,U2 (default: the allow-listed units)
 //   --systemctl PATH      systemctl binary for the service monitor and tools (tests)
 //   --journalctl PATH     journalctl binary for get_service_logs (tests)
@@ -57,9 +64,12 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <string>
 
+#include "edgeagent/investigate/appconf.hpp"
+#include "edgeagent/investigate/applog.hpp"
 #include "edgeagent/ipc/frame.hpp"
 #include "edgeagent/json.hpp"
 #include "edgeagent/runtime/agent.hpp"
@@ -95,6 +105,7 @@ void printUsage(const char* prog) {
         "          [--mem-available-pct PCT] [--mem-samples N] [--sample-interval-ms N] [--cooldown-s N]\n"
         "          [--queue-capacity N] [--event-fifo PATH] [--control-socket PATH]\n"
         "          [--health-interval-s N] [--max-tasks N]\n"
+        "          [--apps-dir DIR] [--capture-dir DIR] [--assessment model|rule]\n"
         "       %s --version | --help\n",
         prog, prog);
 }
@@ -112,6 +123,8 @@ bool parseMonitors(const std::string& list, rt::DaemonConfig& d) {
     d.cpuMonitor = false;
     d.memoryMonitor = false;
     d.serviceMonitor = false;
+    d.appMonitor = false;
+    d.connectionMonitor = false;
     if (list == "none") return true;
     std::stringstream ss(list);
     std::string item;
@@ -122,6 +135,10 @@ bool parseMonitors(const std::string& list, rt::DaemonConfig& d) {
             d.memoryMonitor = true;
         } else if (item == "service") {
             d.serviceMonitor = true;
+        } else if (item == "apps") {
+            d.appMonitor = true;
+        } else if (item == "connections") {
+            d.connectionMonitor = true;
         } else {
             return false;
         }
@@ -159,6 +176,9 @@ int main(int argc, char** argv) {
     // Product default (M4): events the rule cannot explain go to the fixed workflow. On held-out
     // v1-v3 it beat constrained ReAct every time (F08-F11: 22 vs 17, 29 vs 23, 29 vs 20).
     d.agent.task.fixed_workflow = true;
+    std::string appsDir;
+    std::string captureDir = "/var/lib/edgeagent-capture";
+    bool assessByModel = true;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&](const char* name) -> const char* {
@@ -257,7 +277,7 @@ int main(int argc, char** argv) {
             d.agent.task.step_timeout_ms = num("--step-timeout-ms", 100, 300000);
         } else if (a == "--monitors") {
             if (!parseMonitors(next("--monitors"), d)) {
-                std::fprintf(stderr, "agentd: --monitors takes cpu,memory,service or none\n");
+                std::fprintf(stderr, "agentd: --monitors takes cpu,memory,service,apps,connections or none\n");
                 return 2;
             }
         } else if (a == "--cpu-threshold") {
@@ -293,6 +313,17 @@ int main(int argc, char** argv) {
             d.controlSocket = next("--control-socket");
         } else if (a == "--health-interval-s") {
             d.healthIntervalMs = num("--health-interval-s", 1, 3600) * 1000;
+        } else if (a == "--apps-dir") {
+            appsDir = next("--apps-dir");
+        } else if (a == "--capture-dir") {
+            captureDir = next("--capture-dir");
+        } else if (a == "--assessment") {
+            const std::string v = next("--assessment");
+            if (v != "model" && v != "rule") {
+                std::fprintf(stderr, "agentd: --assessment must be model or rule\n");
+                return 2;
+            }
+            assessByModel = v == "model";
         } else if (a == "--max-tasks") {
             d.maxTasks = static_cast<int>(num("--max-tasks", 0, 1000000));
         } else {
@@ -313,6 +344,27 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "agentd: give exactly one of --event FILE or --daemon (--watch-cpu)\n");
         printUsage(argv[0]);
         return 2;
+    }
+
+    if (!appsDir.empty()) {
+        auto inv = std::make_shared<edgeagent::scheduler::InvestigationConfig>();
+        std::vector<std::string> errors;
+        for (auto& c : edgeagent::investigate::loadAppConfigs(appsDir, errors)) {
+            edgeagent::scheduler::InvestigatedApp app;
+            if (opt.daemon) app.log = std::make_shared<edgeagent::investigate::AppLog>(c.unit, d.agent.journalctl);
+            app.config = std::move(c);
+            inv->apps.push_back(std::move(app));
+        }
+        for (const auto& e : errors) std::fprintf(stderr, "agentd: %s: %s\n", appsDir.c_str(), e.c_str());
+        inv->captureDir = captureDir;
+        inv->systemctl = d.agent.systemctl;
+        inv->probe.procRoot = d.agent.procRoot;
+        inv->probe.journalctl = d.agent.journalctl;
+        inv->minWallS = edgeagent::kBuildEpochS;
+        inv->modelAssesses = assessByModel;
+        inv->taskDeadlineMs = d.agent.task.task_deadline_ms;
+        inv->stepTimeoutMs = d.agent.task.step_timeout_ms;
+        d.agent.investigation = std::move(inv);
     }
 
     // Block the stop signals before any thread exists, so every thread inherits the mask

@@ -1,0 +1,571 @@
+// C1 investigation: probes, app config, candidates, rule assessment, grounding of a model
+// assessment, the report facts, the app and connection anomaly detectors, SHA-256.
+
+#include "check.hpp"
+#include "edgeagent/investigate/appconf.hpp"
+#include "edgeagent/investigate/applog.hpp"
+#include "edgeagent/investigate/assess.hpp"
+#include "edgeagent/investigate/connwatch.hpp"
+#include "edgeagent/investigate/probes.hpp"
+#include "edgeagent/investigate/sha256.hpp"
+#include "edgeagent/scheduler/investigation_runner.hpp"
+#include "pcap_writer.hpp"
+
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <cstdlib>
+#include <fstream>
+#include <string>
+#include <vector>
+
+using namespace edgeagent;
+using namespace edgeagent::investigate;
+
+namespace {
+
+std::string tmpdir() {
+    char t[] = "/tmp/test-investigate-XXXXXX";
+    return mkdtemp(t);
+}
+
+void put(const std::string& path, const std::string& content) {
+    const auto slash = path.rfind('/');
+    std::string dir;
+    for (size_t i = 1; i <= slash; ++i)
+        if (path[i] == '/' || i == slash) {
+            dir = path.substr(0, i);
+            mkdir(dir.c_str(), 0755);
+        }
+    std::ofstream(path) << content;
+}
+
+Json obs(const std::string& id, const std::string& tool, Json data, Json args = Json::object()) {
+    return Json::object()
+        .set("evidence_id", Json::string(id))
+        .set("tool", Json::string(tool))
+        .set("arguments", std::move(args))
+        .set("status", Json::string("ok"))
+        .set("data", std::move(data));
+}
+
+Json probe(const std::string& status, const std::string& finding = "") {
+    Json f = Json::array();
+    if (!finding.empty()) f.push(Json::string(finding));
+    return Json::object().set("status", Json::string(status)).set("findings", std::move(f));
+}
+
+Json dev(const std::string& kind, const std::string& tmpl, const std::string& level = "", const std::string& key = "") {
+    Json d = Json::object().set("kind", Json::string(kind)).set("template", Json::string(tmpl));
+    if (!level.empty()) d.set("level", Json::string(level));
+    if (!key.empty()) d.set("key", Json::string(key));
+    return d;
+}
+
+Json logObs(const std::string& id, std::vector<Json> devs, int reached = 30, const std::string& last = "") {
+    Json ds = Json::array();
+    for (auto& d : devs) ds.push(std::move(d));
+    Json spine = Json::object().set("steps", Json::integer(30)).set("reached", Json::integer(reached));
+    if (!last.empty()) spine.set("last_reached", Json::string(last)).set("last_reached_ms", Json::integer(400));
+    Json check = Json::object().set("verdict", Json::string("deviates")).set("spine", std::move(spine)).set("deviations", std::move(ds));
+    return obs(id, "get_app_log_deviation",
+               Json::object().set("run_pid", Json::integer(812)).set("run_start_boot_ms", Json::integer(12000)).set("check", std::move(check)));
+}
+
+Json event(const std::string& type = "app_anomaly") {
+    return Json::object().set("type", Json::string(type)).set("resource_id", Json::string("edgeagent-simapp.service"));
+}
+
+// A copy: CHECK_EQ keeps a reference, which must not point into a temporary.
+std::string sv(const Json& j, const char* k) {
+    const std::string* v = j.findString(k);
+    return v ? *v : std::string();
+}
+
+Json arr(std::vector<Json> v) {
+    Json a = Json::array();
+    for (auto& x : v) a.push(std::move(x));
+    return a;
+}
+
+std::string pick(const Json& observations) {
+    const Json c = categoryCandidates(event(), observations);
+    const Json r = ruleAssessment(event(), c, observations);
+    return *r.findString("category") + "/" + *r.findString("side");
+}
+
+bool offered(const Json& cands, const std::string& cat) {
+    for (const Json& c : cands.items())
+        if (*c.findString("category") == cat) return true;
+    return false;
+}
+
+void testSha256() {
+    CHECK_EQ(sha256Hex(""), std::string("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
+    CHECK_EQ(sha256Hex("abc"), std::string("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+    CHECK_EQ(sha256Hex(std::string(1000, 'a')).substr(0, 16), std::string("41edece42d63e8d9"));
+}
+
+void testAreas() {
+    auto has = [](const std::string& t, const char* a) {
+        const auto v = areasOf(t);
+        return std::find(v.begin(), v.end(), a) != v.end();
+    };
+    CHECK(has("ERROR code=E045 - network not ready after <n> ms: sim<n> has no carrier", "network"));
+    CHECK(has("ERROR code=E066 - certificate expired", "time"));
+    CHECK(has("ERROR code=E066 - certificate expired", "network"));
+    CHECK(has("WARN code=W031 - camera missing, test pattern used", "video"));
+    CHECK(has("ERROR code=E025 - low space on the data volume", "storage"));
+    CHECK(has("rss_kib", "memory"));
+    CHECK(areasOf("INFO code=I090 - ready").empty());
+    // a deviation's area: a value by its key, a stopped step by the step before it too
+    CHECK(deviationAreas(dev("rate_out_of_range", "heartbeat uptime_s=<n> fps=<n> rss_kib=<n>", "", "rss_kib")) ==
+          std::vector<std::string>{"memory"});
+    Json stop = Json::object().set("kind", Json::string("spine_stopped")).set("after", Json::string("I060 tls stage: loading certificate")).set("template", Json::string("I069 ok"));
+    CHECK(!deviationAreas(stop).empty());
+    CHECK(deviationAreas(dev("novel", "[supervisor] Main process exited, code=killed")).empty());
+}
+
+void testProbes() {
+    const std::string d = tmpdir();
+    ProbeEnv env;
+    env.sysRoot = d + "/sys";
+    env.procRoot = d + "/proc";
+    env.devRoot = d + "/dev";
+    env.runRoot = d + "/run";
+    env.addresses = [](const std::string& i) { return i == "sim0" ? std::vector<std::string>{"10.99.0.2"} : std::vector<std::string>{}; };
+    put(env.sysRoot + "/class/net/sim0/operstate", "unknown\n");
+    put(env.sysRoot + "/class/net/sim0/flags", "0x1083\n");
+    put(env.sysRoot + "/class/net/sim0/carrier", "1\n");
+    put(env.sysRoot + "/class/net/sim0/statistics/rx_errors", "0\n");
+    put(env.sysRoot + "/class/net/eth9/operstate", "down\n");
+    put(env.sysRoot + "/class/net/eth9/flags", "0x1002\n");
+    put(env.procRoot + "/net/tcp",
+        "  sl  local_address rem_address   st\n   0: 00000000:20FB 00000000:0000 0A 0\n   1: 0100007F:1F90 0100007F:9C40 01 0\n");
+    put(env.procRoot + "/net/route", "Iface\tDestination\tGateway\tFlags\neth0\t00000000\t0100A8C0\t0003\n");
+    Json n = probeNetwork(env, "sim0", {8443});
+    CHECK_EQ(*n.findString("status"), std::string("normal"));
+    CHECK_EQ(*n.findString("default_route_interface"), std::string("eth0"));
+    n = probeNetwork(env, "sim0", {8443, 8080});  // 8080 is only in an established connection
+    CHECK_EQ(*n.findString("status"), std::string("normal"));  // the application's state, not the network's
+    CHECK(n.dump().find("nothing listens on TCP port 8080") != std::string::npos);
+    CHECK_EQ(sv(probeNetwork(env, "eth9", {}), "status"), std::string("abnormal"));
+    n = probeNetwork(env, "nope0", {});
+    CHECK(n.dump().find("does not exist") != std::string::npos);
+
+    Json s = probeStorage(env, {d, d + "/missing"});
+    CHECK_EQ(*s.findString("status"), std::string("abnormal"));
+    CHECK(s.dump().find("missing does not exist") != std::string::npos);
+
+    CHECK_EQ(sv(probeVideo(env, ""), "status"), std::string("abnormal"));  // no video device
+    put(env.sysRoot + "/class/video4linux/video0/name", "vi-output, imx219 7-0010\n");
+    put(env.devRoot + "/video0", "");
+    put(env.sysRoot + "/bus/i2c/devices/7-0010/name", "imx219\n");
+    Json v = probeVideo(env, "7-0010");
+    CHECK_EQ(*v.findString("status"), std::string("abnormal"));  // no driver bound
+    CHECK(v.dump().find("no driver bound") != std::string::npos);
+    mkdir((env.sysRoot + "/bus/i2c/devices/7-0010/driver").c_str(), 0755);
+    CHECK_EQ(sv(probeVideo(env, "7-0010"), "status"), std::string("normal"));
+
+    env.wallClockS = [] { return int64_t{1800000000}; };
+    env.kernelClockSynced = [] { return 0; };
+    put(env.sysRoot + "/class/rtc/rtc0/since_epoch", "1800000010\n");
+    Json t = probeTime(env, 1700000000);
+    CHECK_EQ(*t.findString("status"), std::string("abnormal"));  // not synchronised
+    put(env.runRoot + "/systemd/timesync/synchronized", "");
+    CHECK_EQ(sv(probeTime(env, 1700000000), "status"), std::string("normal"));
+    CHECK_EQ(sv(probeTime(env, 1900000000), "status"), std::string("abnormal"));  // before the build
+    put(env.sysRoot + "/class/rtc/rtc0/since_epoch", "1799990000\n");
+    CHECK(probeTime(env, 1700000000).dump().find("differ by") != std::string::npos);
+    std::system(("rm -rf " + d).c_str());
+}
+
+void testAppConfig() {
+    AppConfig c;
+    std::string err;
+    CHECK(parseAppConfig("unit = edgeagent-simapp.service\ninterface = sim0  # dummy\nports = 8443, 9000\n"
+                         "storage = /var/lib/edgeagent-simapp\ncamera_i2c = 7-0010\n",
+                         c, err));
+    CHECK_EQ(c.baseline, std::string("/var/lib/edgeagent/baselines/edgeagent-simapp.service.json"));
+    CHECK_EQ(c.ports.size(), size_t{2});
+    CHECK_EQ(c.storage.front(), std::string("/"));
+    CHECK(c.video);
+    AppConfig b;
+    CHECK(!parseAppConfig("unit = x.service\nport = 1\n", b, err));  // typo: unknown key
+    CHECK(!parseAppConfig("unit = x.service\nports = 70000\n", b, err));
+    AppConfig fresh;
+    CHECK(!parseAppConfig("interface = sim0\n", fresh, err));  // no unit
+    CHECK(!parseAppConfig("unit = a.service\nbaseline = rel/path\n", b, err));
+}
+
+// The scenarios of the pre-registration, as the evidence agentd would gather for them.
+void testCandidatesAndRule() {
+    const Json netOk = obs("e3", "probe_network", probe("normal"));
+    const Json timeOk = obs("e4", "probe_time", probe("normal"));
+    // A1: killed at the tls stage
+    Json a1 = arr({logObs("e1", {Json::object().set("kind", Json::string("spine_stopped")).set("after", Json::string("I060 tls stage: loading certificate")).set("template", Json::string("I069 certificate ok")),
+                                dev("novel", "[supervisor] edgeagent-simapp.service: Main process exited, code=killed, status=<n>/ABRT", "error")},
+                          12, "I060 tls stage"),
+                   obs("e2", "get_service_status", Json::object().set("service_id", Json::string("edgeagent-simapp.service")).set("active_state", Json::string("failed")).set("result", Json::string("signal"))),
+                   netOk, timeOk});
+    CHECK_EQ(pick(a1), std::string("app_crash/local_app"));
+    // A2: hung thread, watchdog
+    Json a2 = arr({logObs("e1", {dev("novel", "WARN code=H190 - thread video stalled for <n> s", "warn"),
+                                dev("novel", "[supervisor] edgeagent-simapp.service: Watchdog timeout (limit 30s)!", "error"),
+                                dev("novel", "[supervisor] edgeagent-simapp.service: Main process exited, code=killed, status=<n>/ABRT", "error")}),
+                   obs("e2", "get_service_status", Json::object().set("result", Json::string("watchdog"))),
+                   obs("e3", "probe_video", probe("normal"))});
+    CHECK_EQ(pick(a2), std::string("app_hang/local_app"));
+    CHECK(!offered(categoryCandidates(event(), a2), "misleading_log"));
+    // A3: leak
+    Json a3 = arr({logObs("e1", {dev("rate_out_of_range", "INFO code=H100 - heartbeat uptime_s=<n> fps=<n> rss_kib=<n>", "", "rss_kib")})});
+    CHECK_EQ(pick(a3), std::string("resource_pressure/local_app"));
+    // a resident size below its normal range is not pressure
+    Json low = dev("value_out_of_range", "INFO code=H100 - heartbeat rss_kib=<n>", "", "rss_kib");
+    low.set("worst", Json::integer(20596)).set("baseline", arr({Json::integer(23720), Json::integer(23892)}));
+    CHECK_EQ(pick(arr({logObs("e1", {low})})), std::string("app_degraded/local_app"));
+    // A4: the log says the network is down; it is not
+    Json a4 = arr({logObs("e1", {dev("novel", "ERROR [simapp.net] code=N145 - upstream connection lost (errno <n>, No route to host)", "error")}), netOk, timeOk});
+    CHECK_EQ(pick(a4), std::string("misleading_log/local_app"));
+    // A true application error about the same area is not "misleading": the certificate really expired.
+    Json own = arr({logObs("e1", {dev("novel", "ERROR code=E066 - certificate expired at <n> (subject CN=lb)", "error")}), netOk, timeOk});
+    CHECK(!offered(categoryCandidates(event(), own), "misleading_log"));
+    // A5: a slow init stage
+    Json a5 = arr({logObs("e1", {Json::object().set("kind", Json::string("spine_slow")).set("from", Json::string("I040 waiting for an address on sim<n>")).set("to", Json::string("I049 sim<n> up")).set("took_ms", Json::integer(3300)).set("baseline_max_ms", Json::integer(400))}),
+                   netOk, timeOk});
+    CHECK_EQ(pick(a5), std::string("app_degraded/local_app"));
+    // B1: the interface is down; the app stops at the network stage and exits
+    Json b1 = arr({logObs("e1", {dev("novel", "ERROR code=E045 - network not ready after <n> ms: sim<n> is down", "error"),
+                                Json::object().set("kind", Json::string("spine_stopped")).set("after", Json::string("I040 waiting for sim<n>")).set("template", Json::string("I049 sim<n> up"))}),
+                   obs("e3", "probe_network", probe("abnormal", "interface sim0 is administratively down")), timeOk});
+    CHECK_EQ(pick(b1), std::string("network_environment/local_system"));
+    // B2: the volume is full
+    Json b2 = arr({logObs("e1", {dev("novel", "ERROR code=E025 - low space on the data volume: <n> MiB free", "error")}),
+                   obs("e3", "probe_storage", probe("abnormal", "/var/lib/edgeagent-simapp has 3 MiB free"))});
+    CHECK_EQ(pick(b2), std::string("storage/local_system"));
+    // B3: the camera's driver is not bound
+    Json b3 = arr({logObs("e1", {dev("novel", "WARN code=W031 - camera missing, test pattern used", "warn")}),
+                   obs("e3", "probe_video", probe("abnormal", "camera I2C device 7-0010 has no driver bound"))});
+    CHECK_EQ(pick(b3), std::string("video_device/local_system"));
+    // B4: the clock is past the certificate; the network is fine
+    Json b4 = arr({logObs("e1", {dev("novel", "ERROR code=E066 - certificate expired", "error")}), netOk,
+                   obs("e4", "probe_time", probe("abnormal", "the system clock is not synchronised"))});
+    CHECK_EQ(pick(b4), std::string("clock/environment"));
+    CHECK(!offered(categoryCandidates(event(), b4), "misleading_log"));
+    // C1: the peer kept using a connection this host no longer knew
+    Json trace = Json::object().set("time_base", Json::string("boot")).set("findings", arr({Json::object()
+        .set("kind", Json::string("stale_connection_reset")).set("peer", Json::string("10.0.0.5")).set("peer_port", Json::integer(40000))
+        .set("stale_first_s", Json::number(9.5, 3)).set("stale_segments", Json::integer(3)).set("reset_s", Json::number(9.5, 3))
+        .set("reconnect", Json::object().set("syn_s", Json::number(10.1, 3)).set("after_reset_s", Json::number(0.6, 3)))}));
+    Json c1 = arr({obs("e1", "get_connection_timeline", trace), netOk});
+    Json cand = categoryCandidates(event("peer_connection_anomaly"), c1);
+    CHECK_EQ(sv(ruleAssessment(event(), cand, c1), "category"), std::string("peer_behaviour"));
+    CHECK_EQ(sv(ruleAssessment(event(), cand, c1), "side"), std::string("peer"));
+    // no evidence of anything
+    CHECK_EQ(pick(arr({logObs("e1", {})})), std::string("unknown/unknown"));
+    // the rule's ruled_out cites normal probes only, never the chosen area
+    const Json rb4 = ruleAssessment(event(), categoryCandidates(event(), b4), b4);
+    CHECK(rb4.find("ruled_out")->dump().find("\"e3\"") != std::string::npos);
+    CHECK(rb4.find("ruled_out")->dump().find("\"e4\"") == std::string::npos);
+}
+
+Json goodB4() {
+    return Json::object()
+        .set("category", Json::string("clock"))
+        .set("side", Json::string("environment"))
+        .set("most_likely_cause", Json::object().set("text", Json::string("The clock is not synchronised, so the certificate (E066) looks expired.")).set("evidence_ids", arr({Json::string("e4"), Json::string("e1")})))
+        .set("ruled_out", arr({Json::object().set("cause", Json::string("a network problem")).set("evidence_ids", arr({Json::string("e3")}))}))
+        .set("reproduce", Json::string("Set the clock past the certificate's end date with NTP off and start the service."))
+        .set("next_checks", arr({Json::string("Check timesyncd and the RTC battery")}))
+        .set("confidence", Json::string("high"));
+}
+
+void testCheckAssessment() {
+    Json b4 = arr({logObs("e1", {dev("novel", "ERROR code=E066 - certificate expired", "error")}),
+                   obs("e3", "probe_network", probe("normal")),
+                   obs("e4", "probe_time", probe("abnormal", "the system clock is not synchronised"))});
+    const Json cands = categoryCandidates(event(), b4);
+    auto check = [&](const Json& a) { return checkAssessment(a, cands, b4); };
+    CHECK(check(goodB4()).ok);
+    Json a = goodB4();
+    a.set("category", Json::string("peer_behaviour"));
+    CHECK(!check(a).ok);  // not offered
+    a = goodB4();
+    a.set("side", Json::string("peer"));
+    CHECK(!check(a).ok);  // does not fit the category
+    a = goodB4();
+    a.set("most_likely_cause", Json::object().set("text", Json::string("clock")).set("evidence_ids", arr({Json::string("e9")})));
+    CHECK(!check(a).ok);  // id does not exist
+    a = goodB4();
+    a.set("most_likely_cause", Json::object().set("text", Json::string("clock")).set("evidence_ids", arr({Json::string("e3")})));
+    CHECK(!check(a).ok);  // does not cite the evidence that supports "clock"
+    a = goodB4();
+    a.set("ruled_out", arr({Json::object().set("cause", Json::string("a clock problem")).set("evidence_ids", arr({Json::string("e4")}))}));
+    CHECK(!check(a).ok);  // the time probe was abnormal: it cannot rule the clock out
+    a = goodB4();
+    a.set("ruled_out", arr({Json::object().set("cause", Json::string("a storage problem")).set("evidence_ids", arr({Json::string("e3")}))}));
+    CHECK(!check(a).ok);  // a network probe cannot rule storage out
+    a = goodB4();
+    a.set("most_likely_cause", Json::object().set("text", Json::string("E067 says the certificate is not yet valid")).set("evidence_ids", arr({Json::string("e4"), Json::string("e1")})));
+    const auto r = check(a);
+    CHECK(!r.ok);  // E067 is not in the evidence
+    CHECK(r.reason.find("E067") != std::string::npos);
+    a = goodB4();
+    a.set("next_checks", arr({Json::string("Restart nvargus-daemon.service")}));
+    CHECK(!check(a).ok);  // a unit the evidence never shows
+    CHECK(!check(Json::object().set("category", Json::string("clock"))).ok);  // shape
+    // Untrusted shapes: every field replaced by each wrong type is refused, never a crash.
+    const Json wrong[] = {Json(), Json::integer(7), Json::string(""), Json::array(), Json::object(),
+                          arr({Json::integer(1)}), Json::string(std::string(400, 'x'))};
+    size_t refused = 0, tried = 0;
+    const Json good = goodB4();
+    for (const auto& m : good.members()) {
+        for (const Json& w : wrong) {
+            Json a2 = goodB4();
+            a2.set(m.first, w);
+            ++tried;
+            if (!check(a2).ok) ++refused;
+        }
+        for (const char* inner : {"text", "evidence_ids"}) {
+            if (m.first != "most_likely_cause") continue;
+            for (const Json& w : wrong) {
+                Json c = *good.find("most_likely_cause");
+                c.set(inner, w);
+                Json a2 = goodB4();
+                a2.set("most_likely_cause", c);
+                ++tried;
+                if (!check(a2).ok) ++refused;
+            }
+        }
+    }
+    // ruled_out and next_checks may legitimately be empty lists; everything else must be refused
+    CHECK(refused >= tried - 2);
+    CHECK(!check(Json::array()).ok);
+    CHECK(!check(Json::string("x")).ok);
+}
+
+void testFacts() {
+    Json o = arr({logObs("e1", {Json::object().set("kind", Json::string("spine_stopped")).set("after", Json::string("I060 tls")).set("template", Json::string("I069")).set("first_ms", Json::integer(500))}, 12, "I060 tls"),
+                  obs("e2", "get_service_status", Json::object().set("service_id", Json::string("edgeagent-simapp.service")).set("active_state", Json::string("failed")).set("result", Json::string("signal"))),
+                  obs("e3", "probe_network", probe("abnormal", "interface sim0 has no carrier"))});
+    const Json f = rdFacts(event(), o);
+    const std::string s = *f.findString("summary");
+    CHECK(s.find("init reached 12 of 30 steps") != std::string::npos);
+    CHECK(s.find("failed (result signal)") != std::string::npos);
+    CHECK(s.find("probes found problems: network") != std::string::npos);
+    const auto& tl = f.find("timeline")->items();
+    CHECK(tl.size() >= 4);
+    CHECK_EQ(tl[0].find("t_boot_ms")->asInt(), int64_t{12000});  // run start first; untimed entries last
+    CHECK(tl.back().find("t_boot_ms")->isNull());
+    CHECK(f.find("probes")->find("network") != nullptr);
+    const Json c = compactEvidence(o);
+    CHECK_EQ(c.items().size(), size_t{3});
+    CHECK(c.dump().find("untrusted_log_deviations") != std::string::npos);
+}
+
+std::string journalLine(int pid, int64_t ms, const std::string& msg, int n) {
+    Json j = Json::object();
+    j.set("__CURSOR", Json::string("c" + std::to_string(n)));
+    j.set("__MONOTONIC_TIMESTAMP", Json::string(std::to_string(ms * 1000)));
+    j.set("_PID", Json::string(std::to_string(pid)));
+    j.set("MESSAGE", Json::string(msg));
+    return j.dump() + "\n";
+}
+
+void testAppLogAndDetector() {
+    // Four normal runs and one that stops after the second step.
+    std::string text;
+    int n = 0;
+    for (int r = 0; r < 4; ++r) {
+        const int pid = 100 + r;
+        const int64_t t0 = 10000 * (r + 1);
+        text += journalLine(1, t0, "Starting edgeagent-simapp.service...", ++n);
+        text += journalLine(pid, t0 + 10, "INFO code=I010 - config", ++n);
+        text += journalLine(pid, t0 + 50 + r, "INFO code=I040 - network", ++n);
+        text += journalLine(pid, t0 + 90 + r, "INFO code=I090 - ready", ++n);
+        text += journalLine(pid, t0 + 2000, "INFO code=S900 - shutdown complete", ++n);
+    }
+    AppLog log("edgeagent-simapp.service");
+    log.ingest(text);
+    auto runs = log.runs();
+    CHECK_EQ(runs.size(), size_t{4});
+    const auto learned = logbase::learn(runs);
+    CHECK(learned.ok);
+    std::string more = journalLine(1, 60000, "Starting edgeagent-simapp.service...", ++n);
+    more += journalLine(200, 60010, "INFO code=I010 - config", ++n);
+    more += journalLine(200, 60050, "ERROR code=E045 - network not ready", ++n);
+    more += journalLine(1, 60100, "edgeagent-simapp.service: Main process exited, code=exited, status=3/NOTIMPLEMENTED", ++n);
+    log.ingest(more);
+    runs = log.runs();
+    CHECK_EQ(runs.size(), size_t{5});
+    const Json d = appLogDeviation(runs, learned.baseline, 200, 0, "/nonexistent-proc");
+    CHECK(d.find("run_finished")->asBool());
+    CHECK_EQ(d.find("run_start_boot_ms")->asInt(), int64_t{60000});
+    CHECK(d.find("check")->dump().find("E045") != std::string::npos);
+    CHECK(!d.find("lines")->items().empty());
+
+    AppAnomalyDetector det;
+    const Json check = *d.find("check");
+    const Json ev = det.feed("edgeagent-simapp.service", runs.back(), true, check);
+    CHECK(!ev.isNull());
+    CHECK_EQ(*ev.findString("type"), std::string("app_anomaly"));
+    CHECK_EQ(ev.find("data")->find("run_pid")->asInt(), int64_t{200});
+    CHECK(det.feed("edgeagent-simapp.service", runs.back(), true, check).isNull());  // same deviations: once
+    CHECK(det.feed("x.service", runs[0], true, logbase::check(learned.baseline, runs[0])).isNull());  // normal run
+}
+
+void testConnections() {
+    const std::string snmp =
+        "Ip: Forwarding DefaultTTL\nIp: 1 64\nTcp: RtoAlgorithm RtoMin ActiveOpens OutRsts InCsumErrors\nTcp: 1 200 5 17 0\n";
+    CHECK_EQ(outRstsFromSnmp(snmp), int64_t{17});
+    CHECK_EQ(outRstsFromSnmp("Ip: a\nIp: 1\n"), int64_t{-1});
+    Json stale = Json::object().set("kind", Json::string("stale_connection_reset")).set("peer", Json::string("10.0.0.5"))
+                     .set("peer_port", Json::integer(40000)).set("stale_first_s", Json::number(9.5, 3));
+    Json refusedEarly = Json::object().set("kind", Json::string("connection_refused")).set("peer", Json::string("10.0.0.5"))
+                            .set("first_s", Json::number(5, 3)).set("last_s", Json::number(6, 3));
+    Json reset = Json::object().set("kind", Json::string("peer_reset")).set("peer", Json::string("10.0.0.5:40001"));
+    Json trace = Json::object().set("time_base", Json::string("boot")).set("findings", arr({stale, refusedEarly, reset}));
+    ConnAnomalyDetector det;
+    auto evs = det.feed(trace, 8443, "edgeagent-simapp.service", 8000);  // ready at 8 s: refusals before are normal
+    CHECK_EQ(evs.size(), size_t{1});
+    CHECK(evs[0].dump().find("stale_connection_reset") != std::string::npos);
+    CHECK(det.feed(trace, 8443, "edgeagent-simapp.service", 8000).empty());  // reported once
+    Json refusedLate = refusedEarly;
+    refusedLate.set("last_s", Json::number(30, 3));
+    trace.set("findings", arr({stale, refusedLate}));
+    evs = det.feed(trace, 8443, "edgeagent-simapp.service", 8000);
+    CHECK_EQ(evs.size(), size_t{1});
+    CHECK(evs[0].find("data")->find("after_ready")->asBool());
+    CHECK(det.feed(trace, 8443, "u", -1).empty());  // readiness unknown: refusals are not raised
+}
+
+// A reasoning channel that answers from a script of replies.
+class ScriptedChannel : public ipc::ReasoningChannel {
+public:
+    std::vector<Json> replies;
+    std::vector<Json> requests;
+    ipc::ExchangeResult exchange(const Json& request, int64_t) override {
+        requests.push_back(request);
+        ipc::ExchangeResult r;
+        if (replies.empty()) {
+            r.status = ipc::IoStatus::kEof;
+            return r;
+        }
+        r.status = ipc::IoStatus::kOk;
+        r.reply = replies.front();
+        replies.erase(replies.begin());
+        r.reply.set("task_id", *request.find("task_id")).set("step", *request.find("step"));
+        return r;
+    }
+};
+
+// F14 end to end in the runner: a stale connection in the capture files -> timeline, candidates,
+// the rule's or the model's assessment.
+void testRunnerPeer() {
+    using namespace edgeagent::test;
+    const std::string d = tmpdir();
+    const int64_t boot = 1700000000LL * 1000000;
+    auto at = [&](double sec) { return boot + static_cast<int64_t>(sec * 1e6); };
+    PcapWriter w(113);
+    w.tcp(at(41.20), true, 50000, netcap::kAck | netcap::kPsh, std::string("\x17\x03\x03\x00\x40", 5), 120);
+    w.tcp(at(41.2003), false, 50000, netcap::kRst);
+    w.tcp(at(41.50), true, 50001, netcap::kSyn);
+    w.tcp(at(41.5002), false, 50001, netcap::kSyn | netcap::kAck);
+    put(d + "/cap/abcdef12-000001.pcap", w.bytes);
+    put(d + "/cap/abcdef12-000001.meta.json", "{\"boot_realtime_us\": " + std::to_string(boot) +
+                                                   ", \"file_start_realtime_us\": " + std::to_string(at(3)) + "}");
+    put(d + "/proc/sys/kernel/random/boot_id", "abcdef12-3456-7890-abcd-ef1234567890\n");
+    put(d + "/sys/class/net/sim0/flags", "0x1083\n");
+    put(d + "/sys/class/net/sim0/operstate", "unknown\n");
+    put(d + "/run/systemd/timesync/synchronized", "");
+
+    scheduler::InvestigationConfig cfg;
+    scheduler::InvestigatedApp app;
+    std::string err;
+    CHECK(parseAppConfig("unit = edgeagent-simapp.service\ninterface = sim0\nports = 8443\nbaseline = " + d + "/none.json\n",
+                         app.config, err));
+    cfg.apps.push_back(app);
+    cfg.captureDir = d + "/cap";
+    cfg.systemctl = "/bin/false";
+    cfg.probe.sysRoot = d + "/sys";
+    cfg.probe.procRoot = d + "/proc";
+    cfg.probe.runRoot = d + "/run";
+    cfg.probe.journalctl = "/bin/false";
+    cfg.probe.addresses = [](const std::string&) { return std::vector<std::string>{"10.99.0.2"}; };
+    cfg.probe.kernelClockSynced = [] { return 1; };
+    cfg.minWallS = 0;
+    tools::ToolExecutor tools(d + "/proc", nullptr);
+    Json ev = Json::object()
+                  .set("type", Json::string("peer_connection_anomaly"))
+                  .set("resource_id", Json::string("edgeagent-simapp.service"))
+                  .set("data", Json::object().set("port", Json::integer(8443)));
+    std::vector<Json> trace;
+    auto sink = [&](const Json& r) { trace.push_back(r); };
+
+    // No worker: the rule writes the assessment.
+    scheduler::InvestigationRunner rule(cfg, nullptr, tools, sink);
+    Json rep = rule.run(ev, "t1");
+    const Json* rd = rep.find("rd_report");
+    CHECK(rd != nullptr);
+    if (!rd) return;
+    CHECK_EQ(*rd->find("assessment")->findString("category"), std::string("peer_behaviour"));
+    CHECK_EQ(*rd->find("assessment")->findString("side"), std::string("peer"));
+    CHECK_EQ(*rep.findString("fallback_reason"), std::string("no_worker"));
+    CHECK(rd->find("summary")->asString().find("kept using a connection") != std::string::npos);
+    bool resetAt = false;
+    for (const Json& e : rd->find("timeline")->items())
+        if (e.find("t_boot_ms")->isInt() && e.find("t_boot_ms")->asInt() == 41200 &&
+            e.findString("what")->find("no longer knew") != std::string::npos)
+            resetAt = true;
+    CHECK(resetAt);  // times since boot, from the capture's metadata
+    CHECK(rep.find("hypotheses")->items().empty());
+
+    // The model: a first answer that blames the network (its probe was normal) is rejected; the
+    // second is accepted.
+    const std::string tl = "t2-ev1", net = "t2-ev2";
+    auto answer = [&](const std::string& cat, const std::string& side, const std::string& cite) {
+        return Json::object()
+            .set("type", Json::string("assessment"))
+            .set("assessment", Json::object()
+                                   .set("category", Json::string(cat))
+                                   .set("side", Json::string(side))
+                                   .set("most_likely_cause", Json::object().set("text", Json::string("The peer kept using its old connection after this device restarted.")).set("evidence_ids", arr({Json::string(cite)})))
+                                   .set("ruled_out", arr({Json::object().set("cause", Json::string("a network problem")).set("evidence_ids", arr({Json::string(net)}))}))
+                                   .set("reproduce", Json::string("Power-cycle the device while the peer holds a connection."))
+                                   .set("next_checks", arr({Json::string("Check the peer's keep-alive settings")}))
+                                   .set("confidence", Json::string("high")));
+    };
+    ScriptedChannel ch;
+    ch.replies = {answer("network_environment", "local_system", net), answer("peer_behaviour", "peer", tl)};
+    scheduler::InvestigationRunner model(cfg, &ch, tools, sink);
+    rep = model.run(ev, "t2");
+    CHECK_EQ(*rep.findString("diagnosis_source"), std::string("model"));
+    CHECK_EQ(rep.find("counters")->find("worker_exchanges")->asInt(), int64_t{2});
+    CHECK(ch.requests.size() == 2 && ch.requests[1].find("context")->find("last_rejection") != nullptr);
+    const Json* a = rep.find("rd_report")->find("assessment");
+    CHECK_EQ(*a->findString("category"), std::string("peer_behaviour"));
+    CHECK_EQ(*a->find("grounding")->findString("status"), std::string("accepted"));
+    CHECK(rep.find("rd_report")->find("rule_assessment") != nullptr);
+    // the request carries the compact evidence and the candidates, not the raw capture
+    const Json* ctx = ch.requests[0].find("context");
+    CHECK(ctx->find("category_candidates") != nullptr && ctx->find("evidence") != nullptr);
+    CHECK(ctx->dump().find("\"connections\"") == std::string::npos);
+    std::system(("rm -rf " + d).c_str());
+}
+
+}  // namespace
+
+int main() {
+    testSha256();
+    testAreas();
+    testProbes();
+    testAppConfig();
+    testCandidatesAndRule();
+    testCheckAssessment();
+    testFacts();
+    testAppLogAndDetector();
+    testConnections();
+    testRunnerPeer();
+    return edgeagent::test::finish();
+}

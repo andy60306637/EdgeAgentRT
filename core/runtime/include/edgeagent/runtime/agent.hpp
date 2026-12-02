@@ -14,6 +14,7 @@
 #include "edgeagent/json.hpp"
 #include "edgeagent/recovery/recovery.hpp"
 #include "edgeagent/runtime/model_lifecycle.hpp"
+#include "edgeagent/scheduler/investigation_runner.hpp"
 #include "edgeagent/scheduler/task_runner.hpp"
 #include "edgeagent/tools/registry.hpp"
 
@@ -70,6 +71,9 @@ struct AgentConfig {
     recovery::ApprovalBook* approvals = nullptr;
     recovery::AuditLog* sharedAudit = nullptr;
     ModelConfig model;  // T06: on-demand model server via the helper
+    // C1: app_anomaly / peer_connection_anomaly go to the investigation workflow when set (the
+    // daemon shares its AppLogs with it); other event types never see it.
+    std::shared_ptr<scheduler::InvestigationConfig> investigation;
 };
 
 // Runs one task per event: per-task lazy worker, shared tools, all on one CancelToken.

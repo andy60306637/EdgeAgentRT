@@ -1,5 +1,13 @@
-// edgeagent-ctl: the operator's side of agentd's approvals (ADR-22).
+// edgeagent-ctl: the operator's side of agentd's approvals (ADR-22) and of the log baselines (C1).
 //
+//   edgeagent-ctl baseline learn --unit UNIT [--runs N] [--out FILE] [--force]
+//   edgeagent-ctl baseline show  --unit UNIT [--out FILE]
+//     learn: from this boot's journal, the newest N finished runs of UNIT (default all, at least 3)
+//     that ended cleanly become the baseline, tied to the unit's binary (SHA-256). Each learning run
+//     must then check as normal against it (else refused, unless --force). Written atomically to
+//     --out, or the unit's `baseline` in --apps-dir (/etc/edgeagentrt/apps.d), or the default path.
+//     agentd's application monitor picks it up on its next poll.
+//     Options for tests: --journalctl PATH, --systemctl PATH, --proc-root DIR.
 //   edgeagent-ctl [--socket PATH] [--json] list
 //   edgeagent-ctl [--socket PATH] [--json] approve APPROVAL_ID UNIT [--note TEXT]
 //   edgeagent-ctl [--socket PATH] [--json] deny    APPROVAL_ID UNIT [--note TEXT]
@@ -10,8 +18,13 @@
 // Exit status: 0 ok, 1 refused or failed, 2 usage or connection error.
 
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
+
+#include <ctime>
+#include <fstream>
+#include <sstream>
 
 #include <cerrno>
 #include <cstdio>
@@ -19,8 +32,13 @@
 #include <string>
 #include <vector>
 
+#include "edgeagent/investigate/appconf.hpp"
+#include "edgeagent/investigate/applog.hpp"
+#include "edgeagent/investigate/sha256.hpp"
 #include "edgeagent/ipc/frame.hpp"
 #include "edgeagent/json.hpp"
+#include "edgeagent/logbase/logbase.hpp"
+#include "edgeagent/tools/registry.hpp"
 
 using edgeagent::Json;
 
@@ -30,8 +48,10 @@ void usage(const char* prog) {
     std::fprintf(stderr,
                  "usage: %s [--socket PATH] [--json] list\n"
                  "       %s [--socket PATH] [--json] approve APPROVAL_ID UNIT [--note TEXT]\n"
-                 "       %s [--socket PATH] [--json] deny APPROVAL_ID UNIT [--note TEXT]\n",
-                 prog, prog, prog);
+                 "       %s [--socket PATH] [--json] deny APPROVAL_ID UNIT [--note TEXT]\n"
+                 "       %s baseline learn --unit UNIT [--runs N] [--out FILE] [--apps-dir DIR] [--force]\n"
+                 "       %s baseline show --unit UNIT [--out FILE] [--apps-dir DIR]\n",
+                 prog, prog, prog, prog, prog);
 }
 
 bool exchange(const std::string& path, const Json& request, Json& reply, std::string& error) {
@@ -88,9 +108,153 @@ void printList(const Json& reply) {
     }
 }
 
+// Whether a run ended cleanly, from systemd's lines about it.
+std::string uncleanEnd(const edgeagent::logbase::Run& run) {
+    for (const auto& e : run.entries) {
+        if (!e.supervisor) continue;
+        const std::string& m = e.message;
+        if (m.find("Failed with result") != std::string::npos || m.find("code=killed") != std::string::npos ||
+            m.find("code=dumped") != std::string::npos || m.find("Watchdog timeout") != std::string::npos)
+            return m.substr(0, 160);
+        const auto x = m.find("code=exited, status=");
+        if (x != std::string::npos && m.compare(x + 20, 2, "0/") != 0) return m.substr(0, 160);
+    }
+    return {};
+}
+
+int baselineCommand(const std::vector<std::string>& args, int argc, char** argv) {
+    namespace inv = edgeagent::investigate;
+    namespace lb = edgeagent::logbase;
+    std::string unit, out, appsDir = "/etc/edgeagentrt/apps.d", journalctl = "journalctl", systemctl = "systemctl",
+                procRoot = "/proc";
+    size_t want = 0;
+    bool force = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        auto val = [&]() -> std::string { return i + 1 < argc ? argv[++i] : std::string(); };
+        if (a == "--unit") unit = val();
+        else if (a == "--out") out = val();
+        else if (a == "--apps-dir") appsDir = val();
+        else if (a == "--journalctl") journalctl = val();
+        else if (a == "--systemctl") systemctl = val();
+        else if (a == "--proc-root") procRoot = val();
+        else if (a == "--runs") want = static_cast<size_t>(std::strtoul(val().c_str(), nullptr, 10));
+        else if (a == "--force") force = true;
+    }
+    if (unit.empty() || args.size() != 2) {
+        usage(argv[0]);
+        return 2;
+    }
+    if (out.empty()) {
+        std::vector<std::string> errors;
+        for (const auto& c : inv::loadAppConfigs(appsDir, errors))
+            if (c.unit == unit) out = c.baseline;
+        if (out.empty()) out = inv::defaultBaselinePath(unit);
+    }
+    if (args[1] == "show") {
+        const inv::BaselineFile b = inv::loadBaselineFile(out);
+        if (!b.ok) {
+            std::fprintf(stderr, "edgeagent-ctl: %s\n", b.error.c_str());
+            return 1;
+        }
+        std::printf("%s: %s\n  unit %s\n  binary %s sha256 %s\n  learned from %s runs at %s: %zu init steps, %zu line templates\n",
+                    unit.c_str(), out.c_str(), b.unit.c_str(), b.binaryPath.c_str(), b.binarySha256.substr(0, 16).c_str(),
+                    field(b.baseline, "runs").c_str(), field(b.baseline, "learned_at").c_str(),
+                    b.baseline.find("spine")->items().size(), b.baseline.find("vocabulary")->items().size());
+        return 0;
+    }
+    if (args[1] != "learn") {
+        usage(argv[0]);
+        return 2;
+    }
+    const auto r = edgeagent::tools::runCapture({journalctl, "-u", unit, "-b", "-o", "json", "--no-pager", "-q",
+                                                 "--output-fields=MESSAGE,_PID,__MONOTONIC_TIMESTAMP"},
+                                                edgeagent::ipc::monotonicMs() + 60000, nullptr, 256u << 20);
+    if (!r.exited || r.exit_code != 0) {
+        std::fprintf(stderr, "edgeagent-ctl: journalctl failed\n");
+        return 1;
+    }
+    std::vector<lb::Run> runs = lb::runsFromJournal(r.out);
+    // Only finished runs: the newest one may still be going.
+    if (!runs.empty()) {
+        struct stat st {};
+        const auto& last = runs.back();
+        if (last.pid > 0 && stat((procRoot + "/" + std::to_string(last.pid)).c_str(), &st) == 0) runs.pop_back();
+    }
+    if (want && runs.size() > want) runs.erase(runs.begin(), runs.end() - static_cast<long>(want));
+    bool bad = false;
+    for (const auto& run : runs) {
+        const std::string why = uncleanEnd(run);
+        if (!why.empty()) {
+            std::fprintf(stderr, "edgeagent-ctl: run of pid %d did not end cleanly: %s\n", run.pid, why.c_str());
+            bad = true;
+        }
+    }
+    if (bad) {
+        std::fprintf(stderr, "edgeagent-ctl: refused; learn only from normal runs (use --runs to pick the newest ones)\n");
+        return 1;
+    }
+    auto learned = lb::learn(runs);
+    if (!learned.ok) {
+        std::fprintf(stderr, "edgeagent-ctl: %s\n", learned.error.c_str());
+        return 1;
+    }
+    size_t deviating = 0;
+    for (const auto& run : runs) {
+        const Json c = lb::check(learned.baseline, run);
+        if (*c.findString("verdict") != "normal") {
+            ++deviating;
+            std::fprintf(stderr, "edgeagent-ctl: learning run of pid %d deviates from the baseline: %s\n", run.pid,
+                         c.find("deviations")->dump().substr(0, 300).c_str());
+        }
+    }
+    if (deviating && !force) {
+        std::fprintf(stderr, "edgeagent-ctl: refused (%zu run(s) unlike the others); --force to keep it anyway\n", deviating);
+        return 1;
+    }
+    const std::string exe = inv::unitExecutable(systemctl, unit, edgeagent::ipc::monotonicMs() + 10000);
+    const std::string hash = exe.empty() ? std::string() : inv::sha256File(exe);
+    if (hash.empty()) {
+        std::fprintf(stderr, "edgeagent-ctl: cannot read the executable of %s\n", unit.c_str());
+        return 1;
+    }
+    Json b = learned.baseline;
+    b.set("unit", Json::string(unit));
+    b.set("binary", Json::object().set("path", Json::string(exe)).set("sha256", Json::string(hash)));
+    char when[32];
+    const std::time_t now = std::time(nullptr);
+    std::strftime(when, sizeof when, "%Y-%m-%dT%H:%M:%SZ", std::gmtime(&now));
+    b.set("learned_at", Json::string(when));
+    Json pids = Json::array();
+    for (const auto& run : runs) pids.push(Json::integer(run.pid));
+    b.set("learned_pids", std::move(pids));
+    const auto slash = out.rfind('/');
+    if (slash != std::string::npos && slash > 0) mkdir(out.substr(0, slash).c_str(), 0755);
+    const std::string tmp = out + ".tmp";
+    {
+        std::ofstream f(tmp, std::ios::trunc);
+        f << b.dump() << "\n";
+        if (!f) {
+            std::fprintf(stderr, "edgeagent-ctl: cannot write %s\n", tmp.c_str());
+            return 1;
+        }
+    }
+    if (std::rename(tmp.c_str(), out.c_str()) != 0) {
+        std::fprintf(stderr, "edgeagent-ctl: cannot write %s: %s\n", out.c_str(), std::strerror(errno));
+        return 1;
+    }
+    std::printf("learned %s from %zu runs: %zu init steps, %zu line templates -> %s\n", unit.c_str(), runs.size(),
+                b.find("spine")->items().size(), b.find("vocabulary")->items().size(), out.c_str());
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
+    if (argc >= 3 && std::string(argv[1]) == "baseline") {
+        std::vector<std::string> a = {"baseline", argv[2]};
+        return baselineCommand(a, argc, argv);
+    }
     std::string socketPath = "/run/edgeagent/control.sock";
     bool json = false;
     std::string note;

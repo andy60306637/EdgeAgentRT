@@ -6,6 +6,10 @@
 //                     cpu_runaway / memory_pressure events (producer)
 //   services thread   polls the watched systemd units; ServiceTracker raises service_failed
 //                     on a transition (T04; producer)
+//   apps thread       C1: checks configured applications' journals against their baselines and
+//                     raises app_anomaly (producer; only with --apps-dir and an application)
+//   connections thread  C1: after this host sends TCP resets, traces the applications' service
+//                     ports from the capture files and raises peer_connection_anomaly (producer)
 //   intake thread     reads JSON-line events from a FIFO (--event-fifo; producer)
 //   control thread    serves operator requests on --control-socket: list, approve, deny
 //                     (ADR-22). Only root may decide, never agentd's own uid. A grant only
@@ -37,6 +41,8 @@ struct DaemonConfig {
     bool cpuMonitor = true;
     bool memoryMonitor = true;
     bool serviceMonitor = true;
+    bool appMonitor = true;          // C1: effective only with configured applications
+    bool connectionMonitor = true;   // C1: effective only with applications that have ports
     std::vector<std::string> watchUnits;  // empty = the allow-listed units of get_service_status
     int64_t serviceIntervalMs = 2000;
     double cpuThresholdPct = 85.0;

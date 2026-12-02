@@ -1,0 +1,220 @@
+#include "edgeagent/investigate/applog.hpp"
+
+#include <sys/stat.h>
+
+#include <algorithm>
+#include <fstream>
+#include <sstream>
+
+#include "edgeagent/tools/registry.hpp"
+
+namespace edgeagent::investigate {
+
+namespace {
+
+Json str(std::string s) { return Json::string(std::move(s)); }
+
+bool processExists(const std::string& procRoot, int pid) {
+    struct stat st {};
+    return pid > 0 && stat((procRoot + "/" + std::to_string(pid)).c_str(), &st) == 0;
+}
+
+}  // namespace
+
+void AppLog::ingest(const std::string& jsonLines) {
+    std::vector<logbase::Entry> fresh;
+    std::string cursor;
+    std::istringstream in(jsonLines);
+    std::string line;
+    while (std::getline(in, line)) {
+        logbase::Entry e;
+        if (logbase::entryFromJournalLine(line, e, &cursor)) fresh.push_back(std::move(e));
+    }
+    std::lock_guard<std::mutex> lk(mu_);
+    if (!cursor.empty()) cursor_ = cursor;
+    entries_.insert(entries_.end(), std::make_move_iterator(fresh.begin()), std::make_move_iterator(fresh.end()));
+    trimLocked();
+}
+
+void AppLog::trimLocked() {
+    if (entries_.size() <= kMaxRuns * kMaxRunEntries / 2) return;
+    auto runs = logbase::runsFromEntries(entries_);
+    if (runs.size() > kMaxRuns) runs.erase(runs.begin(), runs.end() - static_cast<long>(kMaxRuns));
+    std::vector<logbase::Entry> kept;
+    for (auto& r : runs) {
+        auto& e = r.entries;
+        if (e.size() > kMaxRunEntries)
+            e.erase(e.begin() + static_cast<long>(kRunHead), e.end() - static_cast<long>(kMaxRunEntries - kRunHead));
+        kept.insert(kept.end(), e.begin(), e.end());
+    }
+    entries_ = std::move(kept);
+}
+
+bool AppLog::poll(int64_t deadlineMs, std::string& error) {
+    std::string cursor;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        cursor = cursor_;
+    }
+    std::vector<std::string> argv = {journalctl_, "-u", unit_, "-b", "-o", "json", "--no-pager", "-q",
+                                     "--output-fields=MESSAGE,_PID,__MONOTONIC_TIMESTAMP"};
+    if (cursor.empty()) {
+        argv.push_back("-n");
+        argv.push_back("15000");
+    } else {
+        argv.push_back("--after-cursor=" + cursor);
+    }
+    const auto r = tools::runCapture(argv, deadlineMs, cancel_, 32u << 20);
+    if (!r.error.empty() || r.timed_out || r.cancelled || !r.exited || r.exit_code != 0) {
+        error = !r.error.empty() ? r.error : r.timed_out ? "journalctl timed out" : r.cancelled ? "cancelled"
+                                                                                       : "journalctl failed";
+        return false;
+    }
+    ingest(r.out);
+    std::lock_guard<std::mutex> lk(mu_);
+    polled_ = true;
+    return true;
+}
+
+std::vector<logbase::Run> AppLog::runs() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return logbase::runsFromEntries(entries_);
+}
+
+bool AppLog::polled() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return polled_;
+}
+
+std::string unitExecutable(const std::string& systemctl, const std::string& unit, int64_t deadlineMs,
+                           const ipc::CancelToken* cancel) {
+    const auto r = tools::runCapture({systemctl, "show", unit, "--no-pager", "-p", "ExecStart", "--value"}, deadlineMs,
+                                     cancel, 8192);
+    if (!r.exited || r.exit_code != 0) return {};
+    const auto p = r.out.find("path=");
+    if (p == std::string::npos) return {};
+    const auto e = r.out.find_first_of(" ;}", p + 5);
+    return r.out.substr(p + 5, e == std::string::npos ? std::string::npos : e - p - 5);
+}
+
+BaselineFile loadBaselineFile(const std::string& path) {
+    BaselineFile b;
+    std::ifstream f(path);
+    if (!f) {
+        b.error = "no baseline at " + path;
+        return b;
+    }
+    std::stringstream ss;
+    ss << f.rdbuf();
+    auto p = parseJson(ss.str(), JsonLimits{32, 1 << 20});
+    if (!p.ok) {
+        b.error = "baseline " + path + ": " + p.error;
+        return b;
+    }
+    const std::string* fmt = p.value.findString("format");
+    const std::string* unit = p.value.findString("unit");
+    const Json* bin = p.value.find("binary");
+    if (!fmt || *fmt != "edgeagent-logbase/1" || !unit || !bin || !bin->findString("path") || !bin->findString("sha256")) {
+        b.error = "baseline " + path + ": not an agentd baseline (learn it with edgeagent-ctl baseline learn)";
+        return b;
+    }
+    b.unit = *unit;
+    b.binaryPath = *bin->findString("path");
+    b.binarySha256 = *bin->findString("sha256");
+    b.baseline = std::move(p.value);
+    b.ok = true;
+    return b;
+}
+
+Json appLogDeviation(const std::vector<logbase::Run>& runs, const Json& baseline, int pid, int64_t nowMs,
+                     const std::string& procRoot) {
+    Json d = Json::object();
+    if (runs.empty()) {
+        d.set("error", str("no run of the application in this boot's journal"));
+        return d;
+    }
+    size_t idx = runs.size() - 1;
+    if (pid > 0) {
+        bool found = false;
+        for (size_t i = runs.size(); i-- > 0;)
+            if (runs[i].pid == pid) {
+                idx = i;
+                found = true;
+                break;
+            }
+        if (!found) d.set("note", str("run of pid " + std::to_string(pid) + " not found; the newest run is shown"));
+    }
+    const logbase::Run& run = runs[idx];
+    const bool finished = idx + 1 < runs.size() || !processExists(procRoot, run.pid);
+    logbase::CheckOptions o;
+    o.nowMs = finished ? 0 : nowMs;
+    Json check = logbase::check(baseline, run, o);
+    d.set("run_pid", Json::integer(run.pid));
+    d.set("run_start_boot_ms", Json::integer(run.startMs));
+    d.set("run_finished", Json::boolean(finished));
+    d.set("runs_in_boot", Json::integer(static_cast<int64_t>(runs.size())));
+    // Raw lines from 2 s before the first deviation, at most 20 (untrusted).
+    Json lines = Json::array();
+    if (const Json* fd = check.find("first_deviation_ms"); fd && fd->isInt()) {
+        const int64_t from = run.startMs + fd->asInt() - 2000;
+        for (const auto& e : run.entries) {
+            if (e.tMs < from) continue;
+            if (lines.items().size() >= 20) break;
+            lines.push(Json::object()
+                           .set("t_boot_ms", Json::integer(e.tMs))
+                           .set("text", str((e.supervisor ? "[systemd] " : "") + e.message.substr(0, 200))));
+        }
+    }
+    d.set("lines", std::move(lines));
+    d.set("untrusted", Json::boolean(true));
+    d.set("check", std::move(check));
+    return d;
+}
+
+Json AppAnomalyDetector::feed(const std::string& unit, const logbase::Run& run, bool finished, const Json& check) {
+    const Json* devs = check.find("deviations");
+    if (!devs || !devs->isArray() || devs->items().empty()) return Json();
+    auto& seen = reported_[{run.pid, run.startMs}];
+    // Keep the memory bounded: forget runs other than the newest few.
+    if (reported_.size() > 16) reported_.erase(reported_.begin());
+    Json compact = Json::array();
+    size_t fresh = 0;
+    for (const Json& d : devs->items()) {
+        const std::string* k = d.findString("kind");
+        const std::string* t = d.findString("template");
+        const std::string* key = d.findString("key");
+        const std::string id = (k ? *k : "") + "|" + (t ? *t : d.findString("to") ? *d.findString("to") : "") + "|" +
+                               (key ? *key : "");
+        if (seen.insert(id).second) ++fresh;
+        if (compact.items().size() < 5) {
+            Json c = Json::object();
+            c.set("kind", k ? str(*k) : Json());
+            if (t) c.set("template", str(t->substr(0, 160)));
+            if (key) c.set("key", str(*key));
+            compact.push(std::move(c));
+        }
+    }
+    if (!fresh) return Json();
+    Json data = Json::object();
+    data.set("run_pid", Json::integer(run.pid));
+    data.set("run_start_boot_ms", Json::integer(run.startMs));
+    data.set("run_finished", Json::boolean(finished));
+    if (const Json* sp = check.find("spine")) {
+        Json s = Json::object();
+        for (const char* f : {"steps", "reached", "last_reached"})
+            if (const Json* v = sp->find(f)) s.set(f, *v);
+        data.set("spine", std::move(s));
+    }
+    data.set("deviations", Json::integer(static_cast<int64_t>(devs->items().size())));
+    data.set("new_deviations", Json::integer(static_cast<int64_t>(fresh)));
+    data.set("first", std::move(compact));
+    Json ev = Json::object();
+    ev.set("type", str("app_anomaly"));
+    ev.set("source", str("app_monitor"));
+    ev.set("severity", str("warning"));
+    ev.set("resource_id", str(unit));
+    ev.set("data", std::move(data));
+    return ev;
+}
+
+}  // namespace edgeagent::investigate

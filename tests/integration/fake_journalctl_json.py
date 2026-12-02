@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Test stand-in for journalctl as agentd's investigation uses it (C1).
+
+  journalctl -u UNIT -b -o json ... (-n N | --after-cursor=C)   lines of $FAKE_JOURNAL_JSON
+  journalctl -k -b -o short-monotonic ...                        $FAKE_KERNEL_LOG (if any)
+
+Lines in $FAKE_JOURNAL_JSON are journal JSON objects with __CURSOR.
+"""
+import json
+import os
+import sys
+
+args = sys.argv[1:]
+if "-k" in args:
+    path = os.environ.get("FAKE_KERNEL_LOG", "")
+    if path and os.path.exists(path):
+        sys.stdout.write(open(path).read())
+    sys.exit(0)
+lines = []
+path = os.environ.get("FAKE_JOURNAL_JSON", "")
+if path and os.path.exists(path):
+    lines = [l for l in open(path).read().splitlines() if l.strip()]
+after = next((a.split("=", 1)[1] for a in args if a.startswith("--after-cursor=")), None)
+if after is not None:
+    idx = next((i for i, l in enumerate(lines) if json.loads(l).get("__CURSOR") == after), None)
+    lines = lines[idx + 1:] if idx is not None else lines
+elif "-n" in args:
+    n = int(args[args.index("-n") + 1])
+    lines = lines[-n:]
+sys.stdout.write("".join(l + "\n" for l in lines))

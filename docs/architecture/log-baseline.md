@@ -1,6 +1,6 @@
 # Log baseline (F13)
 
-Status: implemented 2026-12-02 (library and CLI). Not yet wired into agentd as a tool or a detector.
+Status: implemented 2026-12-02 (library and CLI). Used by agentd since 2026-12-03 (C1, `docs/design/anomaly-investigation.md`).
 
 ## Why
 

@@ -54,6 +54,12 @@ Normalized normalize(const std::string& message);
 // not parse are skipped and counted in `skipped`.
 std::vector<Run> runsFromJournal(const std::string& jsonLines, size_t* skipped = nullptr);
 
+// The pieces of runsFromJournal, for a reader that keeps entries across reads (agentd's monitor):
+// one journal JSON line to an entry (false without MESSAGE or __MONOTONIC_TIMESTAMP; `cursor` gets
+// __CURSOR when present), and entries in journal order to runs.
+bool entryFromJournalLine(const std::string& line, Entry& e, std::string* cursor = nullptr);
+std::vector<Run> runsFromEntries(const std::vector<Entry>& entries);
+
 // Plain text: each line starts with "YYYY-MM-DD HH:MM:SS[.mmm]"; a line containing `runStart`
 // begins a new run.
 std::vector<Run> runsFromText(const std::string& text, const std::string& runStart);

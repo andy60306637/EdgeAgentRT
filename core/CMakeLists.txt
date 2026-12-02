@@ -1,3 +1,5 @@
+# A clock before the build cannot be right (probe_time). Honours SOURCE_DATE_EPOCH (reproducible builds).
+string(TIMESTAMP EDGEAGENT_BUILD_EPOCH "%s" UTC)
 configure_file(include/edgeagent/version.hpp.in
                ${CMAKE_CURRENT_BINARY_DIR}/generated/edgeagent/version.hpp @ONLY)
 
@@ -15,6 +17,13 @@ add_library(edgeagent_core
     policy/src/proposal_policy.cpp
     policy/src/grounding.cpp
     scheduler/src/task_runner.cpp
+    scheduler/src/investigation_runner.cpp
+    investigate/src/probes.cpp
+    investigate/src/appconf.cpp
+    investigate/src/assess.cpp
+    investigate/src/applog.cpp
+    investigate/src/connwatch.cpp
+    investigate/src/sha256.cpp
     runtime/src/detectors.cpp
     runtime/src/health.cpp
     runtime/src/agent.cpp
@@ -26,6 +35,7 @@ add_library(edgeagent_core
     recovery/src/approval.cpp
     netcap/src/pcap.cpp
     netcap/src/conntrace.cpp
+    netcap/src/capture_dir.cpp
     logbase/src/logbase.cpp
     ${PROJECT_SOURCE_DIR}/tools/registry/src/registry.cpp)
 target_include_directories(edgeagent_core
@@ -40,6 +50,7 @@ target_include_directories(edgeagent_core
         ${CMAKE_CURRENT_SOURCE_DIR}/recovery/include
         ${CMAKE_CURRENT_SOURCE_DIR}/netcap/include
         ${CMAKE_CURRENT_SOURCE_DIR}/logbase/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/investigate/include
         ${PROJECT_SOURCE_DIR}/tools/registry/include
         ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(edgeagent_core PUBLIC Threads::Threads)

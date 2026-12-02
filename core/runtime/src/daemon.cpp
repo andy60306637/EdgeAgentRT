@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <fstream>
+#include <sstream>
 #include <cerrno>
 #include <cstring>
 #include <memory>
@@ -17,6 +19,10 @@
 #include <thread>
 
 #include "edgeagent/event/event_queue.hpp"
+#include "edgeagent/investigate/applog.hpp"
+#include "edgeagent/investigate/connwatch.hpp"
+#include "edgeagent/investigate/sha256.hpp"
+#include "edgeagent/netcap/capture_dir.hpp"
 #include "edgeagent/ipc/frame.hpp"
 #include "edgeagent/resource/snapshot.hpp"
 #include "edgeagent/runtime/detectors.hpp"
@@ -49,6 +55,8 @@ struct Shared {
     std::atomic<uint64_t> intakeAccepted{0};
     std::atomic<uint64_t> intakeRejected{0};
     std::atomic<uint64_t> controlRequests{0};
+    std::atomic<uint64_t> appEvents{0};
+    std::atomic<uint64_t> connectionEvents{0};
     // Operator approvals (ADR-22): shared by the control thread and the scheduler's Agent.
     std::unique_ptr<recovery::AuditLog> audit;
     std::unique_ptr<recovery::ApprovalBook> approvals;
@@ -167,6 +175,180 @@ void servicesThread(Shared& s, std::vector<std::string> units) {
         }
     }
     s.health.finished("services", monotonicMs());
+}
+
+// ---- application monitor thread (C1, F13) ---------------------------------------
+
+// Reads each configured application's journal, checks its runs against the baseline, raises
+// app_anomaly (investigate::AppAnomalyDetector). No baseline, or one learned from another binary:
+// nothing is raised for that application, and the state is traced once per change.
+void appsThread(Shared& s) {
+    const auto& inv = s.config.agent.investigation;
+    const int64_t started = monotonicMs();
+    struct App {
+        scheduler::InvestigatedApp* app;
+        investigate::AppAnomalyDetector detector;
+        investigate::BaselineFile baseline;
+        int64_t baselineMtime = -1;
+        std::string state = "starting";
+        std::string exeHash;
+        int64_t nextHashMs = 0;
+        int64_t nextPollMs = 0;
+        std::string lastError;
+    };
+    std::vector<App> apps;
+    for (auto& a : inv->apps) apps.push_back(App{&a, {}, {}, -1, "starting", {}, 0, 0, {}});
+    constexpr int64_t kStepMs = 10000;  // journal read, systemctl, hashing: each bounded by this
+    int64_t maxPoll = 1000;
+    for (const auto& a : apps) maxPoll = std::max<int64_t>(maxPoll, a.app->config.pollS * 1000);
+    const int64_t budget = maxPoll + 4 * kStepMs + 5000;
+    auto setState = [&](App& a, const std::string& st, const std::string& detail) {
+        if (st == a.state) return;
+        a.state = st;
+        Json t = Json::object();
+        t.set("unit", Json::string(a.app->config.unit)).set("state", Json::string(st));
+        if (!detail.empty()) t.set("detail", Json::string(detail));
+        s.trace("app_monitor_state", std::move(t));
+    };
+    for (;;) {
+        s.health.beat("apps", "polling", budget, monotonicMs());
+        int64_t next = monotonicMs() + maxPoll;
+        for (const auto& a : apps) next = std::min(next, a.nextPollMs);
+        if (!s.stop.sleepUntil(std::max(next, monotonicMs() + 100))) break;
+        for (auto& a : apps) {
+            const int64_t now = monotonicMs();
+            if (now < a.nextPollMs) continue;
+            a.nextPollMs = now + a.app->config.pollS * 1000;
+            s.health.beat("apps", "polling", budget, now);
+            const auto& cfg = a.app->config;
+            // The baseline: reloaded when its file changes.
+            struct stat st {};
+            const int64_t mtime = stat(cfg.baseline.c_str(), &st) == 0 ? static_cast<int64_t>(st.st_mtime) : -2;
+            if (mtime != a.baselineMtime) {
+                a.baselineMtime = mtime;
+                a.baseline = investigate::loadBaselineFile(cfg.baseline);
+                a.nextHashMs = 0;
+                if (a.baseline.ok && a.baseline.unit != cfg.unit) {
+                    a.baseline.ok = false;
+                    a.baseline.error = "baseline was learned for " + a.baseline.unit;
+                }
+            }
+            if (!a.baseline.ok) {
+                setState(a, "no_baseline", a.baseline.error);
+                continue;
+            }
+            if (now >= a.nextHashMs) {  // the binary may be replaced by an update
+                a.nextHashMs = now + 60000;
+                const std::string exe = investigate::unitExecutable(s.config.agent.systemctl, cfg.unit, now + kStepMs, &s.stop);
+                a.exeHash = exe.empty() ? std::string() : investigate::sha256File(exe);
+            }
+            if (!a.exeHash.empty() && a.exeHash != a.baseline.binarySha256) {
+                setState(a, "baseline_stale", "the unit's binary differs from the one the baseline was learned from");
+                continue;
+            }
+            std::string err;
+            if (!a.app->log->poll(monotonicMs() + kStepMs, err)) {
+                if (s.stop.cancelled()) break;
+                if (err != a.lastError) s.trace("app_poll_failed", Json::object().set("unit", Json::string(cfg.unit)).set("error", Json::string(err)));
+                a.lastError = err;
+                continue;
+            }
+            a.lastError.clear();
+            setState(a, "watching", "");
+            const auto runs = a.app->log->runs();
+            // The newest two runs: the current one and the one that just ended. Runs that ended before
+            // agentd started were already reported (or predate it).
+            for (size_t i = runs.size() > 2 ? runs.size() - 2 : 0; i < runs.size(); ++i) {
+                const auto& run = runs[i];
+                struct stat ps {};
+                const bool alive = run.pid > 0 && stat((s.config.agent.procRoot + "/" + std::to_string(run.pid)).c_str(), &ps) == 0;
+                const bool finished = i + 1 < runs.size() || !alive;
+                if (finished && (run.entries.empty() || run.entries.back().tMs < started - 5000)) continue;
+                logbase::CheckOptions o;
+                o.nowMs = finished ? 0 : monotonicMs();
+                const Json check = logbase::check(a.baseline.baseline, run, o);
+                Json ev = a.detector.feed(cfg.unit, run, finished, check);
+                if (!ev.isNull()) {
+                    ++s.appEvents;
+                    s.submit(std::move(ev), "app_monitor");
+                }
+            }
+        }
+    }
+    s.health.finished("apps", monotonicMs());
+}
+
+// ---- connection monitor thread (C1, F14) -----------------------------------------
+
+// Watches this host's TCP resets (Tcp: OutRsts). After it grows (and once at start, for resets sent
+// before agentd started), traces the service ports from the capture files and raises
+// peer_connection_anomaly (investigate::ConnAnomalyDetector).
+void connectionsThread(Shared& s, std::vector<std::pair<int, std::string>> ports) {
+    const auto& inv = s.config.agent.investigation;
+    investigate::ConnAnomalyDetector detector;
+    constexpr int64_t kIntervalMs = 2000;
+    constexpr int64_t kSettleMs = 1500;    // the capture daemon flushes within its 500 ms poll
+    constexpr int64_t kMinGapMs = 10000;   // tracing reads every capture file of the boot
+    constexpr int64_t kStepMs = 10000;
+    const int64_t budget = kIntervalMs + kSettleMs + 3 * kStepMs + 5000;
+    int64_t lastRsts = -1;
+    int64_t pendingSince = monotonicMs() - kSettleMs;  // trace once at start
+    int64_t lastTrace = monotonicMs() - kMinGapMs;
+    std::string lastError;
+    int64_t next = monotonicMs();
+    for (;;) {
+        s.health.beat("connections", "polling", budget, monotonicMs());
+        if (!s.stop.sleepUntil(next)) break;
+        next = monotonicMs() + kIntervalMs;
+        std::string snmp;
+        {
+            std::ifstream f(s.config.agent.procRoot + "/net/snmp");
+            std::stringstream ss;
+            ss << f.rdbuf();
+            snmp = ss.str();
+        }
+        const int64_t rsts = investigate::outRstsFromSnmp(snmp);
+        if (rsts >= 0 && rsts != lastRsts) {
+            if (lastRsts >= 0 && pendingSince < 0) pendingSince = monotonicMs();
+            lastRsts = rsts;
+        }
+        const int64_t now = monotonicMs();
+        if (pendingSince < 0 || now - pendingSince < kSettleMs || now - lastTrace < kMinGapMs) continue;
+        pendingSince = -1;
+        lastTrace = now;
+        const std::string boot = netcap::currentBootPrefix(s.config.agent.procRoot);
+        for (const auto& [port, unit] : ports) {
+            s.health.beat("connections", "tracing", budget, monotonicMs());
+            netcap::TraceOptions o;
+            o.servicePort = static_cast<uint16_t>(port);
+            const auto tr = netcap::traceCaptureDir(inv->captureDir, boot, o);
+            if (!tr.ok) {
+                if (tr.error != lastError) s.trace("connection_trace_failed", Json::object().set("error", Json::string(tr.error)));
+                lastError = tr.error;
+                continue;
+            }
+            lastError.clear();
+            // When the unit became ready (ms since boot), for refusals after readiness.
+            int64_t ready = -1;
+            const auto r = tools::runCapture({s.config.agent.systemctl, "show", unit, "--no-pager", "-p", "ActiveState",
+                                              "-p", "ActiveEnterTimestampMonotonic"},
+                                             monotonicMs() + kStepMs, &s.stop, 4096);
+            if (r.exited && r.exit_code == 0) {
+                const auto props = parseSystemctlShow(r.out);
+                if (!props.empty()) {
+                    const auto st = props[0].find("ActiveState");
+                    const auto at = props[0].find("ActiveEnterTimestampMonotonic");
+                    if (st != props[0].end() && st->second == "active" && at != props[0].end())
+                        ready = std::strtoll(at->second.c_str(), nullptr, 10) / 1000;
+                }
+            }
+            for (Json& ev : detector.feed(tr.trace, port, unit, ready > 0 ? ready : -1)) {
+                ++s.connectionEvents;
+                s.submit(std::move(ev), "connection_monitor");
+            }
+        }
+    }
+    s.health.finished("connections", monotonicMs());
 }
 
 // ---- intake thread --------------------------------------------------------------
@@ -431,6 +613,10 @@ int runDaemon(const DaemonConfig& config, Tracer& tracer, const sigset_t& stopSi
         if (config.cpuMonitor) mon.push(Json::string("cpu"));
         if (config.memoryMonitor) mon.push(Json::string("memory"));
         if (config.serviceMonitor) mon.push(Json::string("service"));
+        if (config.agent.investigation && !config.agent.investigation->apps.empty()) {
+            if (config.appMonitor) mon.push(Json::string("apps"));
+            if (config.connectionMonitor) mon.push(Json::string("connections"));
+        }
         t.set("version", Json::string(edgeagent::version()))
             .set("monitors", std::move(mon))
             .set("queue_capacity", Json::integer(static_cast<int64_t>(config.queueCapacity)))
@@ -453,6 +639,17 @@ int runDaemon(const DaemonConfig& config, Tracer& tracer, const sigset_t& stopSi
         std::vector<std::string> units = config.watchUnits;
         if (units.empty()) units = tools::allowListedServices();
         services = std::thread(servicesThread, std::ref(s), std::move(units));
+    }
+
+    std::thread apps;
+    std::thread connections;
+    const auto& inv = config.agent.investigation;
+    if (inv && !inv->apps.empty()) {
+        if (config.appMonitor) apps = std::thread(appsThread, std::ref(s));
+        std::vector<std::pair<int, std::string>> ports;
+        for (const auto& a : inv->apps)
+            for (int p : a.config.ports) ports.emplace_back(p, a.config.unit);
+        if (config.connectionMonitor && !ports.empty()) connections = std::thread(connectionsThread, std::ref(s), std::move(ports));
     }
 
     notifier.send("READY=1\nSTATUS=running");
@@ -478,6 +675,8 @@ int runDaemon(const DaemonConfig& config, Tracer& tracer, const sigset_t& stopSi
             .set("tasks_run", Json::integer(static_cast<int64_t>(s.tasksRun.load())))
             .set("monitor_events", Json::integer(static_cast<int64_t>(s.monitorEvents.load())))
             .set("service_events", Json::integer(static_cast<int64_t>(s.serviceEvents.load())))
+            .set("app_events", Json::integer(static_cast<int64_t>(s.appEvents.load())))
+            .set("connection_events", Json::integer(static_cast<int64_t>(s.connectionEvents.load())))
             .set("service_poll_errors", Json::integer(static_cast<int64_t>(s.servicePollErrors.load())))
             .set("intake_accepted", Json::integer(static_cast<int64_t>(s.intakeAccepted.load())))
             .set("intake_rejected", Json::integer(static_cast<int64_t>(s.intakeRejected.load())))
@@ -545,6 +744,8 @@ int runDaemon(const DaemonConfig& config, Tracer& tracer, const sigset_t& stopSi
     if (control.joinable()) control.join();
     if (services.joinable()) services.join();
     if (monitor.joinable()) monitor.join();
+    if (apps.joinable()) apps.join();
+    if (connections.joinable()) connections.join();
     scheduler.join();
     const std::size_t discarded = s.queue.drain();
     if (wfd >= 0) close(wfd);

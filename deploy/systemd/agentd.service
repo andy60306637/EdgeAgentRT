@@ -9,6 +9,8 @@
 # Recovery (M4): allow-listed units are restarted through edgeagent-helper (ADR-21);
 # every request is written to the audit log first (no audit record, no action).
 # Experiments that start their own agentd must stop this unit first.
+# Investigation (C1): applications in /etc/edgeagentrt/apps.d are watched against their log
+# baselines (edgeagent-ctl baseline learn); their service ports are traced from the capture files.
 [Unit]
 Description=EdgeAgentRT control plane (agentd)
 After=systemd-journald.service dbus.service edgeagent-helper.service
@@ -33,7 +35,8 @@ RestartSec=5s
 ExecStart=/usr/bin/agentd --daemon --report-dir /var/lib/edgeagent --event-fifo /run/edgeagent/events.fifo \
     --recovery-policy /etc/edgeagentrt/recovery-policy.json --helper-socket /run/edgeagent-helper/helper.sock \
     --audit-log /var/lib/edgeagent/audit.jsonl --control-socket /run/edgeagent/control.sock \
-    --worker "python3 -m ai_worker serve --fd 3 --llm-url http://127.0.0.1:8080" --model-managed
+    --worker "python3 -m ai_worker serve --fd 3 --llm-url http://127.0.0.1:8080" --model-managed \
+    --apps-dir /etc/edgeagentrt/apps.d --capture-dir /var/lib/edgeagent-capture
 
 User=edgeagent
 Group=edgeagent
@@ -56,8 +59,12 @@ MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
 AmbientCapabilities=
-# Read access to the journal for event monitoring.
+# Read access to the journal for event monitoring (also the applications' logs and the kernel log
+# of C1). The capture files (/var/lib/edgeagent-capture, group edgeagent) are read through Group=.
 SupplementaryGroups=systemd-journal
+# The test application's scenario and fault files are the evaluation's ground truth (C1): agentd
+# must never see them.
+InaccessiblePaths=-/run/edgeagent-simapp
 
 MemoryMax=96M
 CPUQuota=50%

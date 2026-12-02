@@ -9,19 +9,13 @@
 // the files.
 
 #include "edgeagent/json.hpp"
+#include "edgeagent/netcap/capture_dir.hpp"
 #include "edgeagent/netcap/conntrace.hpp"
 #include "edgeagent/netcap/pcap.hpp"
 
-#include <dirent.h>
-
-#include <algorithm>
-#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
-#include <fstream>
-#include <sstream>
 #include <string>
-#include <vector>
 
 using namespace edgeagent;
 
@@ -31,13 +25,6 @@ namespace {
     std::fprintf(stderr,
                  "usage: %s --port N (--dir D [--boot current|all|BOOT8] | --file F [--boot-realtime-us N])\n", argv0);
     std::exit(2);
-}
-
-std::string readAll(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
-    std::ostringstream ss;
-    ss << f.rdbuf();
-    return ss.str();
 }
 
 }  // namespace
@@ -63,61 +50,26 @@ int main(int argc, char** argv) {
     }
     if (port < 1 || port > 65535 || dir.empty() == file.empty()) usage(argv[0]);
 
-    std::vector<std::string> paths;
-    int64_t captureStartUs = 0;
-    std::string bootUsed;
-    if (!file.empty()) {
-        paths.push_back(file);
-    } else {
-        if (boot == "current") boot = readAll("/proc/sys/kernel/random/boot_id").substr(0, 8);
-        std::vector<std::string> names;
-        if (DIR* d = opendir(dir.c_str())) {
-            while (dirent* e = readdir(d)) {
-                const std::string n = e->d_name;
-                if (n.size() > 5 && n.compare(n.size() - 5, 5, ".pcap") == 0 && (boot == "all" || n.rfind(boot + "-", 0) == 0))
-                    names.push_back(n);
-            }
-            closedir(d);
-        } else {
-            std::fprintf(stderr, "edgeagent-conntrace: cannot open %s\n", dir.c_str());
-            return 1;
-        }
-        std::sort(names.begin(), names.end());
-        for (const auto& n : names) {
-            paths.push_back(dir + "/" + n);
-            const auto meta = parseJson(readAll(dir + "/" + n.substr(0, n.size() - 5) + ".meta.json"));
-            if (meta.ok && boot != "all") {
-                if (const Json* b = meta.value.find("boot_realtime_us"); b && b->isInt() && !bootRealtimeUs)
-                    bootRealtimeUs = b->asInt();
-                if (const Json* s = meta.value.find("file_start_realtime_us"); s && s->isInt() && !captureStartUs)
-                    captureStartUs = s->asInt();
-            }
-        }
-        bootUsed = boot;
-    }
-
-    std::vector<netcap::Packet> packets;
-    Json files = Json::array();
-    for (const auto& p : paths) {
-        const auto r = netcap::readPcapFile(p);
-        Json f = Json::object();
-        f.set("file", Json::string(p.substr(p.rfind('/') + 1)));
-        if (!r.ok) {
-            f.set("error", Json::string(r.error));
-        } else {
-            f.set("tcp_packets", Json::integer(static_cast<int64_t>(r.stats.tcp)));
-            packets.insert(packets.end(), r.packets.begin(), r.packets.end());
-        }
-        files.push(std::move(f));
-    }
-
     netcap::TraceOptions o;
     o.servicePort = static_cast<uint16_t>(port);
     o.bootRealtimeUs = bootRealtimeUs;
-    o.captureStartUs = captureStartUs;
-    Json out = netcap::traceConnections(packets, o);
-    if (!bootUsed.empty()) out.set("boot", Json::string(bootUsed));
-    out.set("files", std::move(files));
+    Json out;
+    if (!file.empty()) {
+        const auto r = netcap::readPcapFile(file);
+        if (!r.ok) {
+            std::fprintf(stderr, "edgeagent-conntrace: %s: %s\n", file.c_str(), r.error.c_str());
+            return 1;
+        }
+        out = netcap::traceConnections(r.packets, o);
+    } else {
+        if (boot == "current") boot = netcap::currentBootPrefix();
+        const auto r = netcap::traceCaptureDir(dir, boot, o);
+        if (!r.ok) {
+            std::fprintf(stderr, "edgeagent-conntrace: %s\n", r.error.c_str());
+            return 1;
+        }
+        out = r.trace;
+    }
     std::puts(out.dump().c_str());
     return 0;
 }

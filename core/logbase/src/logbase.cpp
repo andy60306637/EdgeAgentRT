@@ -245,32 +245,31 @@ Normalized normalize(const std::string& message) {
     return n;
 }
 
-std::vector<Run> runsFromJournal(const std::string& jsonLines, size_t* skipped) {
+bool entryFromJournalLine(const std::string& line, Entry& e, std::string* cursor) {
+    if (line.empty()) return false;
+    const auto p = parseJson(line);
+    const std::string* msg = p.ok ? p.value.findString("MESSAGE") : nullptr;
+    const std::string* mono = p.ok ? p.value.findString("__MONOTONIC_TIMESTAMP") : nullptr;
+    if (cursor && p.ok)
+        if (const std::string* c = p.value.findString("__CURSOR")) *cursor = *c;
+    if (!msg || !mono) return false;
+    e.tMs = std::strtoll(mono->c_str(), nullptr, 10) / 1000;
+    const std::string* pid = p.value.findString("_PID");
+    e.pid = pid ? std::atoi(pid->c_str()) : 0;
+    e.supervisor = e.pid == 1;
+    e.message = *msg;
+    return true;
+}
+
+std::vector<Run> runsFromEntries(const std::vector<Entry>& entries) {
     // Runs are split at each new application PID. The service manager's own lines (PID 1) are held
     // until the next application line shows which run they belong to: "Starting"/"Started" lines
     // go with the new run, the rest (stopping, exit status, failure) with the run that ended. With
     // Type=notify, "Started" comes after the app's init lines, so it cannot simply open a run.
     std::vector<Run> runs;
     std::vector<Entry> held;
-    size_t bad = 0;
     auto opens = [](const std::string& m) { return m.rfind("Starting ", 0) == 0 || m.rfind("Started ", 0) == 0; };
-    std::istringstream in(jsonLines);
-    std::string line;
-    while (std::getline(in, line)) {
-        if (line.empty()) continue;
-        const auto p = parseJson(line);
-        const std::string* msg = p.ok ? p.value.findString("MESSAGE") : nullptr;
-        const std::string* mono = p.ok ? p.value.findString("__MONOTONIC_TIMESTAMP") : nullptr;
-        if (!msg || !mono) {
-            ++bad;
-            continue;
-        }
-        Entry e;
-        e.tMs = std::strtoll(mono->c_str(), nullptr, 10) / 1000;
-        const std::string* pid = p.value.findString("_PID");
-        e.pid = pid ? std::atoi(pid->c_str()) : 0;
-        e.supervisor = e.pid == 1;
-        e.message = *msg;
+    for (const Entry& e : entries) {
         if (e.supervisor) {
             held.push_back(e);
             continue;
@@ -297,8 +296,22 @@ std::vector<Run> runsFromJournal(const std::string& jsonLines, size_t* skipped) 
     // keep each run in time order (held lines may interleave)
     for (auto& r : runs)
         std::stable_sort(r.entries.begin(), r.entries.end(), [](const Entry& a, const Entry& b) { return a.tMs < b.tMs; });
-    if (skipped) *skipped = bad;
     return runs;
+}
+
+std::vector<Run> runsFromJournal(const std::string& jsonLines, size_t* skipped) {
+    std::vector<Entry> entries;
+    size_t bad = 0;
+    std::istringstream in(jsonLines);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty()) continue;
+        Entry e;
+        if (entryFromJournalLine(line, e)) entries.push_back(std::move(e));
+        else ++bad;
+    }
+    if (skipped) *skipped = bad;
+    return runsFromEntries(entries);
 }
 
 std::vector<Run> runsFromText(const std::string& text, const std::string& runStart) {

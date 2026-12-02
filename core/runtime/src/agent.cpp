@@ -215,12 +215,21 @@ Json Agent::runTask(const Json& event) {
             },
             cancel_, preStart);
     }
-    scheduler::TaskRunner runner(config_.task, channel.get(), tools_, [this](const Json& r) { tracer_.write(r); },
-                                 cancel_);
-    Json report = runner.run(event, taskId);
+    const bool investigation = config_.investigation && scheduler::isInvestigationEvent(event);
+    Json report;
+    if (investigation) {
+        scheduler::InvestigationRunner runner(*config_.investigation, channel.get(), tools_,
+                                              [this](const Json& r) { tracer_.write(r); }, cancel_);
+        report = runner.run(event, taskId);
+    } else {
+        scheduler::TaskRunner runner(config_.task, channel.get(), tools_, [this](const Json& r) { tracer_.write(r); },
+                                     cancel_);
+        report = runner.run(event, taskId);
+    }
     if (model_ && modelAcquired) model_->release();
     if (!modelRecord.isNull()) report.set("model", modelRecord);
-    if (recovery_ && !(cancel_ && cancel_->cancelled())) {
+    // Mitigating application anomalies (C2) is not part of C1: no recovery for investigations.
+    if (recovery_ && !investigation && !(cancel_ && cancel_->cancelled())) {
         // After the diagnosis and after the worker is gone: recovery never involves the model.
         if (channel && channel->started()) {
             Json t = Json::object();

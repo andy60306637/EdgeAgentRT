@@ -1,6 +1,6 @@
 # Connection capture and timeline (F14)
 
-Status: implemented 2026-12-02 (capture daemon, analyser, CLI). Not yet wired into agentd as a tool.
+Status: implemented 2026-12-02 (capture daemon, analyser, CLI). Used by agentd since 2026-12-03 (C1, `docs/design/anomaly-investigation.md`).
 
 ## Why
 

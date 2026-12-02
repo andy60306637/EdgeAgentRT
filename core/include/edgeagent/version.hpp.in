@@ -4,6 +4,7 @@ namespace edgeagent {
 
 inline constexpr const char* kVersion = "@PROJECT_VERSION@";
 inline constexpr int kIpcProtocolVersion = 1;
+inline constexpr long long kBuildEpochS = @EDGEAGENT_BUILD_EPOCH@;
 
 const char* version();
 

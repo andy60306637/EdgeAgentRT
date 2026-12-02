@@ -217,3 +217,21 @@ Median latency on F11 (`app_degraded`), which runs the 1 s system snapshot first
   would then answer only in constrained ReAct (`--react`) and with `--culprit-pick model`, and agentd
   would not start the model server for these event types at all.
 - For H2 this is a negative result for the model on F08–F11, and it should be reported as one.
+
+### Owner decision (2026-12-02)
+
+**The default stays `model`.** `--culprit-pick order` remains opt-in.
+
+The owner's reason is the project's purpose. When an embedded device fails at a customer site
+(a crash, a network fault), an engineer today has to collect the logs and reproduce the problem in
+another environment. EdgeAgentRT is meant to let a local model on the constrained device judge the
+anomaly itself, write a report deep enough for R&D to act on, or fix a mild anomaly through
+controlled system actions. The model's role in the product is kept for that purpose.
+
+What this means for the evidence:
+- The result above stands and is reported as measured: on F08–F11, picking the culprit from the
+  candidates needs no model.
+- The culprit pick is the part the interfaces have made easy. The model's value for the stated
+  purpose has to be shown where an order has nothing to go on: the report R&D reads, faults with
+  more than one candidate per tier, fault families not yet built (F04–F07, including network
+  faults), and the choice of a mitigation. None of these is measured yet.

@@ -1,6 +1,14 @@
 # Simulated product application (`edgeagent-simapp`): design draft
 
-Date: 2026-12-02. **Status: draft for the owner's review. Nothing is implemented yet.**
+Date: 2026-12-02. **Status: design, revised after the owner's review. Nothing is implemented yet.**
+
+**Owner decisions (2026-12-02):**
+- The app ships in the **release image as well** as the dev image.
+- Network faults use a **virtual interface** (`sim0`, dummy) first.
+- Video: **GStreamer with a MIPI CSI IMX sensor** through `nvarguscamerasrc`. The camera is attached
+  later; until then the app falls back to a test source.
+- The app is **C++ with log4cplus and a multi-threaded architecture**.
+- The peer interval *T* for F14 is discussed later.
 
 ## Why
 
@@ -33,13 +41,49 @@ product, writes a realistic log, and lets the harness inject faults with a known
    known probability (seeded). A baseline that only accepts one exact sequence would flag every run.
 4. **Only test resources are touched.** A dummy network interface, a small test volume, the app's own
    files and its own cgroup. No real interface, rootfs fill, kernel fault or firewall change.
-5. **Small.** C++17 like `demo_worker`, OpenSSL for the TLS server, `sd_notify` for readiness. Target
-   RSS under 20 MiB; it must not distort the memory budget the agent works in.
+5. **Small and product-like.** C++17, log4cplus for logging, OpenSSL for the TLS server,
+   GStreamer for video, `sd_notify` for readiness. Target RSS under 40 MiB with the video pipeline
+   (under 20 MiB without); it must not distort the memory budget the agent works in.
+6. **Safe in a release image.** With no scenario installed, the app runs normally and injects
+   nothing. Faults come only from a root-owned scenario file; the app refuses a scenario file that is
+   not owned by root or is writable by others.
 
 ## The application
 
 One binary, `edgeagent-simapp`, run by `edgeagent-simapp.service` (`Type=notify`, its own user,
-`MemoryMax=`). Its phases:
+`MemoryMax=`, `WatchdogSec=`).
+
+### Threads
+
+| Thread | Job |
+|---|---|
+| main (supervisor) | signals, `sd_notify` (READY, WATCHDOG, STATUS), starts and joins the others, ordered shutdown |
+| init | runs the init stages in order; hands over to the steady-state threads when done |
+| video | owns the GStreamer pipeline and its bus; counts frames and computes the frame rate |
+| net-accept | TLS listener on `sim0:8443`; hands connections to the worker pool |
+| net-worker ×N | bounded pool (N = 2 by default); one connection each, logs requests, closes and resets |
+| health | heartbeat every 10 s: uptime, frame rate, peers, RSS, per-thread liveness |
+| fault | reads the scenario and triggers faults at their stage or time |
+
+- Threads share state only through a small status struct (atomics) and bounded queues; the health
+  thread reports a thread that stops updating its liveness counter, and the main thread stops
+  feeding the systemd watchdog then (as agentd does).
+- Each log line carries the thread name, so a hang or a crash in one thread is visible in the log.
+
+### Logging (log4cplus)
+
+- One logger per module: `simapp.init`, `simapp.video`, `simapp.net`, `simapp.health`,
+  `simapp.fault` (the last one is written only to the ground-truth file, never to the product log).
+- Two appenders, as a product typically has:
+  - console → journald (stdout), so agentd can follow it with the journal tools it already has;
+  - `RollingFileAppender` → `/var/log/edgeagent-simapp/app.log`, size-capped (for example 4 × 1 MiB).
+    This is the file an engineer would normally ask the customer to send back.
+- Pattern, with the step code in the MDC:
+  `%D{%Y-%m-%d %H:%M:%S.%q} %-5p [%t] %c code=%X{code} - %m%n`
+- Configured from `/etc/edgeagent-simapp/log4cplus.properties`, so a field change of log levels is
+  also something the baseline has to tolerate (the baseline is keyed by app version and config).
+
+### Phases
 
 ### 1. Init (ordered stages)
 
@@ -47,17 +91,17 @@ Each stage logs a start and an end line with a stable code, so a baseline can be
 and timings while the text stays readable for the model:
 
 ```
-<6>simapp[init] code=I010 stage=config step=1/9 msg="config loaded" version=1.4.2 elapsed_ms=4
-<6>simapp[init] code=I040 stage=network step=4/9 msg="waiting for address on sim0"
-<4>simapp[init] code=W041 stage=network step=4/9 msg="address not ready, retry 1/5"
-<6>simapp[init] code=I049 stage=network step=4/9 msg="sim0 up 10.99.0.2/24" elapsed_ms=812
+2026-12-02 14:20:01.004 INFO  [init] simapp.init code=I010 - config loaded, version 1.4.2 (step 1/9, 4 ms)
+2026-12-02 14:20:01.120 INFO  [init] simapp.init code=I040 - waiting for an address on sim0 (step 4/9)
+2026-12-02 14:20:01.621 WARN  [init] simapp.init code=W041 - address not ready, retry 1/5
+2026-12-02 14:20:01.932 INFO  [init] simapp.init code=I049 - sim0 up 10.99.0.2/24 (step 4/9, 812 ms)
 ```
 
 | Step | Stage | What it really does |
 |---|---|---|
 | 1 | config | reads `/etc/edgeagent-simapp/app.conf` |
 | 2 | storage | checks free space and writes a probe file on the test volume |
-| 3 | device | opens the video device if one exists (`/dev/video*`), else a simulated source |
+| 3 | device | builds the video pipeline: `nvarguscamerasrc sensor-id=N` → NV12 in NVMM → `nvvidconv` → `appsink`; without a camera, `videotestsrc` at the same caps (logged as a simulated source) |
 | 4 | network | waits for link and an address on `sim0` (a dummy interface) |
 | 5 | time | waits for the system clock to be synchronised (or a timeout) |
 | 6 | tls | loads its certificate and key; checks validity dates |
@@ -92,7 +136,9 @@ agentd). Each fault names a stage or a time and an effect. Proposed first set:
 | A1 | init/network | `sim0` brought down before start | interface down, no address |
 | A2 | init/storage | test volume filled to the limit | volume full (test volume only) |
 | A3 | init/tls | expired certificate installed | real expired cert file |
-| A4 | init/device | video device missing | no `/dev/video*` (or simulated source fails) |
+| A4 | init/device | camera not detected | sensor absent or not probed; Argus finds no sensor |
+| A4b | init/device | Argus daemon stopped | `nvargus-daemon` not running; the pipeline fails to start |
+| A4c | default/video | frame rate drop | GPU/ISP or CPU contention from a test unit |
 | A5 | init/time | clock never synchronised | timesyncd stopped for the run |
 | A6 | init | crash (SIGABRT) at a given stage | core/exit status in systemd |
 | A7 | init | one stage much slower than baseline | real delay inside the app |
@@ -140,9 +186,9 @@ Listed in the plan §7.1; repeated here so the design is complete:
 
 ## Open questions for the owner
 
-1. Should the app be in the dev image only, or also in the release image as a demo?
-2. Is a dummy interface (`sim0`) enough for F13 network faults, or should the app use the real
-   Ethernet port with a second host (closer to the product, harder to isolate)?
-3. Video: a simulated source now, or wait for the E4 workload decision and use a real camera or
-   decoder?
-4. Peer variants: which intervals *T* match the products you have seen?
+1. Which IMX sensor (for example IMX219 or IMX477) and which CSI connector? This picks the kernel
+   module and the device-tree overlay in the image.
+2. Peer variants for F14: which intervals *T* match the products you have seen? (Deferred.)
+
+Settled on 2026-12-02: release image too; `sim0` dummy interface first; GStreamer with a MIPI IMX
+sensor; C++, log4cplus, multi-threaded.

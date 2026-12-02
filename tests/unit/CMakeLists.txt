@@ -147,6 +147,9 @@ add_test(NAME recovery.approval COMMAND test_approval)
 edgeagent_unit_test(test_model_lifecycle test_model_lifecycle.cpp)
 add_test(NAME runtime.model_lifecycle COMMAND test_model_lifecycle)
 
+edgeagent_unit_test(test_conntrace test_conntrace.cpp)
+add_test(NAME netcap.conntrace COMMAND test_conntrace)
+
 # edgeagent-simapp (only when its dependencies were found)
 if(EDGEAGENT_SIMAPP_BUILT)
     add_executable(test_simapp test_simapp.cpp)

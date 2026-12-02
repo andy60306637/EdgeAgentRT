@@ -78,6 +78,8 @@ def request(sock, method, path, body=b""):
 
 
 def classify(exc):
+    if isinstance(exc, ConnectionRefusedError):
+        return "refused"
     if isinstance(exc, ConnectionResetError):
         return "reset"
     if isinstance(exc, (socket.timeout, TimeoutError)):

@@ -1,0 +1,47 @@
+# edgeagent-capture: header-only capture of the service ports, for the connection analyser (F14).
+# Starts before the network is configured, so the first packets after a reboot are kept:
+# that is when a peer still using a pre-reboot connection shows up.
+[Unit]
+Description=EdgeAgentRT header-only packet capture
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+EnvironmentFile=-/etc/default/edgeagent-capture
+ExecStart=/usr/sbin/edgeagent-capture --dir /var/lib/edgeagent-capture $CAPTURE_ARGS
+WatchdogSec=30s
+Restart=on-failure
+RestartSec=2s
+
+User=edgeagent-cap
+# agentd (group edgeagent) reads the files; nobody else can.
+Group=edgeagent
+StateDirectory=edgeagent-capture
+StateDirectoryMode=0750
+UMask=0027
+
+# Only what a raw capture needs.
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_PACKET AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+MemoryMax=64M
+
+[Install]
+WantedBy=multi-user.target

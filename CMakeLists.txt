@@ -39,7 +39,7 @@ if(EDGEAGENT_BUILD_TESTS)
 endif()
 
 install(FILES deploy/systemd/agentd.service deploy/systemd/edgeagent-helper.service
-              deploy/systemd/edgeagent-llm.service
+              deploy/systemd/edgeagent-llm.service deploy/systemd/edgeagent-capture.service
         DESTINATION ${EDGEAGENT_SYSTEMD_UNITDIR}
         COMPONENT runtime)
 install(DIRECTORY schemas/

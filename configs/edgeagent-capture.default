@@ -1,0 +1,2 @@
+# Ports edgeagent-capture keeps headers for (one --port per service). 8443: edgeagent-simapp.
+CAPTURE_ARGS="--port 8443 --snaplen 128 --file-kib 4096 --files 8"

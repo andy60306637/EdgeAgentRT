@@ -16,7 +16,7 @@ S = "${WORKDIR}/git"
 inherit cmake pkgconfig systemd useradd python3-dir
 
 # edgeagent-simapp (the simulated product, ${PN}-simapp): log4cplus, GStreamer, OpenSSL.
-DEPENDS = "log4cplus gstreamer1.0 openssl"
+DEPENDS = "log4cplus gstreamer1.0 openssl libpcap"
 
 EXTRA_OECMAKE = " \
     -DEDGEAGENT_BUILD_TESTS=OFF \
@@ -33,6 +33,8 @@ do_install:append() {
     install -d -m 0750 ${D}${sysconfdir}/edgeagentrt
     install -m 0640 ${S}/configs/recovery-policy.json ${D}${sysconfdir}/edgeagentrt/recovery-policy.json
     install -m 0600 ${S}/configs/helper.json ${D}${sysconfdir}/edgeagentrt/helper.json
+    install -d ${D}${sysconfdir}/default
+    install -m 0644 ${S}/configs/edgeagent-capture.default ${D}${sysconfdir}/default/edgeagent-capture
     chown root:edgeagent ${D}${sysconfdir}/edgeagentrt ${D}${sysconfdir}/edgeagentrt/recovery-policy.json
     chown root:root ${D}${sysconfdir}/edgeagentrt/helper.json
 }
@@ -46,6 +48,7 @@ USERADD_PARAM:${PN} = " \
         --gid edgeagent edgeagent; \
     --system --no-create-home --shell /sbin/nologin --user-group edgeagent-ai; \
     --system --no-create-home --shell /sbin/nologin --user-group --groups video edgeagent-llm; \
+    --system --no-create-home --shell /sbin/nologin --gid edgeagent edgeagent-cap; \
     --system --home-dir /var/lib/edgeagent-simapp --no-create-home --shell /sbin/nologin \
         --user-group --groups video edgeagent-simapp \
 "
@@ -59,10 +62,14 @@ FILES:${PN} += " \
     ${systemd_system_unitdir}/agentd.service \
     ${systemd_system_unitdir}/edgeagent-helper.service \
     ${systemd_system_unitdir}/edgeagent-llm.service \
+    ${systemd_system_unitdir}/edgeagent-capture.service \
+    ${sysconfdir}/default/edgeagent-capture \
     ${sbindir}/edgeagent-helper \
+    ${sbindir}/edgeagent-capture \
     ${datadir}/edgeagentrt \
 "
-CONFFILES:${PN} = "${sysconfdir}/edgeagentrt/recovery-policy.json ${sysconfdir}/edgeagentrt/helper.json"
+CONFFILES:${PN} = "${sysconfdir}/edgeagentrt/recovery-policy.json ${sysconfdir}/edgeagentrt/helper.json \
+                   ${sysconfdir}/default/edgeagent-capture"
 
 # The simulated product (docs/design/sim-product-app.md). In the release image too (owner,
 # 2026-12-02): with no root-owned scenario file it injects nothing.
@@ -97,7 +104,7 @@ RDEPENDS:${PN}-ai-worker = " \
     python3-asyncio \
 "
 
-SYSTEMD_SERVICE:${PN} = "agentd.service edgeagent-helper.service"
+SYSTEMD_SERVICE:${PN} = "agentd.service edgeagent-helper.service edgeagent-capture.service"
 # edgeagent-llm.service is installed but never enabled: agentd starts it on demand (T06).
 # Type=notify with a thread-aware watchdog since T09 (2026-12-01): enabled at boot.
 # Experiments that run their own agentd stop this unit first.

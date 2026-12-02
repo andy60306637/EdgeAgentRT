@@ -234,6 +234,15 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
     (host run with a peer, crash, missing interface, refused scenario). Clean under ASan and TSan.
   - On the board (kit, no packages installed): journald, TLS from the host, test pattern at 30 fps,
     RSS about 19 MB; a hung video thread led to the systemd watchdog kill (`Result=watchdog`).
+- F14 connection capture (`docs/architecture/connection-capture.md`):
+  - `edgeagent-capture`: header-only capture (snaplen 128) of the service ports into a pcap ring with
+    per-file boot metadata. It runs as its own user with only `CAP_NET_RAW` and starts before the
+    network.
+  - `edgeagent::netcap` and `edgeagent-conntrace`: a pcap reader and a per-connection timeline, with
+    the findings `stale_connection_reset` (with the peer's reconnect), `connection_refused`,
+    `peer_reset` and `local_reset`.
+  - Unit tests: `netcap.conntrace`.
+  - Checked on the board with real packets: refused SYNs and a full TLS session.
 ### Fixed
 - `unitStateText` (the report sentence for a service) kept a pointer into a temporary copy of the dependency
   list (use after free, found by ASan in E2 v5).

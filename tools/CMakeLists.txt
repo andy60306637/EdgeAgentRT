@@ -11,3 +11,24 @@ install(TARGETS edgeagent-snapshot RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} C
 add_executable(demo-worker fault_injection/demo_worker.cpp)
 target_link_libraries(demo-worker PRIVATE Threads::Threads)
 edgeagent_set_warnings(demo-worker)
+
+# F14: connection timeline from capture files (no privileges, no libpcap).
+add_executable(edgeagent-conntrace capture/conntrace_main.cpp)
+target_link_libraries(edgeagent-conntrace PRIVATE edgeagent_core)
+edgeagent_set_warnings(edgeagent-conntrace)
+install(TARGETS edgeagent-conntrace RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime)
+
+# F14: header-only capture daemon (CAP_NET_RAW only). Needs libpcap; skipped without it.
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(EDGEAGENT_PCAP QUIET IMPORTED_TARGET libpcap)
+endif()
+if(EDGEAGENT_PCAP_FOUND)
+    add_executable(edgeagent-capture capture/capture_main.cpp)
+    target_link_libraries(edgeagent-capture PRIVATE edgeagent_core PkgConfig::EDGEAGENT_PCAP)
+    edgeagent_set_warnings(edgeagent-capture)
+    set_source_files_properties(capture/capture_main.cpp PROPERTIES COMPILE_OPTIONS "-Wno-old-style-cast")
+    install(TARGETS edgeagent-capture RUNTIME DESTINATION ${CMAKE_INSTALL_SBINDIR} COMPONENT runtime)
+else()
+    message(STATUS "edgeagent-capture: skipped (needs libpcap)")
+endif()

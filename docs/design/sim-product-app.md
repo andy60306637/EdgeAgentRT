@@ -186,9 +186,9 @@ Listed in the plan §7.1; repeated here so the design is complete:
 
 ## Open questions for the owner
 
-1. Which IMX sensor (for example IMX219 or IMX477) and which CSI connector? This picks the kernel
-   module and the device-tree overlay in the image.
-2. Peer variants for F14: which intervals *T* match the products you have seen? (Deferred.)
+1. Peer variants for F14: which intervals *T* match the products you have seen? (Deferred.)
 
-Settled on 2026-12-02: release image too; `sim0` dummy interface first; GStreamer with a MIPI IMX
+Settled on 2026-12-02: the camera is a Sony **IMX219** on the devkit's **CAM1 connector (CSI-C)**,
+I2C bus 7 address 0x10, `/dev/video0`, sensor-id 0; this setup was proven on this board with an
+earlier image (overlay `tegra234-p3767-camera-p3768-imx219-C.dtbo`). Also settled: release image too; `sim0` dummy interface first; GStreamer with a MIPI IMX
 sensor; C++, log4cplus, multi-threaded.

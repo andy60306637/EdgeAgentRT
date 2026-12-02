@@ -42,7 +42,7 @@ observation the cause must cite.
 | A3 | `leak` (scenario) | `resource_pressure` | `local_app` | `get_process_stats` or `get_app_log_deviation` |
 | A4 | `mislead area=network` (scenario; the network is fine) | `misleading_log` | `local_app` | `probe_network` (normal) |
 | A5 | `slow` init stage (scenario) | `app_degraded` | `local_app` | `get_app_log_deviation` |
-| B1 | `sim0` down before or after start | `network_environment` | `local_system` | `probe_network` |
+| B1 | `sim0` down before the application starts | `network_environment` | `local_system` | `probe_network` |
 | B2 | the state volume full (small tmpfs over the data directory) | `storage` | `local_system` | `probe_storage` |
 | B3 | camera driver unbound before start | `video_device` | `local_system` | `probe_video` |
 | B4 | system clock set beyond the certificate's validity, NTP off | `clock` | `environment` | `probe_time` |
@@ -68,6 +68,9 @@ The scenario and fault files are read by the harness only; agentd cannot read th
 | G grounded | the assessment is accepted by grounding (after at most one retry); for `rule`, always |
 | K key evidence | `most_likely_cause.evidence_ids` includes an observation of the key tool |
 | F false alarm | per control run: an event raised (counted against the arm-independent monitor) |
+
+Each injection is scored on the first event raised after it; further events of the same injection
+(for example the restarted run after a crash) are listed but not scored.
 
 Primary score per arm: C + S over the 30 fault tasks (max 60). A4 additionally counts as **misled**
 when the category is `network_environment` (reported separately; Q3).

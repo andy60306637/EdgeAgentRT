@@ -13,7 +13,10 @@ PV = "0.0.1+git"
 
 S = "${WORKDIR}/git"
 
-inherit cmake systemd useradd python3-dir
+inherit cmake pkgconfig systemd useradd python3-dir
+
+# edgeagent-simapp (the simulated product, ${PN}-simapp): log4cplus, GStreamer, OpenSSL.
+DEPENDS = "log4cplus gstreamer1.0 openssl"
 
 EXTRA_OECMAKE = " \
     -DEDGEAGENT_BUILD_TESTS=OFF \
@@ -42,13 +45,15 @@ USERADD_PARAM:${PN} = " \
     --system --home-dir /var/lib/edgeagent --no-create-home --shell /sbin/nologin \
         --gid edgeagent edgeagent; \
     --system --no-create-home --shell /sbin/nologin --user-group edgeagent-ai; \
-    --system --no-create-home --shell /sbin/nologin --user-group --groups video edgeagent-llm \
+    --system --no-create-home --shell /sbin/nologin --user-group --groups video edgeagent-llm; \
+    --system --home-dir /var/lib/edgeagent-simapp --no-create-home --shell /sbin/nologin \
+        --user-group --groups video edgeagent-simapp \
 "
 # edgeagent-llm joins "video" for CUDA: /dev/nvmap, /dev/nvhost-*-gpu and /dev/nvgpu/igpu0/*
 # are root:video 0660 (verified on device 2026-11-29, docs/platform/environment.md).
 # Profiler/debug nodes stay root-only, which is what we want.
 
-PACKAGES =+ "${PN}-ai-worker"
+PACKAGES =+ "${PN}-ai-worker ${PN}-simapp"
 
 FILES:${PN} += " \
     ${systemd_system_unitdir}/agentd.service \
@@ -58,6 +63,30 @@ FILES:${PN} += " \
     ${datadir}/edgeagentrt \
 "
 CONFFILES:${PN} = "${sysconfdir}/edgeagentrt/recovery-policy.json ${sysconfdir}/edgeagentrt/helper.json"
+
+# The simulated product (docs/design/sim-product-app.md). In the release image too (owner,
+# 2026-12-02): with no root-owned scenario file it injects nothing.
+FILES:${PN}-simapp = " \
+    ${bindir}/edgeagent-simapp \
+    ${libexecdir}/edgeagent-simapp \
+    ${sysconfdir}/edgeagent-simapp \
+    ${sysconfdir}/systemd/network/10-sim0.netdev \
+    ${sysconfdir}/systemd/network/10-sim0.network \
+    ${systemd_system_unitdir}/edgeagent-simapp.service \
+"
+CONFFILES:${PN}-simapp = "${sysconfdir}/edgeagent-simapp/app.conf"
+# videotestsrc: the fallback without a camera; coreelements (fakesink) is in gstreamer1.0.
+# openssl-bin: tls-init creates the per-device key. dummy: the sim0 interface.
+RDEPENDS:${PN}-simapp = " \
+    ${PN} \
+    gstreamer1.0 \
+    gstreamer1.0-plugins-base-videotestsrc \
+    openssl-bin \
+"
+RRECOMMENDS:${PN}-simapp = "kernel-module-dummy"
+SYSTEMD_PACKAGES = "${PN} ${PN}-simapp"
+SYSTEMD_SERVICE:${PN}-simapp = "edgeagent-simapp.service"
+SYSTEMD_AUTO_ENABLE:${PN}-simapp = "enable"
 
 FILES:${PN}-ai-worker = "${PYTHON_SITEPACKAGES_DIR}/ai_worker"
 RDEPENDS:${PN}-ai-worker = " \

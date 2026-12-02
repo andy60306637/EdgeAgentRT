@@ -1,0 +1,14 @@
+#!/bin/sh
+# Creates the simapp TLS key and a self-signed certificate on first start (ExecStartPre=+).
+# No key ships in the image or the repository: every device makes its own.
+set -eu
+dir=/etc/edgeagent-simapp/tls
+[ -s "$dir/server.key" ] && [ -s "$dir/server.crt" ] && exit 0
+mkdir -p "$dir"
+chmod 0750 "$dir"
+umask 027
+openssl req -x509 -newkey rsa:2048 -nodes -days 825 \
+    -subj "/CN=edgeagent-simapp-$(cat /etc/machine-id 2>/dev/null | cut -c1-8)" \
+    -keyout "$dir/server.key" -out "$dir/server.crt" 2>/dev/null
+chgrp edgeagent-simapp "$dir" "$dir/server.key" "$dir/server.crt"
+chmod 0640 "$dir/server.key" "$dir/server.crt"

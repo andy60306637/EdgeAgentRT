@@ -1,0 +1,17 @@
+# Copy to /etc/edgeagent-simapp/log4cplus.properties to replace the built-in product logging.
+# The ground-truth logger (simapp.fault) is configured by the app itself and ignores this file.
+log4cplus.rootLogger=INFO, console, file
+
+log4cplus.appender.console=log4cplus::ConsoleAppender
+log4cplus.appender.console.ImmediateFlush=true
+log4cplus.appender.console.layout=log4cplus::PatternLayout
+log4cplus.appender.console.layout.ConversionPattern=%D{%Y-%m-%d %H:%M:%S.%q} %-5p [%t] %c code=%X{code} - %m%n
+
+log4cplus.appender.file=log4cplus::RollingFileAppender
+log4cplus.appender.file.File=/var/log/edgeagent-simapp/app.log
+log4cplus.appender.file.MaxFileSize=1MB
+log4cplus.appender.file.MaxBackupIndex=3
+log4cplus.appender.file.ImmediateFlush=true
+log4cplus.appender.file.CreateDirs=true
+log4cplus.appender.file.layout=log4cplus::PatternLayout
+log4cplus.appender.file.layout.ConversionPattern=%D{%Y-%m-%d %H:%M:%S.%q} %-5p [%t] %c code=%X{code} - %m%n

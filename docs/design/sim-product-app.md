@@ -1,6 +1,6 @@
 # Simulated product application (`edgeagent-simapp`): design draft
 
-Date: 2026-12-02. **Status: design, revised after the owner's review. Nothing is implemented yet.**
+Date: 2026-12-02. **Status: implemented (first version, 2026-12-02); see "Implementation" below.**
 
 **Owner decisions (2026-12-02):**
 - The app ships in the **release image as well** as the dev image.
@@ -183,6 +183,56 @@ Listed in the plan §7.1; repeated here so the design is complete:
 - Diagnosis: the right subsystem and the right cause, grounded in probes.
 - F14: the right side blamed (the peer), the timeline's order and gaps within tolerance.
 - Report depth for R&D: a rubric written before any run, scored without agentd's own verdict.
+
+## Implementation (2026-12-02)
+
+Code: `applications/simapp/` (app), `tools/peer_sim/peer_sim.py` (host peer),
+`tests/unit/test_simapp.cpp` and `tests/integration/simapp_smoke.py`. Differences from the draft
+above, decided while building it:
+
+- **Frames are counted at a `fakesink`**, not pulled through `nvvidconv` into an `appsink`: the app
+  only needs the count, and keeping the frames in NVMM avoids a copy to system memory.
+- **`listen_address`** (default `any` in the shipped config): the peer reaches the service over the
+  real network port, as on a product. `sim0` still gates the network stage, so network faults are
+  injected on `sim0` and never on the real port.
+- **Faults the harness makes outside the app** (interface down, volume full, expired certificate,
+  camera or Argus absent, clock unsynchronised, CPU contention) need no app support: the app reacts
+  to the real state. The scenario file carries only what the app alone can do: `crash`, `slow`,
+  `leak`, `mislead`, `hang`.
+- **The TLS key is made on each device at first start** (`ExecStartPre=+.../tls-init`); no key is in
+  the image or the repository.
+- **Main also watches the health thread**, so a hung health thread still stops the watchdog.
+
+### Log codes
+
+| Code | Meaning |
+|---|---|
+| I000, W002–W004 | start banner; previous run ended uncleanly (same boot or after a restart); log or scenario problems |
+| I010/I019, E015 | config stage; config error (exit 2) |
+| I020/I029, E025/E026 | storage stage; low space or not writable (degraded) |
+| I030/I039, I031, W031, E035/E036 | device stage; video disabled; camera missing or failed, test pattern used; no video (degraded) |
+| I040/I049, W041, E045 | network stage; retry; not ready (exit 3) |
+| I050/I059, W051/W055 | time stage; clock not synchronised (degraded) |
+| I060/I069, E065/E066/E067 | tls stage; cannot load, expired, not yet valid (exit 4) |
+| I070/I079, E075 | listen stage; cannot listen (exit 5) |
+| I080/I089, W085 | peer stage; no peer in time (continues) |
+| I090/I099 | ready, with the degraded parts |
+| H100, H190/H191, H192/H193 | heartbeat; thread stalled or back; watchdog fed again or withheld |
+| V100, V150, V160/V161, V170–V172 | pipeline running; benign slow frame; low frame rate or recovered; pipeline error and restart |
+| N100, N101, N110, N120, N130, N140 | connection opened; TLS handshake failed; peer registered; request (debug); closed with reason; refused (busy) |
+| S900/S901, E900 | shutdown complete; stopping on a signal; init failed |
+| N145, V175, D125 | only ever written by the `mislead` fault (nothing real behind them) |
+
+### Verified
+
+- Host: unit tests and the smoke test (`ctest -R simapp`); ASan and TSan clean (TSan with
+  suppressions only for uninstrumented GLib/GStreamer).
+- Board (a kit in `/root/simapp-test`, run as a transient systemd unit; no packages installed):
+  journald, `READY`/`STATUS`, TLS 1.3 from the host over Ethernet, test pattern at 30 fps,
+  RSS about 19 MB; `hang thread=video` led to H190, H193 and the systemd watchdog kill
+  (`Result=watchdog`, SIGABRT).
+- Not yet on the board: `sim0` (the image has no `dummy` module yet), the camera (overlay and Argus
+  not in the image yet), F14 with a real reboot (needs the capture unit).
 
 ## Open questions for the owner
 

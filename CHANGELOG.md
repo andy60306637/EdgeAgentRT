@@ -215,7 +215,25 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
   - Held-out v5: all 5 predictions held. F08–F11 pick 32/32, fixed 32/32; same culprit in 28 of 28 tasks;
     median 83 ms against 6.6 s (F11: about 3 s against 9–10 s); no rejections, no accepted wrong answer,
     no distractor named, P0 10/10. On these fault families the model adds nothing the order does not.
-    The default stays `model` until the owner decides.
+    The default stays `model` (owner's decision, 2026-12-02).
+
+- `edgeagent-simapp`, a simulated product application (`applications/simapp/`, design
+  `docs/design/sim-product-app.md`), for evaluating the agent on init-sequence faults (F13) and stale
+  peer connections (F14):
+  - C++17, log4cplus (console to journald plus a size-capped rolling file), multi-threaded: main,
+    init, video, net-accept, net workers, health, fault. sd_notify READY/STATUS/WATCHDOG; the watchdog
+    is withheld when a thread (or the health thread itself) stops responding.
+  - Nine init stages with stable log codes; HTTPS peer service (OpenSSL); GStreamer video from the
+    IMX219 camera (`nvarguscamerasrc`) or a test pattern.
+  - In-app faults from a root-owned scenario file (crash, slow stage, leak, misleading log, thread hang),
+    with a ground-truth log agentd cannot read. With no scenario it injects nothing (release image).
+  - `tools/peer_sim/peer_sim.py`: the host-side peer, normal or stale reconnect behaviour.
+  - Yocto: package `edgeagentrt-simapp` (in the image packagegroup), per-device TLS key made on first
+    start, `sim0` dummy interface via systemd-networkd.
+  - Tests: `simapp.core` (config, scenario and its ownership rule, HTTP framing) and `simapp.smoke`
+    (host run with a peer, crash, missing interface, refused scenario). Clean under ASan and TSan.
+  - On the board (kit, no packages installed): journald, TLS from the host, test pattern at 30 fps,
+    RSS about 19 MB; a hung video thread led to the systemd watchdog kill (`Result=watchdog`).
 ### Fixed
 - `unitStateText` (the report sentence for a service) kept a pointer into a temporary copy of the dependency
   list (use after free, found by ASan in E2 v5).

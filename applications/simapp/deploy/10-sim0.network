@@ -1,0 +1,10 @@
+[Match]
+Name=sim0
+
+[Network]
+Address=10.99.0.2/24
+# A dummy link has no carrier to wait for; do not hold up network-online.target.
+ConfigureWithoutCarrier=yes
+
+[Link]
+RequiredForOnline=no

@@ -1,0 +1,45 @@
+# edgeagent-simapp: simulated product application (docs/design/sim-product-app.md).
+# Shipped in the release image as a demo workload; with no scenario file it injects nothing.
+[Unit]
+Description=EdgeAgentRT simulated product application
+After=systemd-networkd.service nvargus-daemon.service
+Wants=systemd-networkd.service
+
+[Service]
+Type=notify
+NotifyAccess=main
+# "+": runs outside the sandbox below, as root, once per device (creates the TLS key).
+ExecStartPre=+/usr/libexec/edgeagent-simapp/tls-init
+ExecStart=/usr/bin/edgeagent-simapp --config /etc/edgeagent-simapp/app.conf
+WatchdogSec=30s
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=15s
+
+User=edgeagent-simapp
+Group=edgeagent-simapp
+# video: the camera nodes and Argus (/dev/nvhost-*, /dev/video*) are root:video
+SupplementaryGroups=video
+
+StateDirectory=edgeagent-simapp
+LogsDirectory=edgeagent-simapp
+# Ground truth and the scenario live here; agentd (another user) cannot read them.
+RuntimeDirectory=edgeagent-simapp
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+
+MemoryMax=256M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+AmbientCapabilities=
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

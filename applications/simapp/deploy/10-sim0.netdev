@@ -1,0 +1,5 @@
+# Dummy interface for edgeagent-simapp: network faults (link down, no address) are injected
+# here and never touch the real Ethernet port.
+[NetDev]
+Name=sim0
+Kind=dummy

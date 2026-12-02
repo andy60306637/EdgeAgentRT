@@ -10,6 +10,7 @@ PACKAGES = "${PN} ${PN}-devtools"
 RDEPENDS:${PN} = " \
     edgeagentrt \
     edgeagentrt-ai-worker \
+    edgeagentrt-simapp \
     llama-cpp \
     tegra-tools-tegrastats \
     tegra-nvpmodel \

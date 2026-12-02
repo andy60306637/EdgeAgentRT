@@ -21,16 +21,23 @@ include(GNUInstallDirs)
 
 find_package(Threads REQUIRED)
 
+set(EDGEAGENT_SYSTEMD_UNITDIR "lib/systemd/system" CACHE PATH "systemd system unit directory")
+
 add_subdirectory(core)
 add_subdirectory(tools)
 add_subdirectory(actions)
+
+option(EDGEAGENT_BUILD_SIMAPP "Build edgeagent-simapp (needs log4cplus, GStreamer, OpenSSL)" ON)
+set(EDGEAGENT_SIMAPP_BUILT OFF)
+if(EDGEAGENT_BUILD_SIMAPP)
+    add_subdirectory(applications/simapp)
+endif()
 
 if(EDGEAGENT_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests/unit)
 endif()
 
-set(EDGEAGENT_SYSTEMD_UNITDIR "lib/systemd/system" CACHE PATH "systemd system unit directory")
 install(FILES deploy/systemd/agentd.service deploy/systemd/edgeagent-helper.service
               deploy/systemd/edgeagent-llm.service
         DESTINATION ${EDGEAGENT_SYSTEMD_UNITDIR}

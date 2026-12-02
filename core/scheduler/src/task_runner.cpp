@@ -530,6 +530,7 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
     std::string fallbackReason;
     int step = 0;
     int rejections = 0;
+    std::vector<std::string> rejectedCulprits;  // "kind:id" of diagnoses grounding rejected (E2 v4)
     uint32_t exchanges = 0;
     uint32_t staleDropped = 0;
     bool workerUsable = channel_ != nullptr;
@@ -722,6 +723,23 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
         context.set("observations", std::move(obsArr));
         if (!lastRejection.isNull()) context.set("last_rejection", lastRejection);
         if (!openQuestion.empty()) context.set("open_question", str(openQuestion));
+        // Only once the evidence is complete (the fixed set, or the tool budget used up): offered while
+        // the model is still investigating, "none" read as an endorsed way out (dev run 1, ReAct:
+        // 2 of 4 F11 cases answered none before looking, and grounding could not object).
+        if (config_.culprit_candidates && std::string(phase) == "diagnosis") {
+            Json obsJson = Json::array();
+            for (const auto& o : obs) obsJson.push(observationJson(o, true));
+            Json all = policy::culpritCandidates(event, obsJson);
+            Json offered = Json::array();
+            for (const Json& c : all.items()) {
+                const std::string key = *c.findString("kind") + ":" + *c.findString("id");
+                if (std::find(rejectedCulprits.begin(), rejectedCulprits.end(), key) == rejectedCulprits.end()) {
+                    offered.push(c);
+                }
+            }
+            // Every candidate already rejected: offer them all again rather than none.
+            context.set("culprit_candidates", offered.items().empty() ? std::move(all) : std::move(offered));
+        }
 
         Json req = Json::object();
         req.set("version", Json::integer(kIpcProtocolVersion));
@@ -744,6 +762,7 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
             t.set("step", Json::integer(step));
             t.set("phase", str(phase));
             t.set("bytes", Json::integer(static_cast<int64_t>(req.dump().size())));
+            if (const Json* c = context.find("culprit_candidates")) t.set("culprit_candidates", *c);
             trace("request", std::move(t));
         }
         const int64_t exStart = ipc::monotonicMs();
@@ -973,6 +992,12 @@ Json TaskRunner::run(const Json& event, const std::string& taskId) {
                 trace("grounding", std::move(t));
             }
             if (!groundReject.empty()) {
+                for (const Json& h : clean.items()) {
+                    const Json* who = h.find("culprit");
+                    const std::string* kind = who ? who->findString("kind") : nullptr;
+                    const std::string* id = who ? who->findString("id") : nullptr;
+                    if (kind && id) rejectedCulprits.push_back(*kind + ":" + *id);
+                }
                 rejectProposal("diagnosis", Json(), groundReject, groundDetail);
                 // Investigating: a rejected answer is not retried without new evidence (the
                 // dev run showed the same answer resent three times).

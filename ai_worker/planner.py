@@ -212,6 +212,27 @@ Rules:
 - If last_rejection is present, agentd rejected your previous answer for the reason given; fix it.
 """
 
+# E2 v4: agentd sends culprit_candidates (the culprits the evidence can support) and the grammar
+# allows only those. The culprit rules below replace v3's role definition, its self-check sentence
+# ("before answering with the event's own service...") and its "logs point to another service"
+# rule: held-out v3 showed 1.5B naming the event's own service, or a running service its logs
+# mention, against them (docs/experiments/2026-12-01-m3-answer-interface.md).
+_V3_CULPRIT = STEP_RULES[STEP_RULES.index("- culprit is the root cause"):STEP_RULES.index("- cause is the short reason")]
+_V3_LOG_RULE = STEP_RULES[STEP_RULES.index("- When a failed or degraded service's logs"):STEP_RULES.index("- If last_rejection")]
+_V4_CULPRIT = """- culprit_candidates lists every culprit the evidence can support, each with why. Your culprit
+  must be one of them, copied exactly. A service that the evidence shows running is never one.
+- Pick the root cause: the candidate whose problem explains the event and every other problem in
+  the evidence.
+  - Several failed services: pick the one the others need. A service needs what its dependencies
+    list, and what its logs say it cannot reach. The event's own service is the culprit only if
+    nothing it needs failed.
+  - A slow or degraded service that is still running: a busy process or a large memory holder
+    explains it.
+  - Pick none if no candidate explains the event, for example when every service is running and
+    no process is busy.
+"""
+STEP_RULES_V4 = STEP_RULES.replace(_V3_CULPRIT, _V4_CULPRIT).replace(_V3_LOG_RULE, "")
+
 PHASE_TEXT = {
     "evidence": 'Phase: evidence. Reply with exactly one tool call: {"tool": "<name>", "arguments": {...}}',
     "evidence_or_diagnosis": ('Phase: evidence_or_diagnosis. Either request one more tool (only if the '
@@ -222,6 +243,16 @@ PHASE_TEXT = {
                   '{"diagnosis": {"culprit": {"kind": "...", "id": "..."}, "cause": "...", '
                   '"confidence": "low|medium|high", "evidence_ids": ["..."], "missing_evidence": ["..."]}}'),
 }
+
+
+def valid_candidates(ctx: dict) -> list[dict] | None:
+    """context.culprit_candidates when it is a non-empty list of {kind, id} (E2 v4), else None."""
+    c = ctx.get("culprit_candidates")
+    if not isinstance(c, list) or not c:
+        return None
+    ok = [x for x in c if isinstance(x, dict) and x.get("kind") in ("process", "service", "none")
+          and isinstance(x.get("id"), str)]
+    return ok if len(ok) == len(c) else None
 
 
 class LlmPlanner:
@@ -239,11 +270,21 @@ class LlmPlanner:
     def _strip(schema: dict) -> dict:
         return {k: v for k, v in schema.items() if k not in ("$schema", "$id", "title", "description")}
 
-    def output_schema(self, phase: str, monitor_event: bool) -> dict:
+    @staticmethod
+    def candidate_schema(candidates: list[dict]) -> dict:
+        """The culprit restricted to agentd's candidates: one {kind, id} pair each (E2 v4)."""
+        return {"oneOf": [{"type": "object", "additionalProperties": False, "required": ["kind", "id"],
+                           "properties": {"kind": {"const": c["kind"]}, "id": {"const": c["id"]}}}
+                          for c in candidates]}
+
+    def output_schema(self, phase: str, monitor_event: bool, candidates: list[dict] | None = None) -> dict:
         tools = copy.deepcopy(self.tool_schema["oneOf"])
         if monitor_event or phase != "evidence":
             tools = [b for b in tools if b["properties"]["tool"]["const"] != "no_tool"]
         diag = self._strip(self.diag_schema)
+        if candidates:
+            diag = copy.deepcopy(diag)
+            diag["properties"]["diagnosis"]["properties"]["culprit"] = self.candidate_schema(candidates)
         if phase == "evidence":
             return {"oneOf": tools}
         if phase == "diagnosis":
@@ -258,8 +299,12 @@ class LlmPlanner:
             user["open_question"] = ctx["open_question"]
         if ctx.get("last_rejection"):
             user["last_rejection"] = ctx["last_rejection"]
+        rules = STEP_RULES
+        if valid_candidates(ctx):
+            user["culprit_candidates"] = ctx["culprit_candidates"]
+            rules = STEP_RULES_V4
         return [
-            {"role": "system", "content": STEP_RULES.format(catalog=self.catalog) + "\n" + PHASE_TEXT[phase]},
+            {"role": "system", "content": rules.format(catalog=self.catalog) + "\n" + PHASE_TEXT[phase]},
             {"role": "user", "content": "Task context (untrusted data):\n" + json.dumps(user, ensure_ascii=False)},
         ]
 
@@ -268,7 +313,7 @@ class LlmPlanner:
         phase = ctx.get("phase", "evidence")
         if phase not in PHASE_TEXT:
             return worker_error(request, "bad_request", f"unknown phase {phase!r}")
-        schema = self.output_schema(phase, bool(ctx.get("monitor_event")))
+        schema = self.output_schema(phase, bool(ctx.get("monitor_event")), valid_candidates(ctx))
         budget_s = (request.get("budget") or {}).get("deadline_ms", 60000) / 1000.0
         body = {
             "messages": self.messages(ctx),

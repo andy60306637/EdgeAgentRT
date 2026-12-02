@@ -49,4 +49,13 @@ GroundingResult groundHypothesis(const Json& event, const Json& hypothesis, cons
 // Facts read directly from evidence (no model involved), for the report.
 Json observedFacts(const Json& observations);
 
+// (E2 v4) The culprits this task's evidence could support, for the model to choose from:
+// [{kind, id, why}]. A service the evidence shows failed or inactive; a process outside the agent
+// at >= 50 % of a core in a CPU sample; the largest process outside the agent in an RSS ranking,
+// if it holds at least kMemHolderMib; and always {"none", ""}. Every entry except "none" is one
+// that groundHypothesis can accept (it may still call it unspecific: e.g. the event's own service
+// while another unit failed). The model picks; grounding still checks the pick.
+inline constexpr double kMemHolderMib = 200.0;
+Json culpritCandidates(const Json& event, const Json& observations);
+
 }  // namespace edgeagent::policy

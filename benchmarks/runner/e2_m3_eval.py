@@ -11,7 +11,7 @@ Runs on the board as root (stdlib only). Each case declares which demo units to 
 
 then waits for the fault, builds the event, runs `agentd --event` once per condition on the same
 live fault (rule = no worker; model = constrained ReAct, agentd --react; fixed = the fixed workflow, the model
-only diagnoses; the order rotates) and scores the final report
+only diagnoses; fixed3 / model3 = the same with the M3 A' free culprit id; the order rotates) and scores the final report
 against the case's ground truth. Scoring never uses agentd's own grounding verdict.
 
   e2_m3_eval.py --cases e2_m3_eval.dev.json --agentd ./agentd --bin-dir /root/e2 \
@@ -159,6 +159,17 @@ def score_text(case: dict, report: dict) -> tuple[bool, str]:
     return True, f"names {culprit}"
 
 
+# E2 v4: fixed3 / model3 are the M3 A' answer interface (free culprit id), for a paired comparison
+# with the culprit candidates of v4 on the same live fault.
+CONDITION_ARGS = {
+    "rule": [],
+    "model": ["--react"],
+    "fixed": ["--fixed-workflow"],
+    "model3": ["--react", "--no-culprit-candidates"],
+    "fixed3": ["--fixed-workflow", "--no-culprit-candidates"],
+}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", required=True)
@@ -190,8 +201,8 @@ def main() -> int:
             order = conditions[k:] + conditions[:k]  # rotate: no condition always runs first
             for cond in order:
                 trace = os.path.join(a.out, "traces", f"{case['id']}.{cond}.jsonl")
-                cmd = agentd + (["--fixed-workflow"] if cond == "fixed" else ["--react"] if cond == "model" else [])
-                r = run_with_args(cmd, event_path, a.worker if cond in ("model", "fixed") else None, trace, a.timeout)
+                cmd = agentd + CONDITION_ARGS[cond]
+                r = run_with_args(cmd, event_path, a.worker if cond != "rule" else None, trace, a.timeout)
                 rep = r["report"]
                 ok, why = score(case, rep) if rep else (False, f"agentd rc={r['rc']}")
                 ok_text, why_text = score_text(case, rep) if rep else (False, "no report")

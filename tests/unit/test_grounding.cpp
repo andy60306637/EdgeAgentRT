@@ -271,6 +271,48 @@ static void culprit() {
     CHECK_EQ(gm("process", "bash"), std::string("unsupported"));
 }
 
+// E2 v4: the candidates are what grounding can accept, from the task's evidence.
+static void candidates() {
+    const char* degraded = R"({"type":"app_degraded","resource_id":"edgeagent-demo-worker.service"})";
+    auto keys = [](const Json& c) {
+        std::string s;
+        for (const Json& x : c.items()) s += *x.findString("kind") + ":" + *x.findString("id") + ";";
+        return s;
+    };
+    // F11 hog: a CPU burner and a 450 MiB holder; running services and the agent are never offered.
+    const char* hog = R"([
+      {"evidence_id":"t-ev1","tool":"get_process_stats","status":"ok","data":{"sort_by":"cpu","processes":[
+        {"pid":9,"comm":"demo-hog","cpu_pct_core":300.0,"rss_kb":1600},
+        {"pid":10,"comm":"agentd","cpu_pct_core":90.0,"rss_kb":3000},
+        {"pid":11,"comm":"systemd","cpu_pct_core":1.0,"rss_kb":8000}]}},
+      {"evidence_id":"t-ev2","tool":"get_process_stats","status":"ok","data":{"sort_by":"rss","processes":[
+        {"pid":30,"comm":"llama-server","cpu_pct_core":0,"rss_kb":520000},
+        {"pid":31,"comm":"memhog","cpu_pct_core":0,"rss_kb":460000}]}},
+      {"evidence_id":"t-ev3","tool":"get_service_status","status":"ok","data":{"service_id":"edgeagent-demo-backend.service",
+        "active_state":"active","sub_state":"running"}}])";
+    CHECK_EQ(keys(policy::culpritCandidates(parse(degraded), parse(hog))),
+             std::string("process:demo-hog;process:memhog;none:;"));
+    // Nothing wrong: only "none" (a small top RSS is not a memory holder).
+    const char* quiet = R"([
+      {"evidence_id":"t-ev1","tool":"get_process_stats","status":"ok","data":{"sort_by":"rss","processes":[
+        {"pid":515,"comm":"systemd-journal","cpu_pct_core":0,"rss_kb":9000}]}},
+      {"evidence_id":"t-ev2","tool":"get_service_status","status":"ok","data":{"service_id":"edgeagent-demo-worker.service",
+        "active_state":"active","sub_state":"running"}}])";
+    CHECK_EQ(keys(policy::culpritCandidates(parse(degraded), parse(quiet))), std::string("none:;"));
+    // Dependencies: failed and inactive units, from status and dependency evidence.
+    const char* deps = R"([
+      {"evidence_id":"t-ev1","tool":"get_service_status","status":"ok","data":{"service_id":"edgeagent-demo-worker.service",
+        "active_state":"failed","sub_state":"failed"}},
+      {"evidence_id":"t-ev2","tool":"get_service_dependencies","status":"ok","data":{"service_id":"edgeagent-demo-worker.service",
+        "dependencies":[{"unit":"edgeagent-demo-backend.service","active_state":"inactive","sub_state":"dead"},
+                        {"unit":"nvfancontrol.service","active_state":"active","sub_state":"running"}]}},
+      {"evidence_id":"t-ev3","tool":"get_service_status","status":"error","data":{"service_id":"x.service",
+        "active_state":"failed"}}])";
+    const Json c = policy::culpritCandidates(parse(R"({"type":"service_failed"})"), parse(deps));
+    CHECK_EQ(keys(c), std::string("service:edgeagent-demo-backend.service;service:edgeagent-demo-worker.service;none:;"));
+    CHECK(c.items()[0].findString("why") && *c.items()[0].findString("why") == "service inactive/dead");
+}
+
 static void uncitedEvidenceIgnored() {
     // Only cited evidence counts: citing nothing relevant leaves the claim unverifiable.
     Json h = hyp("systemd is consuming the CPU");
@@ -295,6 +337,7 @@ int main() {
     agentProcess();
     unitsNeedEvidence();
     culprit();
+    candidates();
     uncitedEvidenceIgnored();
     facts();
     return edgeagent::test::finish();

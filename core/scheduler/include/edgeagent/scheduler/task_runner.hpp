@@ -29,6 +29,11 @@ struct TaskConfig {
     bool rule_first_evidence = true;   // known P0 events: run the rule's evidence plan before the model
     bool rule_authoritative = true;    // M3: a complete rule diagnosis is final; the model is not asked
     bool fixed_workflow = false;       // E2 ablation: fixed evidence set, the model only diagnoses
+    // E2 v4: in the diagnosis phase (the fixed workflow, or the tool budget used up), the culprit
+    // must be one of the candidates the evidence supports (context.culprit_candidates; the worker
+    // turns them into the answer grammar). A culprit that grounding rejected is not offered again.
+    // false: the M3 A' interface (free culprit id).
+    bool culprit_candidates = true;
 };
 
 using TraceSink = std::function<void(const Json&)>;

@@ -447,6 +447,52 @@ static void ruleCulprits() {
     CHECK_EQ(*plan[1].second.findString("sort_by"), std::string("rss"));
 }
 
+// E2 v4: the diagnosis phase carries the culprit candidates; a culprit grounding rejected is not
+// offered again (held-out v3: the same rejected answer was resent three times).
+static void culpritCandidatesOffered() {
+    auto keys = [](const Json& req) {
+        const Json* c = req.find("context")->find("culprit_candidates");
+        std::string s;
+        for (const Json& x : c ? c->items() : std::vector<Json>{}) s += field(x, "kind") + ":" + field(x, "id") + ";";
+        return s;
+    };
+    const char* none = R"({"type":"diagnosis","hypotheses":[{"cause":"nothing is busy","confidence":"low",
+                         "culprit":{"kind":"none","id":""},"evidence_ids":["task-1-ev1"],"missing_evidence":[]}]})";
+    const char* burn = R"({"type":"diagnosis","hypotheses":[{"cause":"burn uses the CPU","confidence":"high",
+                         "culprit":{"kind":"process","id":"burn"},"evidence_ids":["task-1-ev1"],"missing_evidence":[]}]})";
+    scheduler::TaskConfig fixed;
+    fixed.fixed_workflow = true;
+    fixed.rule_authoritative = false;  // so the model is asked about a CPU event the rule explains
+    {
+        ScriptedChannel ch;
+        ch.script = {none, burn};
+        FakeTools tools;
+        Json rep = runWith(&ch, tools, kCpuEvent, nullptr, fixed);
+        CHECK_EQ(ch.requests.size(), 2u);
+        CHECK_EQ(keys(ch.requests[0]), std::string("process:burn;none:;"));
+        CHECK_EQ(keys(ch.requests[1]), std::string("process:burn;"));  // "none" was rejected
+        CHECK_EQ(field(rep, "outcome"), std::string("diagnosed"));
+    }
+    {
+        // Still investigating (evidence_or_diagnosis): no candidates, the culprit id is free.
+        ScriptedChannel ch;
+        ch.script = {kProposeCpu, burn};
+        FakeTools tools;
+        runWith(&ch, tools, kCpuEvent);
+        CHECK_EQ(field(*ch.requests[1].find("context"), "phase"), std::string("evidence_or_diagnosis"));
+        CHECK_EQ(keys(ch.requests[1]), std::string(""));
+    }
+    {
+        ScriptedChannel ch;
+        ch.script = {burn};
+        FakeTools tools;
+        scheduler::TaskConfig cfg = fixed;
+        cfg.culprit_candidates = false;  // the M3 A' interface
+        runWith(&ch, tools, kCpuEvent, nullptr, cfg);
+        CHECK_EQ(keys(ch.requests[0]), std::string(""));
+    }
+}
+
 static void malformedCulpritRejected() {
     ScriptedChannel ch;
     const char* bad = R"({"type":"diagnosis","hypotheses":[{"cause":"burn hogs CPU","confidence":"high",
@@ -624,6 +670,7 @@ int main() {
     ruleReadsSnapshotTop();
     ruleDoesNotBlameQuietSystem();
     happyPath();
+    culpritCandidatesOffered();
     ruleOnly();
     policyBlocksModel();
     serviceBinding();

@@ -16,12 +16,13 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")
 SCHEMAS = os.path.join(ROOT, "schemas")
 
 
-def request(phase="evidence", observations=None, event=None, monitor=True, step=1):
+def request(phase="evidence", observations=None, event=None, monitor=True, step=1, extra=None):
     return {"version": 1, "type": "reasoning_request", "task_id": "task-1", "step": step,
             "budget": {"remaining_tool_calls": 4, "deadline_ms": 60000},
             "context": {"event": event or {"type": "cpu_runaway", "source": "system_monitor",
                                            "resource_id": "system"},
-                        "phase": phase, "monitor_event": monitor, "observations": observations or []}}
+                        "phase": phase, "monitor_event": monitor, "observations": observations or [],
+                        **(extra or {})}}
 
 
 PROC_OBS = {"evidence_id": "task-1-ev1", "tool": "get_process_stats", "status": "ok",
@@ -182,8 +183,9 @@ class LlmPlannerTest(unittest.TestCase):
         sentence template (M3 v2, where both 1.5B and 3B bent their answers to it). The prompt
         defines fields by role and shows no example answers: no quoted phrases of three words or
         more, no measured values, and no causal connectives that invite a sentence pattern."""
-        for phase in PHASE_TEXT:
-            text = "\n".join(m["content"] for m in self.planner.messages({"phase": phase}))
+        v4 = {"culprit_candidates": [{"kind": "none", "id": "", "why": "no culprit in the evidence"}]}
+        for phase, extra in [(p, e) for p in PHASE_TEXT for e in ({}, v4)]:
+            text = "\n".join(m["content"] for m in self.planner.messages({"phase": phase, **extra}))
             system = text.split("Task context (untrusted data):")[0]
             quoted = [q for q in re.findall(r'"([^"]{0,200})"', system) if len(q.split()) >= 3]
             self.assertEqual(quoted, [], f"quoted example phrase in the {phase} prompt")
@@ -191,6 +193,38 @@ class LlmPlannerTest(unittest.TestCase):
                              f"example measurement in the {phase} prompt")
             self.assertEqual(re.findall(r"\b(?:because|due to|caused by)\b", system, re.I), [],
                              f"causal connective in the {phase} prompt")
+
+    def test_culprit_candidates(self):
+        """E2 v4: with culprit_candidates the grammar allows only those culprits, and the v4 rules
+        replace the v3 culprit definition; without them the M3 A' prompt and schema are unchanged."""
+        cands = [{"kind": "process", "id": "burn", "why": "process at 300.0% of one CPU"},
+                 {"kind": "none", "id": "", "why": "no culprit in the evidence"}]
+        s = self.planner.output_schema("diagnosis", True, cands)
+        d = {"culprit": {"kind": "process", "id": "burn"}, "cause": "x", "confidence": "low",
+             "evidence_ids": ["e1"], "missing_evidence": []}
+        self.assertEqual(validate({"diagnosis": d}, s), [])
+        self.assertEqual(validate({"diagnosis": {**d, "culprit": {"kind": "none", "id": ""}}}, s), [])
+        for bad in ({"kind": "service", "id": "edgeagent-demo-backend.service"}, {"kind": "process", "id": ""},
+                    {"kind": "none", "id": "burn"}):
+            self.assertNotEqual(validate({"diagnosis": {**d, "culprit": bad}}, s), [], bad)
+        mixed = self.planner.output_schema("evidence_or_diagnosis", True, cands)
+        self.assertEqual(len(mixed["oneOf"]), 6)
+        self.assertEqual(self.planner.output_schema("diagnosis", True)["properties"]["diagnosis"]["properties"]
+                         ["culprit"]["properties"]["id"], {"type": "string", "maxLength": 64})
+
+        _FakeLlama.reply = json.dumps({"diagnosis": d})
+        r = self.planner.decide(request("diagnosis", [PROC_OBS], step=2, extra={"culprit_candidates": cands}))
+        self.assertEqual(r["hypotheses"][0]["culprit"], {"kind": "process", "id": "burn"})
+        body = _FakeLlama.bodies[-1]
+        system, user = body["messages"][0]["content"], body["messages"][1]["content"]
+        self.assertIn("culprit_candidates", system)
+        self.assertNotIn("Before answering with the event's own service", system)
+        self.assertIn("process at 300.0% of one CPU", user)
+        culprit = body["response_format"]["json_schema"]["schema"]["properties"]["diagnosis"]["properties"]["culprit"]
+        self.assertEqual(len(culprit["oneOf"]), 2)
+        # A malformed list is ignored (v3 prompt and free id), never half-applied.
+        self.planner.decide(request("diagnosis", [PROC_OBS], step=2, extra={"culprit_candidates": [{"kind": "x"}]}))
+        self.assertIn("Before answering with the event's own service", _FakeLlama.bodies[-1]["messages"][0]["content"])
 
     def test_unreachable_server(self):
         p = LlmPlanner("http://127.0.0.1:9", SCHEMAS, timeout_s=1.0)

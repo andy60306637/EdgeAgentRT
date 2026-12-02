@@ -620,6 +620,45 @@ GroundingResult groundHypothesis(const Json& event, const Json& hypothesis, cons
     return r;
 }
 
+Json culpritCandidates(const Json& event, const Json& observations) {
+    (void)event;
+    std::vector<const Json*> all;
+    for (const Json& o : observations.items()) all.push_back(&o);
+    Json out = Json::array();
+    auto add = [&](const char* kind, const std::string& id, const std::string& why) {
+        out.push(Json::object().set("kind", Json::string(kind)).set("id", Json::string(id)).set("why", Json::string(why)));
+    };
+    for (const auto& [unit, st] : unitStatesOf(all)) {
+        if (st.first == "failed" || st.first == "inactive") add("service", unit, "service " + st.first + "/" + st.second);
+    }
+    std::map<std::string, double> busy;  // comm -> highest CPU in a CPU sample
+    std::map<std::string, double> holders;  // comm -> RSS (MiB) as the largest outside the agent
+    for (const Json* o : all) {
+        const Json* d = o->find("data");
+        const std::string* sortBy = d ? d->findString("sort_by") : nullptr;
+        const std::string* st = o->findString("status");
+        if (!st || *st != "ok") continue;
+        const auto ps = processesOf(*o);
+        if (sortBy && *sortBy == "rss") {
+            const Proc* top = nullptr;
+            for (const Proc& p : ps) {
+                if (!isAgentProcess(p.comm) && (!top || p.rssKb > top->rssKb)) top = &p;
+            }
+            if (top && top->rssKb / 1024.0 >= kMemHolderMib) holders[top->comm] = std::max(holders[top->comm], top->rssKb / 1024.0);
+        } else {
+            for (const Proc& p : ps) {
+                if (!isAgentProcess(p.comm) && p.cpu >= kDominantCpuPct) busy[p.comm] = std::max(busy[p.comm], p.cpu);
+            }
+        }
+    }
+    for (const auto& [comm, cpu] : busy) add("process", comm, "process at " + fmt1(cpu) + "% of one CPU");
+    for (const auto& [comm, mib] : holders) {
+        if (!busy.count(comm)) add("process", comm, "largest memory holder outside the agent, " + fmt1(mib) + " MiB RSS");
+    }
+    add("none", "", "no culprit in the evidence");
+    return out;
+}
+
 Json observedFacts(const Json& observations) {
     Json facts = Json::array();
     auto fact = [&](const std::string& id, const std::string& text) {

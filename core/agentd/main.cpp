@@ -14,6 +14,8 @@
 //   --max-tool-calls N    --task-deadline-ms N    --step-timeout-ms N
 //   --no-rule-first       let the model choose evidence even for known P0 event types
 //   --no-rule-authoritative  ask the model even when the rule explains a known event (ablation)
+//   --no-culprit-candidates  let the model name any culprit id (M3 A' interface; ablation for E2 v4).
+//                         Default: it picks from the candidates the evidence supports
 //   --recovery-policy FILE  enable recovery (M4): restart allow-listed units through edgeagent-helper
 //   --helper-socket PATH  (/run/edgeagent-helper/helper.sock)   --audit-log FILE (/var/lib/edgeagent/audit.jsonl)
 //   --model-managed       start/stop the model server on demand through edgeagent-helper (T06)
@@ -78,7 +80,7 @@ void printUsage(const char* prog) {
     std::printf(
         "Usage: %s (--event FILE | --daemon | --watch-cpu) [--worker \"CMD ARGS\"] [--trace FILE]\n"
         "          [--report-dir DIR] [--proc-root DIR] [--max-tool-calls N] [--task-deadline-ms N]\n"
-        "          [--step-timeout-ms N] [--no-rule-first] [--no-rule-authoritative]\n"
+        "          [--step-timeout-ms N] [--no-rule-first] [--no-rule-authoritative] [--no-culprit-candidates]\n"
         "          [--react] [--recovery-policy FILE] [--helper-socket PATH] [--audit-log FILE]\n"
         "          [--model-managed] [--model-port N] [--model-need-mib N] [--model-margin-mib N]\n"
         "          [--model-keepalive-s N | --model-keepalive-adaptive [--model-keepalive-min-s N]\n"
@@ -233,6 +235,8 @@ int main(int argc, char** argv) {
             d.agent.helperSocket = next("--helper-socket");
         } else if (a == "--audit-log") {
             d.agent.auditLog = next("--audit-log");
+        } else if (a == "--no-culprit-candidates") {
+            d.agent.task.culprit_candidates = false;  // E2 v4 ablation: the M3 A' free culprit id
         } else if (a == "--no-rule-authoritative") {
             d.agent.task.rule_authoritative = false;
         } else if (a == "--max-tool-calls") {

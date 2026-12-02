@@ -32,3 +32,9 @@ if(EDGEAGENT_PCAP_FOUND)
 else()
     message(STATUS "edgeagent-capture: skipped (needs libpcap)")
 endif()
+
+# F13: learn an application's normal log and check a run against it.
+add_executable(edgeagent-logbase logbase/logbase_main.cpp)
+target_link_libraries(edgeagent-logbase PRIVATE edgeagent_core)
+edgeagent_set_warnings(edgeagent-logbase)
+install(TARGETS edgeagent-logbase RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime)

@@ -243,6 +243,17 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
     `peer_reset` and `local_reset`.
   - Unit tests: `netcap.conntrace`.
   - Checked on the board with real packets: refused SYNs and a full TLS session.
+- F13 log baseline (`docs/architecture/log-baseline.md`):
+  - `edgeagent::logbase` and `edgeagent-logbase` learn an application's normal runs from a journal
+    export or a text log. The baseline has the init sequence with step times, the vocabulary, value
+    and rate ranges, and periodic lines.
+  - A run is checked for: steps stopped, missing, out of order or slow; new lines; count, value or
+    rate out of range; a stopped heartbeat.
+  - Tests:
+    - `logbase.core`;
+    - `logbase.simapp`: on real simapp logs, 3 held-out normal runs stay normal, and 7 faults are
+      each detected.
+  - Checked on the board's journal.
 ### Fixed
 - `unitStateText` (the report sentence for a service) kept a pointer into a temporary copy of the dependency
   list (use after free, found by ASan in E2 v5).

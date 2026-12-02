@@ -149,6 +149,8 @@ add_test(NAME runtime.model_lifecycle COMMAND test_model_lifecycle)
 
 edgeagent_unit_test(test_conntrace test_conntrace.cpp)
 add_test(NAME netcap.conntrace COMMAND test_conntrace)
+edgeagent_unit_test(test_logbase test_logbase.cpp)
+add_test(NAME logbase.core COMMAND test_logbase)
 
 # edgeagent-simapp (only when its dependencies were found)
 if(EDGEAGENT_SIMAPP_BUILT)
@@ -163,5 +165,10 @@ if(EDGEAGENT_SIMAPP_BUILT)
                  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/integration/simapp_smoke.py
                          $<TARGET_FILE:edgeagent-simapp> ${PROJECT_SOURCE_DIR}/tools/peer_sim/peer_sim.py)
         set_tests_properties(simapp.smoke PROPERTIES TIMEOUT 120)
+        add_test(NAME logbase.simapp
+                 COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/integration/logbase_simapp.py
+                         $<TARGET_FILE:edgeagent-simapp> $<TARGET_FILE:edgeagent-logbase>
+                         ${PROJECT_SOURCE_DIR}/tools/peer_sim/peer_sim.py)
+        set_tests_properties(logbase.simapp PROPERTIES TIMEOUT 300)
     endif()
 endif()

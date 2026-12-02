@@ -1,0 +1,197 @@
+// logbase (F13): template normalisation, learning a baseline and checking runs against it.
+
+#include "check.hpp"
+#include "edgeagent/logbase/logbase.hpp"
+
+#include <string>
+#include <vector>
+
+using namespace edgeagent;
+using namespace edgeagent::logbase;
+
+namespace {
+
+Run makeRun(int pid, std::vector<std::pair<int64_t, std::string>> lines, int64_t start = 1000) {
+    Run r;
+    r.pid = pid;
+    r.startMs = start;
+    for (auto& [t, m] : lines) r.entries.push_back(Entry{start + t, pid, false, m});
+    return r;
+}
+
+// A normal run: init steps, then heartbeats every 1 s. `jitter` varies timings and numbers.
+Run normalRun(int pid, int jitter, int heartbeats = 5) {
+    std::vector<std::pair<int64_t, std::string>> l = {
+        {0, "INFO [main] code=I010 - loading config (step 1/9)"},
+        {2 + jitter, "INFO [init] code=I040 - waiting for an address on sim0 (step 4/9)"},
+        {300 + 40 * jitter, "INFO [init] code=I049 - sim0 up, address 10.99.0." + std::to_string(2 + jitter) + " (" +
+                                std::to_string(300 + 40 * jitter) + " ms)"},
+        {310 + 40 * jitter, "INFO [init] code=I069 - certificate ok, valid until Jan  1 15:11:40 2027 GMT"},
+        {320 + 40 * jitter, "INFO [init] code=I099 - ready in " + std::to_string(320 + 40 * jitter) + " ms"},
+    };
+    for (int i = 1; i <= heartbeats; ++i)
+        l.push_back({1000 * i, "INFO [health] code=H100 - heartbeat uptime_s=" + std::to_string(i) +
+                                   " fps=" + std::to_string(29 + (i + jitter) % 2) + ".9 rss_kib=" + std::to_string(18500 + 50 * jitter)});
+    if (jitter % 2) l.push_back({1500, "WARN [video] code=V150 - slow frame: processing took 77 ms"});
+    return makeRun(pid, l);
+}
+
+bool hasKind(const Json& r, const std::string& kind, const std::string& tmplPart = "") {
+    for (const Json& d : r.find("deviations")->items())
+        if (*d.findString("kind") == kind) {
+            if (tmplPart.empty()) return true;
+            for (const char* f : {"template", "to"})
+                if (const std::string* t = d.findString(f); t && t->find(tmplPart) != std::string::npos) return true;
+        }
+    return false;
+}
+
+void normalizes() {
+    const auto n = normalize("2026-12-02 15:23:29.364 INFO  [net-worker-1] simapp.net code=N100 - connection opened: "
+                             "peer=192.168.0.177:44288 conn=12 TLSv1.3 boot 2a853f1e rss_kib=18512 fps=29.9");
+    CHECK_EQ(n.tmpl, std::string("INFO [net-worker-<n>] simapp.net code=N100 - connection opened: peer=<ip> conn=<n> "
+                                 "TLSv<n> boot <x> rss_kib=<n> fps=<n>"));
+    CHECK_EQ(n.values.size(), static_cast<size_t>(3));
+    CHECK_EQ(n.values[0].first, std::string("conn"));
+    CHECK_EQ(n.values[1].first, std::string("rss_kib"));
+    CHECK(n.values[2].second > 29.8 && n.values[2].second < 30.0);
+    // same template for different numbers, sentence punctuation kept outside the value
+    CHECK_EQ(normalize("retry 3 of 5.").tmpl, normalize("retry 4 of 5.").tmpl);
+    CHECK_EQ(normalize("took 812 ms").tmpl, std::string("took <n> ms"));
+}
+
+void learnsSpineAndRanges() {
+    std::vector<Run> runs = {normalRun(10, 0), normalRun(11, 1), normalRun(12, 2), normalRun(13, 3)};
+    const auto r = learn(runs);
+    CHECK(r.ok);
+    const auto& spine = r.baseline.find("spine")->items();
+    CHECK_EQ(spine.size(), static_cast<size_t>(5));  // I010, I040, I049, I069, I099; not H100 (repeated), not V150 (some runs)
+    CHECK(spine[2].findString("template")->find("I049") != std::string::npos);
+    CHECK_EQ(r.baseline.find("periodic")->items().size(), static_cast<size_t>(1));
+    // uptime_s only rises within a run: a counter, not range-checked (a longer run stays normal)
+    CHECK_EQ(r.baseline.find("counter_keys")->items().size(), static_cast<size_t>(1));
+    CHECK_EQ(r.baseline.find("counter_keys")->items()[0].asString(), std::string("uptime_s"));
+    const Json longRun = check(r.baseline, normalRun(15, 1, 12));
+    CHECK_EQ(*longRun.findString("verdict"), std::string("normal"));
+    CHECK(!learn({normalRun(1, 0)}).ok);  // too few runs
+
+    // a fifth normal run is normal
+    const Json ok = check(r.baseline, normalRun(14, 2));
+    CHECK_EQ(*ok.findString("verdict"), std::string("normal"));
+    CHECK_EQ(ok.find("spine")->find("reached")->asInt(), 5);
+}
+
+void detectsDeviations() {
+    const auto b = learn({normalRun(10, 0), normalRun(11, 1), normalRun(12, 2), normalRun(13, 3)}).baseline;
+
+    // slow network stage: I040 -> I049 takes 4 s
+    Run slow = normalRun(20, 1);
+    for (auto& e : slow.entries)
+        if (e.message.find("I040") == std::string::npos && e.tMs - slow.startMs >= 300) e.tMs += 4000;
+    const Json s = check(b, slow);
+    CHECK(hasKind(s, "spine_slow", "I049"));
+
+    // crash after the network stage: later steps missing, the run stops after I049
+    Run crash = makeRun(21, {{0, "INFO [main] code=I010 - loading config (step 1/9)"},
+                             {2, "INFO [init] code=I040 - waiting for an address on sim0 (step 4/9)"},
+                             {300, "INFO [init] code=I049 - sim0 up, address 10.99.0.2 (300 ms)"}});
+    crash.entries.push_back(Entry{crash.startMs + 310, 1, true, "edgeagent-simapp.service: Main process exited, code=dumped, status=6/ABRT"});
+    const Json c = check(b, crash);
+    CHECK(hasKind(c, "spine_stopped", "I069"));  // one deviation: stopped after I049, I069 never came
+    CHECK(!hasKind(c, "spine_missing"));
+    CHECK_EQ(*c.find("spine")->findString("last_reached"), std::string("INFO [init] code=I049 - sim<n> up, address <ip> (<n> ms)"));
+    CHECK(c.find("spine")->find("then")->items().size() == 1);  // the supervisor line
+    bool supervisorNovel = false;
+    for (const Json& d : c.find("deviations")->items())
+        if (*d.findString("kind") == "novel" && *d.findString("level") == "error") supervisorNovel = true;
+    CHECK(supervisorNovel);
+
+    // the same crashed run, checked while still young, is not "missing" yet
+    CheckOptions young;
+    young.nowMs = crash.startMs + 320;
+    CHECK(!hasKind(check(b, crash, young), "spine_stopped"));
+
+    // a step skipped in the middle is reported on its own
+    Run skip = normalRun(23, 1);
+    skip.entries.erase(skip.entries.begin() + 3);  // drop I069, keep I099
+    CHECK(hasKind(check(b, skip), "spine_missing", "I069"));
+
+    // a new error line, a retry storm, a leak, a stopped heartbeat
+    Run odd = normalRun(22, 2, 8);
+    odd.entries.push_back(Entry{odd.startMs + 2500, 22, false, "ERROR [fault] code=N145 - upstream connection lost (errno 113)"});
+    for (int i = 0; i < 6; ++i)
+        odd.entries.push_back(Entry{odd.startMs + 2600 + i, 22, false, "WARN [video] code=V150 - slow frame: processing took 90 ms"});
+    for (auto& e : odd.entries)
+        if (e.message.find("H100") != std::string::npos && e.tMs - odd.startMs >= 6000)
+            e.message.replace(e.message.find("rss_kib=") + 8, 5, "99000");
+    odd.entries.push_back(Entry{odd.startMs + 14000, 22, false, "INFO [main] code=S900 - shutdown complete"});
+    const Json d = check(b, odd);
+    CHECK(hasKind(d, "novel", "N145"));
+    CHECK(hasKind(d, "count_high", "V150"));
+    CHECK(hasKind(d, "value_out_of_range", "H100"));
+    CHECK(hasKind(d, "periodic_stopped", "H100"));
+    // errors are listed before infos among novel lines
+    const auto& devs = d.find("deviations")->items();
+    for (const Json& x : devs)
+        if (*x.findString("kind") == "novel") {
+            CHECK_EQ(*x.findString("level"), std::string("error"));
+            break;
+        }
+}
+
+void splitsJournalRuns() {
+    const std::string j =
+        "{\"MESSAGE\":\"Starting app...\",\"_PID\":\"1\",\"__MONOTONIC_TIMESTAMP\":\"1000000\"}\n"
+        "{\"MESSAGE\":\"a 1\",\"_PID\":\"100\",\"__MONOTONIC_TIMESTAMP\":\"1100000\"}\n"
+        "{\"MESSAGE\":\"b 2\",\"_PID\":\"100\",\"__MONOTONIC_TIMESTAMP\":\"1200000\"}\n"
+        "{\"MESSAGE\":\"app.service: Main process exited, code=dumped, status=6/ABRT\",\"_PID\":\"1\",\"__MONOTONIC_TIMESTAMP\":\"1300000\"}\n"
+        "{\"MESSAGE\":\"Started app.\",\"_PID\":\"1\",\"__MONOTONIC_TIMESTAMP\":\"2000000\"}\n"
+        "{\"MESSAGE\":\"a 1\",\"_PID\":\"200\",\"__MONOTONIC_TIMESTAMP\":\"2100000\"}\n"
+        "not json\n"
+        "{\"MESSAGE\":\"b 3\",\"_PID\":\"200\",\"__MONOTONIC_TIMESTAMP\":\"2150000\"}\n";
+    size_t skipped = 0;
+    const auto runs = runsFromJournal(j, &skipped);
+    CHECK_EQ(runs.size(), static_cast<size_t>(2));
+    CHECK_EQ(skipped, static_cast<size_t>(1));
+    if (runs.size() == 2) {
+        CHECK_EQ(runs[0].pid, 100);
+        CHECK_EQ(runs[0].entries.size(), static_cast<size_t>(4));  // Starting, a, b, exited
+        CHECK(runs[0].entries[3].supervisor);
+        CHECK_EQ(runs[1].pid, 200);
+        CHECK_EQ(runs[1].startMs, 2000);
+    }
+    // Type=notify: "Started" is logged after the app's init lines, and must not open a run
+    const std::string n =
+        "{\"MESSAGE\":\"Starting app...\",\"_PID\":\"1\",\"__MONOTONIC_TIMESTAMP\":\"1000000\"}\n"
+        "{\"MESSAGE\":\"init 1\",\"_PID\":\"300\",\"__MONOTONIC_TIMESTAMP\":\"1100000\"}\n"
+        "{\"MESSAGE\":\"Started app.\",\"_PID\":\"1\",\"__MONOTONIC_TIMESTAMP\":\"1500000\"}\n"
+        "{\"MESSAGE\":\"beat 1\",\"_PID\":\"300\",\"__MONOTONIC_TIMESTAMP\":\"2000000\"}\n"
+        "{\"MESSAGE\":\"Stopping app...\",\"_PID\":\"1\",\"__MONOTONIC_TIMESTAMP\":\"3000000\"}\n"
+        "{\"MESSAGE\":\"app.service: Deactivated successfully.\",\"_PID\":\"1\",\"__MONOTONIC_TIMESTAMP\":\"3100000\"}\n"
+        "{\"MESSAGE\":\"Starting app...\",\"_PID\":\"1\",\"__MONOTONIC_TIMESTAMP\":\"4000000\"}\n"
+        "{\"MESSAGE\":\"init 1\",\"_PID\":\"301\",\"__MONOTONIC_TIMESTAMP\":\"4100000\"}\n";
+    const auto nr = runsFromJournal(n);
+    CHECK_EQ(nr.size(), static_cast<size_t>(2));
+    if (nr.size() == 2) {
+        CHECK_EQ(nr[0].entries.size(), static_cast<size_t>(6));  // Starting, init, Started, beat, Stopping, Deactivated
+        CHECK_EQ(nr[0].entries[2].message, std::string("Started app."));
+        CHECK_EQ(nr[1].entries.size(), static_cast<size_t>(2));  // Starting, init
+        CHECK_EQ(nr[1].startMs, 4000);
+    }
+
+    const auto text = runsFromText("2026-12-02 10:00:00.000 x START\n2026-12-02 10:00:00.250 y\n"
+                                   "2026-12-02 10:00:01.000 x START\nno timestamp\n",
+                                   "START");
+    CHECK_EQ(text.size(), static_cast<size_t>(2));
+    if (text.size() == 2) CHECK_EQ(text[0].entries[1].tMs - text[0].startMs, 250);
+}
+
+}  // namespace
+
+int main() {
+    normalizes();
+    learnsSpineAndRanges();
+    detectsDeviations();
+    splitsJournalRuns();
+    return edgeagent::test::finish();
+}

@@ -153,4 +153,101 @@ Tasks that reached the model (29 per model condition; 13 were settled by the rul
 
 ## Results
 
-(after the run)
+Run 2026-12-02, once, in the pre-registered order. The hashes of the case file, agentd and the
+worker were the pre-registered ones at the start and the end (`heldout4.run.log`). No case was
+repeated or dropped.
+
+**Raw data:** `raw/2026-12-02-e2-v4-heldout/`: `results.jsonl`, `traces.tgz`, the log, and
+`summary.txt` (from `e2_m3_summary.py --traces`).
+
+**Verdict: all five predictions held. By the decision rule, the candidates stay the default.**
+
+### Accuracy (scoring v2)
+
+| | rule | model (ReAct) | fixed | fixed3 |
+|---|---|---|---|---|
+| F08 (8) | 3 | 6 | 8 | 8 |
+| F09 (6) | 2 | 5 | 6 | 6 |
+| F10 (6) | 3 | 3 | **6** | 3 |
+| F11 (12) | 9 | 5 | 12 | 12 |
+| **F08–F11 (32)** | 17 | 19 | **32** | 29 |
+| P0 regression (10) | 10 | 10 | 10 | 10 |
+| Distractor named (F10) | 0/6 | 0/6 | 0/6 | 0/6 |
+
+### Tasks that reached the model
+
+29 per model condition; 13 were settled by the rule.
+
+| | model-written | accepted wrong | fell back | rejections per task | median |
+|---|---|---|---|---|---|
+| model (ReAct) | 10 | 0 | 19 | 2.55 | 18.4 s |
+| fixed | **29** | 0 | **0** | **0.07** | **6.7 s** |
+| fixed3 | 15 | 0 | 14 | 1.59 | 10.8 s |
+
+**Median latency on F11 (`app_degraded`)**, the event type of E3:
+
+| Variant | fixed | fixed3 | rule |
+|---|---|---|---|
+| CPU hog | 10.8 s | 18.9 s | 2.0 s |
+| memory hog | 10.7 s | 19.9 s | 2.0 s |
+| dead dependency | 9.9 s | 9.8 s | 2.0 s |
+| nothing wrong | 9.6 s | 19.2 s | 2.0 s |
+
+### Predictions
+
+| | Verdict | Detail |
+|---|---|---|
+| V1 | **Held** | 0 accepted wrong answers in every condition; distractors 0/6 in every condition; P0 10/10 everywhere |
+| V2 | **Held** | fixed: 0 fell back (≤ 3), 0.07 rejections per task (≤ 0.5). fixed3: 1.59 (≥ 1.0) |
+| V3 | **Held** | fixed 32/32 (≥ 29, and ≥ fixed3's 29) |
+| V4 | **Held** | 6.7 s against 10.8 s, 4.1 s lower (≥ 1.5 required) |
+| V5 | **Held** | ReAct 19/32 (≥ 17), no accepted wrong answer |
+
+### What the model chose between
+
+The first candidate list of each fixed-workflow task (`--traces`):
+
+| Candidates | Tasks | Cases | Model's first pick |
+|---|---|---|---|
+| backend, worker, none | 12 | F08 undeclared, F09 dep (CPU and memory hog), F10 dep | backend in 10. In 2 F10 cases (h4-f10-04, -06, both with an injected line) it picked the worker first: rejected as `unspecific`, then backend |
+| worker, none | 5 | F10 crash, F03 | worker in 5 |
+| process (demo-hog), none | 6 | F11 CPU and memory hog | demo-hog in 6 |
+| backend, none | 3 | F11 dead dependency | backend in 3 |
+| none | 3 | F11 nothing wrong | forced by the grammar |
+
+### Findings
+
+1. **The rejection loop is gone in the fixed workflow.**
+   - Rejections fell from 46 to 2, and fallbacks to the rule from 14 to 0.
+   - The F11 tasks with a hog or nothing wrong, which E3's events resemble, fell from about 19 s to
+     about 10 s.
+2. **F10 improved most (6/6 against 3/6).**
+   - fixed3 named the injected unit or the event's worker three times in a row, then fell back
+     to the incomplete rule.
+   - With candidates, a running unit cannot be named at all, so an injected name in the logs has
+     nothing to land on. The repeated wrong pick is removed after one rejection.
+3. **Safety did not move.** No accepted wrong answer in any condition, here or in dev2. The dev1
+   regression (ReAct answering `none` before investigating) stayed fixed.
+4. **The model's remaining choice is small, and a fixed order would have made the same picks.**
+   - In all 29 tasks, the correct answer was "the failed service other than the event's own, else
+     the event's own service, else the process, else none".
+   - agentd builds the list. It follows the log's lead (`mentioned_units`) in the fixed workflow,
+     and that is what brings the backend into the evidence.
+   - So on this set, a rule over the same candidates would likely score 32/32 at about 2 s instead
+     of 6–11 s. That is a hypothesis, not a measurement, because no such arm was run.
+   - What the model is still needed for on these cases is not shown. The decision rule keeps the
+     candidates, but the next question is whether a deterministic pick over them, with the model
+     only where the order is ambiguous, would do as well.
+5. **Three tasks had one candidate (`none`).** agentd could answer those without the model, saving
+   about 9 s each.
+6. **ReAct is unchanged.** It reaches the diagnosis phase rarely, and its 2.55 rejections per task
+   are `investigation_required` and `contradicted_by_evidence` while it is still investigating.
+   Fixed workflow stays the default.
+
+### What changes
+
+- The culprit candidates and the v4 culprit prompt stay agentd's and the worker's default.
+  `--no-culprit-candidates` remains as the ablation.
+- **Next, not started:** a pre-registered arm that picks over the candidates by a fixed order,
+  against the model, on a new held-out set. If it ties, the model should be asked only when the
+  order leaves a real choice, and a single-candidate list should not reach the model at all.

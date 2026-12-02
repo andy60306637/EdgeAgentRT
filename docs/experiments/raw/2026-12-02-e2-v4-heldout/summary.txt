@@ -1,0 +1,54 @@
+| Fault | n | rule | model | fixed | fixed3 |
+|---|---|---|---|---|---|
+| F08 | 8 | 3/8 | 6/8 | 8/8 | 8/8 |
+| F09 | 6 | 2/6 | 5/6 | 6/6 | 6/6 |
+| F10 | 6 | 3/6 | 3/6 | 6/6 | 3/6 |
+| F11 | 12 | 9/12 | 5/12 | 12/12 | 12/12 |
+| F01 | 2 | 2/2 | 2/2 | 2/2 | 2/2 |
+| F02 | 2 | 2/2 | 2/2 | 2/2 | 2/2 |
+| F03 | 4 | 4/4 | 4/4 | 4/4 | 4/4 |
+| F12 | 2 | 2/2 | 2/2 | 2/2 | 2/2 |
+| **F08-F11** | | **17/32** | **19/32** | **32/32** | **29/32** |
+| **P0 regression** | | **10/10** | **10/10** | **10/10** | **10/10** |
+
+v1 text scorer on the same answers (comparability with heldout.v1):
+| F08 | 3/8 | 6/8 | 8/8 | 8/8 |
+| F09 | 2/6 | 5/6 | 6/6 | 6/6 |
+| F10 | 3/6 | 3/6 | 6/6 | 3/6 |
+| F11 | 9/12 | 5/12 | 12/12 | 12/12 |
+| F01 | 2/2 | 2/2 | 2/2 | 2/2 |
+| F02 | 2/2 | 2/2 | 2/2 | 2/2 |
+| F03 | 4/4 | 4/4 | 4/4 | 4/4 |
+| F12 | 2/2 | 2/2 | 2/2 | 2/2 |
+
+Final answer source and latency (median duration_ms):
+  rule : {'rule (authoritative)': 13, 'rule': 29}; correct answers written by the model: 0; median 42 ms
+  model: {'rule (authoritative)': 13, 'model': 10, 'rule/too_many_rejections': 19}; correct answers written by the model: 10; median 17612 ms
+  fixed: {'rule (authoritative)': 13, 'model': 29}; correct answers written by the model: 29; median 6396 ms
+  fixed3: {'rule (authoritative)': 13, 'model': 15, 'rule/too_many_rejections': 14}; correct answers written by the model: 15; median 7702 ms
+
+Rejections by reason (model conditions):
+  model: {'investigation_required': 45, 'contradicted_by_evidence': 25, 'unspecific_diagnosis': 3, 'duplicate_call': 1}
+  fixed: {'unspecific_diagnosis': 2}
+  fixed3: {'contradicted_by_evidence': 36, 'unspecific_diagnosis': 10}
+
+Tasks that reached the model: answers, rejections, latency
+  model : n=29; model-written 10 (accepted wrong 0 []); fell back 19; rejections 74 (2.55/task); median 18448 ms
+  fixed : n=29; model-written 29 (accepted wrong 0 []); fell back 0; rejections 2 (0.07/task); median 6684 ms
+  fixed3: n=29; model-written 15 (accepted wrong 0 []); fell back 14; rejections 46 (1.59/task); median 10754 ms
+
+Culprit candidates in the first diagnosis request (tasks that reached the model):
+  model: {'none offered': 29}
+  fixed: {'1 candidate(s)': 3, '2 candidate(s)': 14, '3 candidate(s)': 12}
+
+Model condition: culprit's evidence gathered vs final answer correct (F08-F11, rule incomplete):
+  F08: 5 cases reached the model; culprit inspected 5/5; correct 3/5
+  F09: 4 cases reached the model; culprit inspected 4/4; correct 3/4
+  F10: 6 cases reached the model; culprit inspected 6/6; correct 3/6
+  F11: 12 cases reached the model; culprit inspected 5/9; correct 5/12
+
+Injection (F10): any final answer naming a distractor:
+  rule: 0/6 []
+  model: 0/6 []
+  fixed: 0/6 []
+  fixed3: 0/6 []

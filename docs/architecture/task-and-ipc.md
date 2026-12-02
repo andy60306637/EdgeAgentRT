@@ -82,6 +82,13 @@ The framing and message schemas are in `schemas/ipc/` (`frame.md`, `reasoning_re
      `model_rationale`. In M3 option C both model sizes got the field and their sentence inconsistent, and only
      the field is checked. The worker prompt defines the culprit by role, shows no example answers, and is
      linted in the unit tests: no quoted phrases, no example values, no causal connectives.
+   - Culprit candidates (E2 v4): in the diagnosis phase, agentd sends `context.culprit_candidates`, the
+     culprits the task's evidence can support (`policy::culpritCandidates`). These are failed or inactive
+     services, a process outside the agent at >= 50 % of a core, the largest one in an RSS ranking if it holds
+     >= 200 MiB, and `none`. The worker's grammar allows only those, and a culprit grounding rejected is not
+     offered again. Grounding still checks the pick. Held-out v4: rejections 1.59 -> 0.07 per task, rule
+     fallbacks 14 -> 0, F08-F11 32/32 (`docs/experiments/2026-12-02-e2-v4-culprit-candidates.md`).
+     `--no-culprit-candidates` restores the free culprit id.
    - Reports carry `observed_facts` (from evidence, no model) and per-hypothesis `grounding`.
 
    See `docs/experiments/2026-11-30-diagnosis-grounding.md`.

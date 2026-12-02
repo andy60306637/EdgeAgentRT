@@ -193,5 +193,18 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
     E3's memory savings are corrected (D0 on the dense trace: 30–45 %, not 90 %), and
     `benchmarks/runner/e3_memcost.py` gives the two sound estimates.
 
+- E2 v4, culprit candidates (6c37e11 pre-registration):
+  - In the diagnosis phase, agentd lists the culprits the evidence supports. The worker's grammar allows only
+    those, a rejected culprit is not offered again, and the prompt's culprit rules are rewritten.
+    `--no-culprit-candidates` restores the M3 A' interface.
+  - Held-out v4, fixed workflow:
+    - F08–F11: 32/32 against 29/32;
+    - rejections per task: 0.07 against 1.59;
+    - rule fallbacks: 0 against 14;
+    - median 6.7 s against 10.8 s;
+    - F11 with a hog or nothing wrong: about 10 s against about 19 s;
+    - no accepted wrong answer, no distractor named.
+  - All 5 predictions held. A fixed order over the same candidates would likely have made the same picks;
+    that is the next test.
 ### Fixed
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

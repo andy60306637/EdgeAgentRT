@@ -279,6 +279,13 @@ void testCandidatesAndRule() {
     Json cand = categoryCandidates(event("peer_connection_anomaly"), c1);
     CHECK_EQ(sv(ruleAssessment(event(), cand, c1), "category"), std::string("peer_behaviour"));
     CHECK_EQ(sv(ruleAssessment(event(), cand, c1), "side"), std::string("peer"));
+    // an app_anomaly of a run that began after that reset (another fault earlier in the boot): the
+    // old finding is not evidence about this run (B4 after C1 in the board rehearsal)
+    Json appEv = event();
+    appEv.set("data", Json::object().set("run_start_boot_ms", Json::integer(300000)));
+    CHECK(!offered(categoryCandidates(appEv, c1), "peer_behaviour"));
+    appEv.set("data", Json::object().set("run_start_boot_ms", Json::integer(5000)));
+    CHECK(offered(categoryCandidates(appEv, c1), "peer_behaviour"));
     // no evidence of anything
     CHECK_EQ(pick(arr({logObs("e1", {})})), std::string("unknown/unknown"));
     // the rule's ruled_out cites normal probes only, never the chosen area

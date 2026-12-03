@@ -201,14 +201,33 @@ std::vector<std::string> areasToProbe(const Json* check) {
     return check ? unionAreas(*check) : std::vector<std::string>{};
 }
 
+// For an app_anomaly: when the investigated run started (ms since boot), else -1. A connection
+// finding from before it (another fault earlier in the same boot) is not evidence about this run.
+int64_t runStartBootMs(const Json& event, const Json& observations) {
+    if (sval(event, "type") != "app_anomaly") return -1;
+    if (const Json* d = event.find("data"); d && d->isObject() && d->find("run_start_boot_ms"))
+        return ival(*d, "run_start_boot_ms");
+    for (const Json* o : obsOf(observations, "get_app_log_deviation"))
+        if (dataOf(*o).find("run_start_boot_ms")) return ival(dataOf(*o), "run_start_boot_ms");
+    return -1;
+}
+
+bool beforeRun(const Json& timelineData, const Json& finding, int64_t runStartMs) {
+    if (runStartMs < 0 || sval(timelineData, "time_base") != "boot") return false;
+    const Json* t = finding.find("reset_s");
+    if (!t) t = finding.find("last_s");
+    return t && t->isNumber() && static_cast<int64_t>(t->asDouble() * 1000) < runStartMs;
+}
+
 Json categoryCandidates(const Json& event, const Json& observations) {
     Candidates c;
-    (void)event;
+    const int64_t runStart = runStartBootMs(event, observations);
     // The connection timeline.
     for (const Json* o : obsOf(observations, "get_connection_timeline")) {
         const Json* fs = dataOf(*o).find("findings");
         for (const Json& f : fs && fs->isArray() ? fs->items() : std::vector<Json>{}) {
             const std::string k = sval(f, "kind");
+            if (beforeRun(dataOf(*o), f, runStart)) continue;  // timeline only
             if (k == "stale_connection_reset") {
                 std::string why = "peer " + sval(f, "peer") + " sent " + std::to_string(ival(f, "stale_segments")) +
                                   " segment(s) on a connection this host no longer knew; this host reset it";
@@ -671,7 +690,8 @@ Json rdFacts(const Json& event, const Json& observations) {
                     at(ms(f, "reset_s"), "connection", "this host reset the stale connection", idOf(*o));
                     if (const Json* r = f.find("reconnect"); r && r->isObject())
                         at(ms(*r, "syn_s"), "connection", "the peer opened a new connection", idOf(*o));
-                    summary.push_back("peer " + sval(f, "peer") + " kept using a connection this host no longer knew, until reset");
+                    if (!beforeRun(d, f, runStartBootMs(event, observations)))
+                        summary.push_back("peer " + sval(f, "peer") + " kept using a connection this host no longer knew, until reset");
                 } else if (k == "connection_refused") {
                     at(ms(f, "first_s"), "connection",
                        std::to_string(ival(f, "count")) + " connection(s) from " + sval(f, "peer") + " refused (nothing listening)", idOf(*o));

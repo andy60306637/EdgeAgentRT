@@ -47,7 +47,7 @@ baseline = /var/lib/edgeagent/baselines/edgeagent-simapp.service.json
 interface = sim0                  # what probe_network checks
 ports = 8443                      # service ports: listening check, connection monitor
 storage = /var/lib/edgeagent-simapp
-camera_i2c = 7-0010               # optional: the sensor probe_video checks
+camera_i2c = 9-0010               # optional: the sensor probe_video checks
 poll_s = 5
 ```
 

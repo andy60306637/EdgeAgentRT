@@ -10,6 +10,10 @@ Type=notify
 NotifyAccess=main
 # "+": runs outside the sandbox below, as root, once per device (creates the TLS key).
 ExecStartPre=+/usr/libexec/edgeagent-simapp/tls-init
+# Argus clients connect to /tmp/nvscsock. nvargus-daemon is Type=simple and creates the socket only
+# after probing the camera modules (~5 s after it starts on the Orin Nano, 2026-12-03), so wait up
+# to 15 s; without a camera the app falls back to a test pattern anyway.
+ExecStartPre=-/bin/sh -c '[ -x /usr/sbin/nvargus-daemon ] || exit 0; i=0; while [ ! -S /tmp/nvscsock ] && [ $i -lt 150 ]; do sleep 0.1; i=$((i+1)); done'
 ExecStart=/usr/bin/edgeagent-simapp --config /etc/edgeagent-simapp/app.conf
 WatchdogSec=30s
 Restart=on-failure
@@ -32,7 +36,8 @@ MemoryMax=256M
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
-PrivateTmp=yes
+# No PrivateTmp: libargus reaches nvargus-daemon through /tmp/nvscsock (with PrivateTmp the
+# camera fails with "Connecting to nvargus-daemon failed"). ProtectSystem=strict keeps /tmp read-only.
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes

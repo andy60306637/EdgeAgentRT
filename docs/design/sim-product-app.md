@@ -239,6 +239,8 @@ above, decided while building it:
 1. Peer variants for F14: which intervals *T* match the products you have seen? (Deferred.)
 
 Settled on 2026-12-02: the camera is a Sony **IMX219** on the devkit's **CAM1 connector (CSI-C)**,
-I2C bus 7 address 0x10, `/dev/video0`, sensor-id 0; this setup was proven on this board with an
-earlier image (overlay `tegra234-p3767-camera-p3768-imx219-C.dtbo`). Also settled: release image too; `sim0` dummy interface first; GStreamer with a MIPI IMX
+address 0x10, `/dev/video0`, sensor-id 0; this setup was proven on this board with an
+earlier image (overlay `tegra234-p3767-camera-p3768-imx219-C.dtbo`). On the EdgeAgentRT image
+(2026-12-03) the sensor is on I2C bus 9 (i2c-2 mux channel 1; CAM0 is bus 10), not bus 7 as the
+older notes said. The app needs the Argus socket `/tmp/nvscsock`, so its unit has no `PrivateTmp`. Also settled: release image too; `sim0` dummy interface first; GStreamer with a MIPI IMX
 sensor; C++, log4cplus, multi-threaded.

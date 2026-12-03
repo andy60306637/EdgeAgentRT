@@ -175,6 +175,16 @@ def main():
     check(r.returncode == 0 and "began before" in r.stderr and len(b.get("learned_pids", [])) == 4
           and first_pid not in b.get("learned_pids", []),
           "baseline learn --since leaves out a run that began before the window")
+    # --until: the window ends before this boot's last run (the window view has its first 2 runs)
+    cur_runs_lines = cur
+    with open(f"{d}/window2.jsonl", "w") as f:
+        f.write("".join(l + "\n" for l in prev + cur_runs_lines[: len(cur_runs_lines) // 2]))
+    r = subprocess.run(learn + ["--since", "2026-12-03 14:00", "--until", "2026-12-03 15:00", "--out", f"{d}/until.json"],
+                       env=dict(env, FAKE_JOURNAL_JSON=f"{d}/boots.jsonl", FAKE_JOURNAL_SINCE_JSON=f"{d}/window2.jsonl"),
+                       capture_output=True, text=True)
+    b = json.load(open(f"{d}/until.json")) if r.returncode == 0 else {}
+    check(r.returncode == 0 and 3 <= len(b.get("learned_pids", [])) < 5 and b.get("learned_until") == "2026-12-03 15:00",
+          f"baseline learn --until leaves out runs that began after the window ({len(b.get('learned_pids', []))} runs)")
 
     base = [agentd, "--apps-dir", f"{d}/apps.d", "--systemctl", fake_systemctl, "--journalctl", fake_journalctl]
     worker = f"{sys.executable} -m ai_worker serve --fd 3 --mock"

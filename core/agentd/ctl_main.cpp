@@ -1,16 +1,16 @@
 // edgeagent-ctl: the operator's side of agentd's approvals (ADR-22) and of the log baselines (C1).
 //
-//   edgeagent-ctl baseline learn --unit UNIT [--since TIME] [--runs N] [--out FILE] [--skip-unclean] [--force]
+//   edgeagent-ctl baseline learn --unit UNIT [--since TIME [--until TIME]] [--runs N] [--out FILE] [--skip-unclean] [--force]
 //   edgeagent-ctl baseline show  --unit UNIT [--out FILE]
 //     learn: from this boot's journal, or with --since from every boot since TIME (journalctl
-//     --since syntax; needs the persistent journal), the newest N finished runs of UNIT (default
-//     all, at least 3) that ended cleanly become the baseline; a run that did not (crash, watchdog,
-//     power loss: no clean stop logged) refuses the learning, or with --skip-unclean is left out. Runs right after boot differ from
-//     restarts (clock not yet synchronised, other services starting), so learn from both. Boots are
-//     told apart by _BOOT_ID, not by `-b -K`: on this board every boot's first entries carry the
-//     same early clock (before the RTC module loads), which makes relative boot offsets pick the
-//     wrong boots. The baseline is tied to the
-//     unit's binary (SHA-256). Each learning run must then check as normal against it (else
+//     --since syntax; needs the persistent journal; --until closes the window, and runs that begin
+//     after it are not used), the newest N finished runs of UNIT (default all, at least 3) that
+//     ended cleanly become the baseline; a run that did not (crash, watchdog, power loss: no clean
+//     stop logged) refuses the learning, or with --skip-unclean is left out. Runs right after boot
+//     differ from restarts (clock not yet synchronised, other services starting), so learn from
+//     both. Boots are told apart by _BOOT_ID, not by `-b -K`: on this board every boot's first
+//     entries carry the same early clock (before the RTC module loads), which makes relative boot
+//     offsets pick the wrong boots. The baseline is tied to the unit's binary (SHA-256). Each learning run must then check as normal against it (else
 //     refused, unless --force). Written atomically to
 //     --out, or the unit's `baseline` in --apps-dir (/etc/edgeagentrt/apps.d), or the default path.
 //     agentd's application monitor picks it up on its next poll.
@@ -56,7 +56,7 @@ void usage(const char* prog) {
                  "usage: %s [--socket PATH] [--json] list\n"
                  "       %s [--socket PATH] [--json] approve APPROVAL_ID UNIT [--note TEXT]\n"
                  "       %s [--socket PATH] [--json] deny APPROVAL_ID UNIT [--note TEXT]\n"
-                 "       %s baseline learn --unit UNIT [--since TIME] [--runs N] [--out FILE] [--apps-dir DIR] [--skip-unclean] [--force]\n"
+                 "       %s baseline learn --unit UNIT [--since TIME [--until TIME]] [--runs N] [--out FILE] [--apps-dir DIR] [--skip-unclean] [--force]\n"
                  "       %s baseline show --unit UNIT [--out FILE] [--apps-dir DIR]\n",
                  prog, prog, prog, prog, prog);
 }
@@ -141,7 +141,7 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
     std::string unit, out, appsDir = "/etc/edgeagentrt/apps.d", journalctl = "journalctl", systemctl = "systemctl",
                 procRoot = "/proc";
     size_t want = 0;
-    std::string since;
+    std::string since, until;
     bool force = false, skipUnclean = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -154,6 +154,7 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
         else if (a == "--proc-root") procRoot = val();
         else if (a == "--runs") want = static_cast<size_t>(std::strtoul(val().c_str(), nullptr, 10));
         else if (a == "--since") since = val();
+        else if (a == "--until") until = val();
         else if (a == "--force") force = true;
         else if (a == "--skip-unclean") skipUnclean = true;
     }
@@ -186,6 +187,7 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
     std::vector<std::string> cmd = {journalctl, "-u", unit};
     if (since.empty()) cmd.emplace_back("-b");
     else cmd.insert(cmd.end(), {"--since", since});
+    if (!until.empty()) cmd.insert(cmd.end(), {"--until", until});
     for (const char* x : {"-o", "json", "--no-pager", "-q", "--output-fields=MESSAGE,_PID,__MONOTONIC_TIMESTAMP,_BOOT_ID"})
         cmd.emplace_back(x);
     const auto r = edgeagent::tools::runCapture(cmd, edgeagent::ipc::monotonicMs() + 60000, nullptr, 256u << 20);
@@ -225,10 +227,13 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
             for (auto& run : lb::runsFromJournal(bootLines[i])) runs.push_back(std::move(run));
             continue;
         }
-        int64_t windowFirst = -1;
+        int64_t windowFirst = -1, windowLast = -1;
         for (const auto& run : lb::runsFromJournal(bootLines[i]))
             for (const auto& e : run.entries)
-                if (!e.supervisor && (windowFirst < 0 || e.tMs < windowFirst)) windowFirst = e.tMs;
+                if (!e.supervisor) {
+                    if (windowFirst < 0 || e.tMs < windowFirst) windowFirst = e.tMs;
+                    windowLast = std::max(windowLast, e.tMs);
+                }
         std::vector<std::string> whole = {journalctl, "-u", unit, "-b", bootIds[i]};
         for (const char* x : {"-o", "json", "--no-pager", "-q", "--output-fields=MESSAGE,_PID,__MONOTONIC_TIMESTAMP"})
             whole.emplace_back(x);
@@ -249,6 +254,7 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
                 continue;
             }
             if (first < 0 && run.pid > 0) continue;
+            if (!until.empty() && first > windowLast) continue;  // began after the window
             runs.push_back(std::move(run));
         }
     }
@@ -318,6 +324,7 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
     b.set("learned_pids", std::move(pids));
     b.set("learned_boots", Json::integer(found));
     if (!since.empty()) b.set("learned_since", Json::string(since));
+    if (!until.empty()) b.set("learned_until", Json::string(until));
     const auto slash = out.rfind('/');
     if (slash != std::string::npos && slash > 0) mkdir(out.substr(0, slash).c_str(), 0755);
     const std::string tmp = out + ".tmp";

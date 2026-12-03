@@ -346,18 +346,25 @@ class LlmPlanner:
 
     @staticmethod
     def assessment_schema(base: dict, candidates: list[dict], evidence_ids: list[str],
-                          normal_probe_ids: list[str] | None = None) -> dict:
+                          normal_probes: list[dict] | None = None) -> dict:
         """C1: category and side narrowed to agentd's candidates (one branch per candidate, its sides
-        only), evidence ids to the task's ids. `ruled_out` may cite only probes that came back
-        normal (agentd's grounding rule); with none, it must be empty: the 1.5B model otherwise put
-        the actual cause there, citing the abnormal probe (board rehearsal, 2026-12-04)."""
+        only), evidence ids to the task's ids. `ruled_out` is chosen, not written: each item is one
+        probe that came back normal, with a fixed text naming its area (agentd's grounding rule);
+        with none, it is empty. On the board the 1.5B model kept putting the actual cause into
+        ruled_out, citing the abnormal probe or one of another area (rehearsal, 2026-12-04).
+        normal_probes: [{"evidence_id", "tool", "area"}]."""
         body = copy.deepcopy(base["properties"]["assessment"])
         ids = {"type": "array", "minItems": 1, "maxItems": 4, "items": {"enum": evidence_ids}}
         body["properties"]["most_likely_cause"]["properties"]["evidence_ids"] = ids
-        normal = [i for i in (normal_probe_ids if normal_probe_ids is not None else evidence_ids) if i in evidence_ids]
+        normal = [p for p in (normal_probes or []) if p.get("evidence_id") in evidence_ids]
         if normal:
-            body["properties"]["ruled_out"]["items"]["properties"]["evidence_ids"] = dict(ids, maxItems=2,
-                                                                                         items={"enum": normal})
+            items = [{"type": "object", "additionalProperties": False, "required": ["cause", "evidence_ids"],
+                      "properties": {"cause": {"const": f"{p.get('area') or 'any'}: {p.get('tool')} found it normal"},
+                                     "evidence_ids": {"type": "array", "minItems": 1, "maxItems": 1,
+                                                      "items": {"const": p["evidence_id"]}}}}
+                     for p in normal]
+            body["properties"]["ruled_out"] = {"type": "array", "maxItems": len(normal),
+                                               "items": items[0] if len(items) == 1 else {"oneOf": items}}
         else:
             body["properties"]["ruled_out"] = {"type": "array", "maxItems": 0}
         branches = []
@@ -375,7 +382,8 @@ class LlmPlanner:
         ids = [e.get("evidence_id") for e in (ctx.get("evidence") or []) if isinstance(e.get("evidence_id"), str)]
         if not cands or not ids:
             return worker_error(request, "bad_request", "assessment needs category_candidates and evidence")
-        normal = [e.get("evidence_id") for e in (ctx.get("evidence") or [])
+        normal = [{"evidence_id": e.get("evidence_id"), "tool": e.get("tool"), "area": e.get("area")}
+                  for e in (ctx.get("evidence") or [])
                   if str(e.get("tool", "")).startswith("probe_") and e.get("result") == "normal"
                   and isinstance(e.get("evidence_id"), str)]
         schema = self.assessment_schema(self.assess_schema, cands, ids, normal)

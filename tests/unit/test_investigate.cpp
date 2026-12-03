@@ -305,6 +305,13 @@ void testCheckAssessment() {
     const Json cands = categoryCandidates(event(), b4);
     auto check = [&](const Json& a) { return checkAssessment(a, cands, b4); };
     CHECK(check(goodB4()).ok);
+    {
+        // the worker's fixed ruled_out text (chosen per normal probe, ai_worker/planner.py) is accepted
+        Json fixed = goodB4();
+        fixed.set("ruled_out", arr({Json::object().set("cause", Json::string("network: probe_network found it normal"))
+                                        .set("evidence_ids", arr({Json::string("e3")}))}));
+        CHECK(check(fixed).ok);
+    }
     Json a = goodB4();
     a.set("category", Json::string("peer_behaviour"));
     CHECK(!check(a).ok);  // not offered

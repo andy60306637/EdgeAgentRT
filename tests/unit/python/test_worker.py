@@ -130,14 +130,17 @@ class LlmPlannerTest(unittest.TestCase):
     def test_assessment_ruled_out_only_normal_probes(self):
         cands = [{"category": "network_environment", "sides": ["local_system", "environment"]}]
         ids = ["t-ev1", "t-ev2", "t-ev3"]
-        sch = self.planner.assessment_schema(self.planner.assess_schema, cands, ids, ["t-ev2"])
+        normal = [{"evidence_id": "t-ev2", "tool": "probe_time", "area": "time"}]
+        sch = self.planner.assessment_schema(self.planner.assess_schema, cands, ids, normal)
         ans = {"assessment": {"category": "network_environment", "side": "local_system",
                               "most_likely_cause": {"text": "sim0 is down", "evidence_ids": ["t-ev3"]},
-                              "ruled_out": [{"cause": "time", "evidence_ids": ["t-ev2"]}],
+                              "ruled_out": [{"cause": "time: probe_time found it normal", "evidence_ids": ["t-ev2"]}],
                               "reproduce": "r", "next_checks": ["c"], "confidence": "high"}}
         self.assertEqual(validate(ans, sch), [])
         bad = json.loads(json.dumps(ans))
         bad["assessment"]["ruled_out"] = [{"cause": "sim0 is down", "evidence_ids": ["t-ev3"]}]  # an abnormal probe
+        self.assertNotEqual(validate(bad, sch), [])
+        bad["assessment"]["ruled_out"] = [{"cause": "sim0 is down", "evidence_ids": ["t-ev2"]}]  # own words
         self.assertNotEqual(validate(bad, sch), [])
         none = self.planner.assessment_schema(self.planner.assess_schema, cands, ids, [])
         self.assertNotEqual(validate(ans, none), [])  # no normal probe: nothing can be ruled out

@@ -36,6 +36,7 @@ or acks are merged with a count) and how it ended.
 |---|---|
 | `stale_connection_reset` | a midstream connection whose only answer from this host is RST: the peer sent on a connection this host does not know. Gives the first stale packet, the count, the RST, and the same peer's next SYN (`reconnect`) |
 | `connection_refused` | SYNs answered with RST: nothing listened on the port yet |
+| `late_close` | like `stale_connection_reset`, but the peer's segments before the RST carry its FIN: the host rebooted while the peer was closing, and the peer's retransmitted last data and FIN arrived afterwards. The peer gave the connection up; timeline only, never an event (found on the board 2026-12-03 with a normal peer) |
 | `peer_reset` | the peer aborted an established connection |
 | `local_reset` | this host aborted an established connection (not a stale one) |
 

@@ -674,6 +674,9 @@ Json rdFacts(const Json& event, const Json& observations) {
                 } else if (k == "connection_refused") {
                     at(ms(f, "first_s"), "connection",
                        std::to_string(ival(f, "count")) + " connection(s) from " + sval(f, "peer") + " refused (nothing listening)", idOf(*o));
+                } else if (k == "late_close") {
+                    at(ms(f, "at_s"), "connection",
+                       "peer " + sval(f, "peer") + " finished closing an old connection (its FIN arrived after the restart); reset", idOf(*o));
                 } else if (k == "peer_reset") {
                     at(ms(f, "at_s"), "connection", "peer " + sval(f, "peer") + " aborted the connection", idOf(*o));
                 } else if (k == "local_reset") {

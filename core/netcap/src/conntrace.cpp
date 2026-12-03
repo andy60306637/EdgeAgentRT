@@ -28,6 +28,7 @@ struct Flow {
     int64_t firstInUs = 0;
     int64_t firstOutRstUs = 0;
     size_t inBeforeRst = 0;
+    bool finBeforeRst = false;  // the peer was closing before this host's RST
     size_t synRefused = 0;
     size_t packetsIn = 0, packetsOut = 0;
     uint64_t bytesIn = 0, bytesOut = 0;
@@ -97,6 +98,7 @@ Json traceConnections(const std::vector<Packet>& packets, const TraceOptions& o)
             f.bytesIn += p.payloadLen;
             if (!f.firstInUs) f.firstInUs = p.tsUs;
             if (!f.firstOutRstUs) ++f.inBeforeRst;
+            if (!f.firstOutRstUs && (p.flags & kFin)) f.finBeforeRst = true;
             if (w == "tls_client_hello" && !f.sawHello) {
                 f.sawHello = true;
                 f.helloUs = p.tsUs;
@@ -131,6 +133,19 @@ Json traceConnections(const std::vector<Packet>& packets, const TraceOptions& o)
     for (size_t i = 0; i < flows.size(); ++i) {
         const Flow& f = flows[i];
         if (f.openedBySyn || !f.firstOutRstUs || f.sawOutNonRst || !f.firstInUs) continue;
+        if (f.finBeforeRst) {
+            // The peer's last segments of a connection it was already closing (its FIN, often with
+            // its last request and TLS close_notify), retransmitted until this host was back after
+            // a reboot. The peer gave the connection up; it does not keep using it.
+            Json x = Json::object();
+            x.set("kind", Json::string("late_close"));
+            x.set("peer", Json::string(ipText(f.peerIp)));
+            x.set("peer_port", Json::integer(f.peerPort));
+            x.set("at_s", rel(f.firstInUs));
+            x.set("reset_s", rel(f.firstOutRstUs));
+            findings.push(std::move(x));
+            continue;
+        }
         Json x = Json::object();
         x.set("kind", Json::string("stale_connection_reset"));
         x.set("peer", Json::string(ipText(f.peerIp)));

@@ -5,6 +5,8 @@
 //            answers RST, the peer reconnects from port 50001 with SYN and a TLS ClientHello.
 //   refused: the peer's SYNs arrive before anything listens (RST to SYN), then succeed.
 //   normal:  a full session with FIN.
+//   late close: the host rebooted while the peer was closing; the peer's retransmitted last data
+//            and FIN arrive after the reboot and get RST. Not stale: the peer gave it up.
 
 #include "check.hpp"
 #include "pcap_writer.hpp"
@@ -145,6 +147,23 @@ void refusedThenAccepted() {
     CHECK_EQ(out.find("connections_total")->asInt(), 3);
 }
 
+void lateCloseIsNotStale() {
+    PcapWriter w(1);
+    w.tcp(s(28.127), true, 59910, kAck | kPsh | kFin, kAppData, 103);
+    w.tcp(s(28.1272), false, 59910, kRst);
+    w.tcp(s(21.883), true, 48958, kSyn);  // the peer had already reconnected
+    w.tcp(s(21.8832), false, 48958, kSyn | kAck);
+    TraceOptions o;
+    o.servicePort = 8443;
+    o.bootRealtimeUs = kBoot;
+    const Json out = traceConnections(parsePcap(w.bytes).packets, o);
+    CHECK(findKind(out, "stale_connection_reset") == nullptr);
+    const Json* f = findKind(out, "late_close");
+    CHECK(f != nullptr);
+    if (f) CHECK(f->find("at_s")->asDouble() > 28.12 && f->find("at_s")->asDouble() < 28.13);
+    CHECK(findKind(out, "local_reset") == nullptr);
+}
+
 void otherPortsIgnored() {
     PcapWriter w(1);
     w.tcp(s(1), true, 50000, kSyn);
@@ -162,6 +181,7 @@ int main() {
     staleAfterReboot();
     liveConnectionIsNotStale();
     refusedThenAccepted();
+    lateCloseIsNotStale();
     otherPortsIgnored();
     return edgeagent::test::finish();
 }

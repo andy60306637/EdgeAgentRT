@@ -87,7 +87,8 @@ bool hasWord(const std::string& text, std::initializer_list<const char*> words) 
 }
 
 bool hangWords(const std::string& t) {
-    return hasWord(t, {"stall", "hung", " hang", "stuck", "deadlock", "unresponsive", "not responding", "blocked"});
+    return hasWord(t, {"stall", "hung", " hang", "stuck", "deadlock", "unresponsive", "not responding", "not responded",
+                       "no response", "blocked"});
 }
 
 // A line claiming that something in the system is down or failing (not, say, that a certificate

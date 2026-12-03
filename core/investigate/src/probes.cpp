@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -160,6 +161,24 @@ bool reportsProblem(const std::string& line) {
 
 }  // namespace
 
+namespace {
+std::map<std::string, std::set<std::string>>& extraAreaWords() {
+    static std::map<std::string, std::set<std::string>> words;
+    return words;
+}
+}  // namespace
+
+void addAreaWord(const std::string& area, const std::string& word) {
+    std::string w;
+    for (char c : word) w.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    if (w.empty()) return;
+    extraAreaWords()[area].insert(w);
+    // a log template has the number replaced (sim0 -> sim<n>), so its word is the stem
+    std::string stem = w;
+    while (!stem.empty() && std::isdigit(static_cast<unsigned char>(stem.back()))) stem.pop_back();
+    if (stem.size() >= 2 && stem != w) extraAreaWords()[area].insert(stem);
+}
+
 std::vector<std::string> areasOf(const std::string& text) {
     static const std::set<std::string> network = {
         "network", "interface", "link", "carrier", "ethernet", "peer", "peers", "connection", "connections",
@@ -187,6 +206,8 @@ std::vector<std::string> areasOf(const std::string& text) {
         if (storage.count(w)) add("storage");
         if (video.count(w) || w.rfind("video", 0) == 0) add("video");
         if (memory.count(w)) add("memory");
+        for (const auto& [area, words] : extraAreaWords())
+            if (words.count(w)) add(area.c_str());
     }
     return out;
 }

@@ -63,4 +63,9 @@ Json probeKernelLog(const ProbeEnv& env, const std::string& area, int maxLines, 
 // "video", "memory", "time". Several may match.
 std::vector<std::string> areasOf(const std::string& text);
 
+// Adds a word that marks an area in areasOf, for names only the application's configuration knows
+// (its network interface, e.g. "sim0"; the stem "sim" too, since log templates replace numbers).
+// Call before any thread uses areasOf (agentd does it while loading apps.d).
+void addAreaWord(const std::string& area, const std::string& word);
+
 }  // namespace edgeagent::investigate

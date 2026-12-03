@@ -258,6 +258,34 @@ void countsScaleWithRunLength() {
     CHECK(!hasKind(check(b4, withRss(34, 20, true, 60000)), "value_out_of_range"));  // above the running runs, inside the family
     CHECK(hasKind(check(b4, withRss(35, 20, true, 90000)), "value_out_of_range", "H100"));
 
+    // a library's buffered stdout lines (no log code) land at varying places among the app's init
+    // lines: the app's coded steps stay in the spine
+    auto withLib = [&](int pid, int libAt) {
+        std::vector<std::pair<int64_t, std::string>> l = {
+            {0, "INFO [main] code=I010 - loading config"},
+            {100, "INFO [init] code=I039 - camera ok"},
+            {200, "INFO [init] code=I040 - waiting for an address"},
+            {300, "INFO [init] code=I049 - address ok"},
+            {400, "INFO [init] code=I099 - ready"},
+        };
+        l.insert(l.begin() + libAt, {static_cast<int64_t>(libAt * 100 - 50), "GST_ARGUS: Available Sensor modes :"});
+        l.insert(l.begin() + libAt + 1, {static_cast<int64_t>(libAt * 100 - 40), "GST_ARGUS: Running with following settings:"});
+        return makeRun(pid, l);
+    };
+    auto withModes = [&](int pid, int libAt) {
+        Run r = withLib(pid, libAt);
+        for (int m = 0; m < 5; ++m)  // a burst at start, 3+ per run but not a routine
+            r.entries.push_back(Entry{r.startMs + 90 + m, pid, false, "GST_ARGUS: 3280 x 2464 FR = 21 fps"});
+        for (int h = 1; h <= 4; ++h) r.entries.push_back(Entry{r.startMs + 1000 * h, pid, false, "INFO [health] code=H100 - heartbeat"});
+        std::stable_sort(r.entries.begin(), r.entries.end(), [](const Entry& x, const Entry& y) { return x.tMs < y.tMs; });
+        return r;
+    };
+    const auto b5 = learn({withModes(41, 1), withModes(42, 3), withModes(43, 5)}).baseline;
+    std::string spine5;
+    for (const Json& st : b5.find("spine")->items()) spine5 += *st.findString("template") + "|";
+    for (const char* code : {"I010", "I039", "I040", "I049", "I099"}) CHECK(spine5.find(code) != std::string::npos);
+    CHECK(spine5.find("GST_ARGUS") == std::string::npos);  // the app has coded lines: library lines stay out
+
     // the shutdown step comes after the routine began (untimed): a run in progress long past the
     // learned runs' length has not "stopped"; a finished run without it has
     auto withEnd = [&](int pid, int seconds) {

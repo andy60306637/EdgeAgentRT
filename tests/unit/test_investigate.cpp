@@ -119,6 +119,12 @@ void testAreas() {
     CHECK(has("ERROR code=E025 - low space on the data volume", "storage"));
     CHECK(has("rss_kib", "memory"));
     CHECK(areasOf("INFO code=I090 - ready").empty());
+    // the app's interface, from apps.d: "sim<n> is down" (the template) is about the network
+    CHECK(areasOf("WARN [init] simapp.init code=W041 - sim<n> is down, retry <n>").empty());
+    addAreaWord("network", "sim0");
+    CHECK(areasOf("WARN [init] simapp.init code=W041 - sim<n> is down, retry <n>") == std::vector<std::string>{"network"});
+    CHECK(areasOf("WARN [init] simapp.init code=W041 - sim0 is down, retry 1") == std::vector<std::string>{"network"});
+    CHECK(areasOf("INFO [main] simapp.main code=I000 - starting").empty());  // "simapp" is not "sim"
     // a deviation's area: a value by its key, a stopped step by the step before it too
     CHECK(deviationAreas(dev("rate_out_of_range", "heartbeat uptime_s=<n> fps=<n> rss_kib=<n>", "", "rss_kib")) ==
           std::vector<std::string>{"memory"});
@@ -218,6 +224,10 @@ void testCandidatesAndRule() {
                    obs("e3", "probe_video", probe("normal"))});
     CHECK_EQ(pick(a2), std::string("app_hang/local_app"));
     CHECK(!offered(categoryCandidates(event(), a2), "misleading_log"));
+    // A2 before the watchdog acts: the app's own line (board wording, 2026-12-04)
+    Json a2early = arr({logObs("e1", {dev("novel", "ERROR [health] simapp.health code=H190 - thread video has not responded for <n> s", "error")}),
+                        obs("e3", "probe_video", probe("normal"))});
+    CHECK_EQ(pick(a2early), std::string("app_hang/local_app"));
     // A3: leak
     Json a3 = arr({logObs("e1", {dev("rate_out_of_range", "INFO code=H100 - heartbeat uptime_s=<n> fps=<n> rss_kib=<n>", "", "rss_kib")})});
     CHECK_EQ(pick(a3), std::string("resource_pressure/local_app"));
@@ -546,6 +556,10 @@ void testRunnerPeer() {
     const Json* a = rep.find("rd_report")->find("assessment");
     CHECK_EQ(*a->findString("category"), std::string("peer_behaviour"));
     CHECK_EQ(*a->find("grounding")->findString("status"), std::string("accepted"));
+    // the first, rejected answer stays in the report with why (for the evaluation and for R&D)
+    const Json* att = a->find("grounding")->find("rejected_attempts");
+    CHECK(att && att->items().size() == 1 && *att->items()[0].findString("reason") == "grounding" &&
+          att->items()[0].find("assessment") != nullptr);
     CHECK(rep.find("rd_report")->find("rule_assessment") != nullptr);
     // the request carries the compact evidence and the candidates, not the raw capture
     const Json* ctx = ch.requests[0].find("context");

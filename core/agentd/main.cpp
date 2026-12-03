@@ -69,6 +69,7 @@
 #include <string>
 
 #include "edgeagent/investigate/appconf.hpp"
+#include "edgeagent/investigate/probes.hpp"
 #include "edgeagent/investigate/applog.hpp"
 #include "edgeagent/ipc/frame.hpp"
 #include "edgeagent/json.hpp"
@@ -350,6 +351,8 @@ int main(int argc, char** argv) {
         auto inv = std::make_shared<edgeagent::scheduler::InvestigationConfig>();
         std::vector<std::string> errors;
         for (auto& c : edgeagent::investigate::loadAppConfigs(appsDir, errors)) {
+            // a log line naming the app's interface (sim0 is down) is about the network
+            if (!c.interface.empty()) edgeagent::investigate::addAreaWord("network", c.interface);
             edgeagent::scheduler::InvestigatedApp app;
             if (opt.daemon) app.log = std::make_shared<edgeagent::investigate::AppLog>(c.unit, d.agent.journalctl);
             app.config = std::move(c);

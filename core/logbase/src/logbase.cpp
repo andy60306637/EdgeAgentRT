@@ -188,15 +188,22 @@ std::vector<Seen> templatesOf(const Run& run) {
 }
 
 // Longest subsequence of `order` that is increasing in `pos` (O(n^2), n is small).
+// The heaviest subsequence of `order` that is also in order in `pos`. A line with a log code (the
+// app's own structured log) weighs far more than one without: a library writing to stdout through
+// a buffer (libargus's "GST_ARGUS:" lines) lands at varying places among the app's lines, and must
+// not push the app's own init steps out of the spine.
 std::vector<std::string> consistent(const std::vector<std::string>& order, const std::map<std::string, size_t>& pos) {
     const size_t n = order.size();
-    std::vector<size_t> len(n, 1), prev(n, n);
-    for (size_t i = 0; i < n; ++i)
+    auto weight = [&](size_t i) -> size_t { return familyOf(order[i]).rfind("code ", 0) == 0 ? 1000 : 1; };
+    std::vector<size_t> len(n), prev(n, n);
+    for (size_t i = 0; i < n; ++i) {
+        len[i] = weight(i);
         for (size_t j = 0; j < i; ++j)
-            if (pos.at(order[j]) < pos.at(order[i]) && len[j] + 1 > len[i]) {
-                len[i] = len[j] + 1;
+            if (pos.at(order[j]) < pos.at(order[i]) && len[j] + weight(i) > len[i]) {
+                len[i] = len[j] + weight(i);
                 prev[i] = j;
             }
+    }
     size_t best = 0;
     for (size_t i = 1; i < n; ++i)
         if (len[i] > len[best]) best = i;
@@ -371,9 +378,21 @@ LearnResult learn(const std::vector<Run>& runs, const LearnOptions& o) {
             c.resize(seqs.size(), 0);
             ++c[k];
         }
+    // A routine also repeats over time: lines written in one burst (a library listing the camera's
+    // five sensor modes at start) are 3+ per run too, but their median interval is ~0.
+    std::map<std::string, std::vector<double>> famIntervals;
+    for (const auto& seq : seqs) {
+        std::map<std::string, int64_t> last;
+        for (const Seen& sn : seq) {
+            const std::string f = familyOf(sn.tmpl);
+            if (auto it = last.find(f); it != last.end()) famIntervals[f].push_back(static_cast<double>(sn.tMs - it->second));
+            last[f] = sn.tMs;
+        }
+    }
     std::set<std::string> routineFamilies;
     for (const auto& [f, c] : famCounts)
-        if (std::all_of(c.begin(), c.end(), [](size_t x) { return x >= 3; })) routineFamilies.insert(f);
+        if (std::all_of(c.begin(), c.end(), [](size_t x) { return x >= 3; }) && stats(famIntervals[f]).med >= 500)
+            routineFamilies.insert(f);
     std::set<std::string> repeated;
     for (const auto& [t, c] : counts)
         if (routineFamilies.count(familyOf(t))) repeated.insert(t);
@@ -388,6 +407,19 @@ LearnResult learn(const std::vector<Run>& runs, const LearnOptions& o) {
         std::map<std::string, size_t> pos;
         for (size_t i = 0; i < seqs[k].size(); ++i) pos.emplace(seqs[k][i].tmpl, i);
         spine = consistent(spine, pos);
+    }
+    // When the app writes coded lines, only those and the service manager's lines make the spine: a
+    // library writing to stdout through a buffer (libargus) lands at varying places, so its lines
+    // would give false order and timing deviations. They stay in the vocabulary.
+    {
+        const bool coded = std::any_of(spine.begin(), spine.end(),
+                                       [](const std::string& t) { return familyOf(t).rfind("code ", 0) == 0; });
+        if (coded) {
+            std::vector<std::string> kept;
+            for (const auto& t : spine)
+                if (familyOf(t).rfind("code ", 0) == 0 || t.rfind("[supervisor]", 0) == 0) kept.push_back(t);
+            spine = std::move(kept);
+        }
     }
     // A line once per run in the steady state (with routine lines before and after it in every run),
     // such as a benign warning that a fixed seed makes appear once, is neither init nor shutdown:

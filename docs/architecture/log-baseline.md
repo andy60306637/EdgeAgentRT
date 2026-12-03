@@ -39,11 +39,11 @@ of a raw log that does not fit a 4K context.
 
 | Part | What |
 |---|---|
-| spine | templates seen exactly once in every run, in a consistent order: the init sequence, with the time between steps. Only steps before the app settles into its routine are timed |
+| spine | templates seen exactly once in every run, in a consistent order: the init sequence, with the time between steps. Only steps before the app settles into its routine are timed. When the app writes log codes, only coded lines and the service manager's lines are steps (a library's buffered stdout lands at varying places); a line once per run inside the steady state is not a step |
 | vocabulary | every template, its level, its count range per run and its highest count per minute of run |
 | values | per template and key, the level range, for keys that go up and down (fps) |
 | rates | for keys that only rise within a run (uptime, frame and request counters, a resident size that only grows), the rate range per second; their level depends on run length |
-| periodic | lines repeated (3+ times) in every run, with their interval; lines that share a log code (`code=H100`) count as one family, so a heartbeat whose text names the state is still periodic; values and rates are learned per family too |
+| periodic | lines repeated (3+ times, median interval at least 500 ms: not a burst) in every run, with their interval; lines that share a log code (`code=H100`) count as one family, so a heartbeat whose text names the state is still periodic; values and rates are learned per family too |
 
 **Check** (one run, finished or in progress with `--now`):
 

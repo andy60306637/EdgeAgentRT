@@ -234,6 +234,7 @@ Json InvestigationRunner::run(const Json& event, const std::string& taskId) {
     std::string fallback;
     Json grounding = Json::object();
     Json lastRejection;
+    Json attempts = Json::array();  // every model answer that was not used, with why
     uint32_t exchanges = 0;
     if (!config_.modelAssesses) {
         fallback = "rule_configured";
@@ -289,12 +290,14 @@ Json InvestigationRunner::run(const Json& event, const std::string& taskId) {
             const std::string* code = ex.reply.findString("code");
             const std::string* msg = ex.reply.findString("message");
             lastRejection = Json::object().set("reason", str("worker_error")).set("detail", str(msg ? *msg : ""));
+            attempts.push(lastRejection);
             if (code && *code == "invalid_model_output" && attempt == 0) continue;
             fallback = "worker_error";
             break;
         }
         if (!rtype || *rtype != "assessment" || !ex.reply.find("assessment")) {
             lastRejection = Json::object().set("reason", str("unexpected_reply")).set("detail", str("expected an assessment"));
+            attempts.push(lastRejection);
             continue;
         }
         investigate::AssessmentCheck chk = investigate::checkAssessment(*ex.reply.find("assessment"), candidates, observations);
@@ -307,12 +310,17 @@ Json InvestigationRunner::run(const Json& event, const std::string& taskId) {
             break;
         }
         lastRejection = Json::object().set("reason", str("grounding")).set("detail", str(chk.reason));
+        Json a = lastRejection;
+        a.set("checks", chk.checks);
+        if (const Json* asg = ex.reply.find("assessment")) a.set("assessment", *asg);
+        attempts.push(std::move(a));
     }
     if (assessment.isNull()) {
         if (fallback.empty()) fallback = "rejected";
         assessment = rule;
         grounding = Json::object().set("status", str("rule"));
     }
+    if (!attempts.items().empty()) grounding.set("rejected_attempts", std::move(attempts));
     assessment.set("source", str(source));
     assessment.set("grounding", grounding);
 

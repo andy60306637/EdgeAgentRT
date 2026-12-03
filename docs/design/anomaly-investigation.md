@@ -87,7 +87,7 @@ them `0640`.
 ## Baseline command
 
 ```
-edgeagent-ctl baseline learn --unit edgeagent-simapp.service [--runs N] [--exclude-last]
+edgeagent-ctl baseline learn --unit edgeagent-simapp.service [--boots B] [--runs N] [--force]
 edgeagent-ctl baseline show  --unit edgeagent-simapp.service
 ```
 
@@ -96,8 +96,11 @@ journal, at least 3), checks that each of them reached the end of init and ended
 otherwise, listing the run), records the binary hash, and writes the baseline atomically. The
 monitor picks up a new baseline file on its next poll.
 
-`learn` is meant for a test rig or an operator, after normal runs. With the volatile journal of
-the current image the runs must be from the current boot; the rebuilt image keeps the journal.
+`learn` is meant for a test rig or an operator, after normal runs. `--boots B` reads the newest
+`B` boots (default 1, the current boot; earlier boots need the persistent journal, in the image
+since 2026-12-03). The runs should cover the normal variation the monitor will see, or it reports
+it as a deviation: runs right after boot (clock not yet synchronised) and restarts, and runs with
+and without the peer at the intervals in use. The newest run is skipped while it is still going.
 
 ## Tools (only for the two new event types)
 

@@ -141,18 +141,26 @@ def main():
     check(r.returncode == 0 and os.path.exists(f"{d}/baseline.json"), "baseline learned from the 4 newest normal runs")
     r = subprocess.run([ctl, "baseline", "show", "--unit", UNIT, "--apps-dir", f"{d}/apps.d"], env=env, capture_output=True, text=True)
     check(r.returncode == 0 and simapp in r.stdout, "baseline show names the binary")
-    # --boots: this boot = the 4 normal runs after the crash, the boot before = the seed-1 run;
-    # a third boot is not in the journal (noted, not an error).
-    with open(f"{d}/boot0.json", "w") as f:
-        f.write("".join(l + "\n" for l in open(journal.path).read().splitlines()[after_crash:]))
-    shutil.copy(f"{d}/prev-boot.json", f"{d}/boot0.json.boot-1")
-    r = subprocess.run(learn + ["--boots", "3", "--out", f"{d}/boots.json"],
-                       env=dict(env, FAKE_JOURNAL_JSON=f"{d}/boot0.json"), capture_output=True, text=True)
+    # --since: an earlier boot (the seed-1 run) and this boot (the 4 normal runs after the crash),
+    # told apart by _BOOT_ID.
+    def tagged(lines, boot):
+        out = []
+        for l in lines:
+            j = json.loads(l)
+            j["_BOOT_ID"] = boot
+            out.append(json.dumps(j))
+        return out
+    prev = tagged(open(f"{d}/prev-boot.json").read().splitlines(), "b" * 32)
+    cur = tagged(open(journal.path).read().splitlines()[after_crash:], "c" * 32)
+    with open(f"{d}/boots.jsonl", "w") as f:
+        f.write("".join(l + "\n" for l in prev + cur))
+    r = subprocess.run(learn + ["--since", "2026-12-03 14:00", "--out", f"{d}/boots.json"],
+                       env=dict(env, FAKE_JOURNAL_JSON=f"{d}/boots.jsonl"), capture_output=True, text=True)
     print(r.stdout.strip() or r.stderr.strip())
     b = json.load(open(f"{d}/boots.json")) if r.returncode == 0 else {}
-    check(r.returncode == 0 and "2 of 3 boot(s)" in r.stderr and b.get("learned_boots") == 2
-          and len(b.get("learned_pids", [])) == 5 and b["learned_pids"][0] == first_pid,
-          "baseline learn --boots joins an earlier boot's run to this boot's runs")
+    check(r.returncode == 0 and b.get("learned_boots") == 2 and len(b.get("learned_pids", [])) == 5
+          and b["learned_pids"][0] == first_pid and b.get("learned_since") == "2026-12-03 14:00",
+          "baseline learn --since joins runs of two boots, split by _BOOT_ID")
 
     base = [agentd, "--apps-dir", f"{d}/apps.d", "--systemctl", fake_systemctl, "--journalctl", fake_journalctl]
     worker = f"{sys.executable} -m ai_worker serve --fd 3 --mock"

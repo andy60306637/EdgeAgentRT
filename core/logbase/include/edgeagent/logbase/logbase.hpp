@@ -10,7 +10,8 @@
 // A baseline, learned from known-good runs, holds:
 //   spine       templates seen exactly once in every run, in the same order (the init sequence),
 //               with the time between consecutive steps (min, median, max);
-//   vocabulary  every template seen, with how many runs had it and its count range per run;
+//   vocabulary  every template seen, with how many runs had it, its count range per run and its
+//               highest count per minute of run;
 //   values      per template and key, the numeric range; keys that only ever rise within a run
 //               (uptime, frame or request counters, a growing resident size) get a rate range
 //               per second instead, since their level depends on how long a run was;
@@ -18,7 +19,8 @@
 //
 // A check reports for one run: spine steps missing or stopped (not if the run is still young), out
 // of order, or slow (only steps before the app settles into its periodic routine are timed);
-// templates never seen; counts above the learned range (not for routine lines); values or rates out
+// templates never seen; counts above the learned range (not for routine lines; the range grows with
+// the run's length at the learned count per minute); values or rates out
 // of range; periodic lines that stopped. It works on a finished run and on one still in progress (`nowMs`).
 
 #include "edgeagent/json.hpp"

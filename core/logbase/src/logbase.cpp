@@ -448,6 +448,19 @@ LearnResult learn(const std::vector<Run>& runs, const LearnOptions& o) {
             last[s.tmpl] = s.tMs;
         }
     }
+    // Per template, the highest count per minute of run: a line that is not in every run (so not
+    // "periodic"), such as a heartbeat whose text names a state, still grows with run length.
+    // Runs shorter than kMinRateMs count as that long, so one line in a short run is no high rate.
+    constexpr int64_t kMinRateMs = 10000;
+    std::map<std::string, double> perMin;
+    for (size_t k = 0; k < seqs.size(); ++k) {
+        const int64_t dur = std::max<int64_t>(seqs[k].empty() ? 0 : seqs[k].back().tMs, kMinRateMs);
+        std::map<std::string, size_t> n;
+        for (const Seen& sn : seqs[k]) ++n[sn.tmpl];
+        for (const auto& [t, x] : n) {
+            perMin[t] = std::max(perMin[t], static_cast<double>(x) * 60000.0 / static_cast<double>(dur));
+        }
+    }
     Json vocab = Json::array();
     Json periodic = Json::array();
     for (const auto& [t, c] : counts) {
@@ -459,6 +472,7 @@ LearnResult learn(const std::vector<Run>& runs, const LearnOptions& o) {
         cr.push(Json::integer(static_cast<int64_t>(*std::min_element(c.begin(), c.end()))));
         cr.push(Json::integer(static_cast<int64_t>(*std::max_element(c.begin(), c.end()))));
         j.set("count", std::move(cr));
+        j.set("count_per_min", Json::number(perMin[t], 3));
         if (auto it = values.find(t); it != values.end()) {
             Json vj = Json::object();
             for (const auto& [k, v] : it->second) {
@@ -689,7 +703,9 @@ Json check(const Json& baseline, const Run& run, const CheckOptions& o) {
         note(x.t);
     }
 
-    // counts above the learned range (not for routine lines: their count grows with run length)
+    // counts above the learned range (not for routine lines: their count grows with run length).
+    // The range is the larger of the learned maximum and the learned count per minute over this
+    // run's length (at least 10 s), so a long run is not "high" just for being long; a burst is.
     std::set<std::string> routine;
     if (const Json* per = baseline.find("periodic"))
         for (const Json& p : per->items()) routine.insert(*p.findString("template"));
@@ -699,7 +715,11 @@ Json check(const Json& baseline, const Run& run, const CheckOptions& o) {
     for (const auto& [t, n] : count) {
         const auto it = vocab.find(t);
         if (it == vocab.end() || routine.count(t)) continue;
-        const int64_t hi = it->second->find("count")->items()[1].asInt();
+        int64_t hi = it->second->find("count")->items()[1].asInt();
+        if (const Json* pm = it->second->find("count_per_min")) {
+            const double expected = pm->asDouble() * static_cast<double>(std::max<int64_t>(endMs, 10000)) / 60000.0;
+            hi = std::max(hi, static_cast<int64_t>(std::ceil(expected)));
+        }
         if (static_cast<int64_t>(n) > hi * 2 && static_cast<int64_t>(n) - hi >= 2) {
             Json d = Json::object();
             d.set("kind", Json::string("count_high"));

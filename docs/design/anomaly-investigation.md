@@ -87,7 +87,7 @@ them `0640`.
 ## Baseline command
 
 ```
-edgeagent-ctl baseline learn --unit edgeagent-simapp.service [--boots B] [--runs N] [--force]
+edgeagent-ctl baseline learn --unit edgeagent-simapp.service [--since TIME] [--runs N] [--force]
 edgeagent-ctl baseline show  --unit edgeagent-simapp.service
 ```
 
@@ -96,11 +96,14 @@ journal, at least 3), checks that each of them reached the end of init and ended
 otherwise, listing the run), records the binary hash, and writes the baseline atomically. The
 monitor picks up a new baseline file on its next poll.
 
-`learn` is meant for a test rig or an operator, after normal runs. `--boots B` reads the newest
-`B` boots (default 1, the current boot; earlier boots need the persistent journal, in the image
-since 2026-12-03). The runs should cover the normal variation the monitor will see, or it reports
-it as a deviation: runs right after boot (clock not yet synchronised) and restarts, and runs with
-and without the peer at the intervals in use. The newest run is skipped while it is still going.
+`learn` is meant for a test rig or an operator, after normal runs. Without `--since` it reads the
+current boot; `--since TIME` reads every boot since then (the persistent journal is in the image
+since 2026-12-03), grouping lines by `_BOOT_ID`. Relative boot offsets (`-b -1`) are not used: on
+this board each boot's first entries carry the same early clock (systemd sets it to the build time
+until the RTC module loads at ~7.6 s), so offsets can select the wrong boots. The runs should
+cover the normal variation the monitor will see, or it reports it as a deviation: runs right
+after boot (clock not yet synchronised) and restarts, and runs with and without the peer at the
+intervals in use. The newest run is skipped while it is still going.
 
 ## Tools (only for the two new event types)
 

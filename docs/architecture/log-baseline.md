@@ -40,7 +40,7 @@ of a raw log that does not fit a 4K context.
 | Part | What |
 |---|---|
 | spine | templates seen exactly once in every run, in a consistent order: the init sequence, with the time between steps. Only steps before the app settles into its routine are timed |
-| vocabulary | every template, its level, and its count range per run |
+| vocabulary | every template, its level, its count range per run and its highest count per minute of run |
 | values | per template and key, the level range, for keys that go up and down (fps) |
 | rates | for keys that only rise within a run (uptime, frame and request counters, a resident size that only grows), the rate range per second; their level depends on run length |
 | periodic | templates repeated in every run, with their interval |
@@ -54,7 +54,7 @@ of a raw log that does not fit a 4K context.
 | `spine_order` | steps out of order |
 | `spine_slow` | a timed step took longer than its learned maximum × 1.5 + 500 ms |
 | `novel` | a template never seen in the normal runs; errors, warnings and systemd lines first |
-| `count_high` | a known line far more often than ever before (not routine lines) |
+| `count_high` | a known line far more often than ever before (not routine lines); "before" scales with the run's length at the learned count per minute, so a long run is not high just for being long (a heartbeat whose text names a state is not in every run, hence not routine) |
 | `value_out_of_range`, `rate_out_of_range` | a value or a rate outside its learned range, with a margin |
 | `periodic_stopped` | a routine line (the heartbeat) stopped |
 

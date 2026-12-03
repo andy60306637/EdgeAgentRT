@@ -188,10 +188,32 @@ void splitsJournalRuns() {
 
 }  // namespace
 
+// A line that is not in every run (so not "periodic") but repeats with run length, like a heartbeat
+// whose text names a state: a long run is not "count_high"; a burst in a short run still is.
+void countsScaleWithRunLength() {
+    auto run = [](int pid, int seconds, bool running) {
+        std::vector<std::pair<int64_t, std::string>> l = {
+            {0, "INFO [main] code=I010 - loading config (step 1/9)"},
+            {300, "INFO [init] code=I099 - ready in 300 ms"},
+        };
+        for (int i = 1; i <= seconds; ++i)
+            l.push_back({1000 * i, std::string("INFO [health] code=H100 - heartbeat state=") + (running ? "running" : "degraded")});
+        return makeRun(pid, l);
+    };
+    const auto b = learn({run(1, 20, true), run(2, 20, false), run(3, 20, true), run(4, 5, false)}).baseline;
+    CHECK(b.find("periodic")->items().empty());  // neither state is in every run
+    CHECK(!hasKind(check(b, run(5, 600, true)), "count_high"));  // 10 min at the learned rate
+    Run burst = run(6, 20, true);
+    for (int i = 0; i < 200; ++i)
+        burst.entries.push_back(Entry{burst.startMs + 5000 + i, 6, false, "INFO [health] code=H100 - heartbeat state=running"});
+    CHECK(hasKind(check(b, burst), "count_high", "state=running"));
+}
+
 int main() {
     normalizes();
     learnsSpineAndRanges();
     detectsDeviations();
+    countsScaleWithRunLength();
     splitsJournalRuns();
     return edgeagent::test::finish();
 }

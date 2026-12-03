@@ -2,8 +2,7 @@
 """Test stand-in for journalctl as agentd's investigation uses it (C1).
 
   journalctl -u UNIT -b -o json ... (-n N | --after-cursor=C)   lines of $FAKE_JOURNAL_JSON
-  journalctl -u UNIT -b -K -o json ...                           lines of $FAKE_JOURNAL_JSON.boot-K
-                                                                 (exit 1 if there is no such file)
+  journalctl -u UNIT --since T -o json ...                       lines of $FAKE_JOURNAL_JSON (T ignored)
   journalctl -k -b -o short-monotonic ...                        $FAKE_KERNEL_LOG (if any)
 
 Lines in $FAKE_JOURNAL_JSON are journal JSON objects with __CURSOR.
@@ -20,12 +19,6 @@ if "-k" in args:
     sys.exit(0)
 lines = []
 path = os.environ.get("FAKE_JOURNAL_JSON", "")
-b = args.index("-b") if "-b" in args else -1
-if 0 <= b < len(args) - 1 and args[b + 1].startswith("-") and args[b + 1][1:].isdigit():
-    path = f"{path}.boot-{args[b + 1][1:]}"
-    if not os.path.exists(path):
-        sys.stderr.write("Data from the specified boot is not available\n")
-        sys.exit(1)
 if path and os.path.exists(path):
     lines = [l for l in open(path).read().splitlines() if l.strip()]
 after = next((a.split("=", 1)[1] for a in args if a.startswith("--after-cursor=")), None)

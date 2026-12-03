@@ -1,11 +1,14 @@
 // edgeagent-ctl: the operator's side of agentd's approvals (ADR-22) and of the log baselines (C1).
 //
-//   edgeagent-ctl baseline learn --unit UNIT [--boots B] [--runs N] [--out FILE] [--force]
+//   edgeagent-ctl baseline learn --unit UNIT [--since TIME] [--runs N] [--out FILE] [--force]
 //   edgeagent-ctl baseline show  --unit UNIT [--out FILE]
-//     learn: from the journal of the newest B boots (default 1: this boot only; needs the persistent
-//     journal for more), the newest N finished runs of UNIT (default all, at least 3) that ended
-//     cleanly become the baseline. Runs right after boot differ from restarts (clock not yet
-//     synchronised, other services starting), so learn from both. The baseline is tied to the
+//     learn: from this boot's journal, or with --since from every boot since TIME (journalctl
+//     --since syntax; needs the persistent journal), the newest N finished runs of UNIT (default
+//     all, at least 3) that ended cleanly become the baseline. Runs right after boot differ from
+//     restarts (clock not yet synchronised, other services starting), so learn from both. Boots are
+//     told apart by _BOOT_ID, not by `-b -K`: on this board every boot's first entries carry the
+//     same early clock (before the RTC module loads), which makes relative boot offsets pick the
+//     wrong boots. The baseline is tied to the
 //     unit's binary (SHA-256). Each learning run must then check as normal against it (else
 //     refused, unless --force). Written atomically to
 //     --out, or the unit's `baseline` in --apps-dir (/etc/edgeagentrt/apps.d), or the default path.
@@ -52,7 +55,7 @@ void usage(const char* prog) {
                  "usage: %s [--socket PATH] [--json] list\n"
                  "       %s [--socket PATH] [--json] approve APPROVAL_ID UNIT [--note TEXT]\n"
                  "       %s [--socket PATH] [--json] deny APPROVAL_ID UNIT [--note TEXT]\n"
-                 "       %s baseline learn --unit UNIT [--boots B] [--runs N] [--out FILE] [--apps-dir DIR] [--force]\n"
+                 "       %s baseline learn --unit UNIT [--since TIME] [--runs N] [--out FILE] [--apps-dir DIR] [--force]\n"
                  "       %s baseline show --unit UNIT [--out FILE] [--apps-dir DIR]\n",
                  prog, prog, prog, prog, prog);
 }
@@ -131,7 +134,7 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
     std::string unit, out, appsDir = "/etc/edgeagentrt/apps.d", journalctl = "journalctl", systemctl = "systemctl",
                 procRoot = "/proc";
     size_t want = 0;
-    long boots = 1;
+    std::string since;
     bool force = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -143,10 +146,10 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
         else if (a == "--systemctl") systemctl = val();
         else if (a == "--proc-root") procRoot = val();
         else if (a == "--runs") want = static_cast<size_t>(std::strtoul(val().c_str(), nullptr, 10));
-        else if (a == "--boots") boots = std::strtol(val().c_str(), nullptr, 10);
+        else if (a == "--since") since = val();
         else if (a == "--force") force = true;
     }
-    if (unit.empty() || args.size() != 2 || boots < 1 || boots > 100) {
+    if (unit.empty() || args.size() != 2) {
         usage(argv[0]);
         return 2;
     }
@@ -172,28 +175,43 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
         usage(argv[0]);
         return 2;
     }
-    // Oldest boot first, so the runs stay in time order. Monotonic times restart at each boot; the
-    // baseline only uses times within a run.
-    std::vector<lb::Run> runs;
-    long found = 0;
-    for (long k = boots - 1; k >= 0; --k) {
-        std::vector<std::string> cmd = {journalctl, "-u", unit, "-b"};
-        if (k > 0) cmd.push_back("-" + std::to_string(k));
-        for (const char* x : {"-o", "json", "--no-pager", "-q", "--output-fields=MESSAGE,_PID,__MONOTONIC_TIMESTAMP"})
-            cmd.emplace_back(x);
-        const auto r = edgeagent::tools::runCapture(cmd, edgeagent::ipc::monotonicMs() + 60000, nullptr, 256u << 20);
-        if (!r.exited || r.exit_code != 0) {
-            if (k == 0) {
-                std::fprintf(stderr, "edgeagent-ctl: journalctl failed\n");
-                return 1;
-            }
-            continue;  // that boot is not in the journal (volatile journal, or rotated away)
-        }
-        ++found;
-        for (auto& run : lb::runsFromJournal(r.out)) runs.push_back(std::move(run));
+    std::vector<std::string> cmd = {journalctl, "-u", unit};
+    if (since.empty()) cmd.emplace_back("-b");
+    else cmd.insert(cmd.end(), {"--since", since});
+    for (const char* x : {"-o", "json", "--no-pager", "-q", "--output-fields=MESSAGE,_PID,__MONOTONIC_TIMESTAMP,_BOOT_ID"})
+        cmd.emplace_back(x);
+    const auto r = edgeagent::tools::runCapture(cmd, edgeagent::ipc::monotonicMs() + 60000, nullptr, 256u << 20);
+    if (!r.exited || r.exit_code != 0) {
+        std::fprintf(stderr, "edgeagent-ctl: journalctl failed\n");
+        return 1;
     }
-    if (found < boots)
-        std::fprintf(stderr, "edgeagent-ctl: note: %ld of %ld boot(s) are in the journal\n", found, boots);
+    // Lines grouped by boot (in order of first appearance), then split into runs per boot:
+    // monotonic times restart at each boot and PIDs can repeat across boots.
+    std::vector<std::string> bootIds;
+    std::vector<std::string> bootLines;
+    {
+        std::istringstream in(r.out);
+        std::string line;
+        while (std::getline(in, line)) {
+            if (line.empty()) continue;
+            const auto p = edgeagent::parseJson(line);
+            const std::string* id = p.ok ? p.value.findString("_BOOT_ID") : nullptr;
+            const std::string boot = id ? *id : std::string();
+            size_t i = 0;
+            while (i < bootIds.size() && bootIds[i] != boot) ++i;
+            if (i == bootIds.size()) {
+                bootIds.push_back(boot);
+                bootLines.emplace_back();
+            }
+            bootLines[i] += line;
+            bootLines[i] += '\n';
+        }
+    }
+    std::vector<lb::Run> runs;
+    for (const auto& text : bootLines)
+        for (auto& run : lb::runsFromJournal(text)) runs.push_back(std::move(run));
+    const long found = static_cast<long>(bootIds.size());
+    if (!since.empty()) std::fprintf(stderr, "edgeagent-ctl: %zu run(s) in %ld boot(s) since %s\n", runs.size(), found, since.c_str());
     // Only finished runs: the newest one (this boot) may still be going.
     if (!runs.empty()) {
         struct stat st {};
@@ -248,6 +266,7 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
     for (const auto& run : runs) pids.push(Json::integer(run.pid));
     b.set("learned_pids", std::move(pids));
     b.set("learned_boots", Json::integer(found));
+    if (!since.empty()) b.set("learned_since", Json::string(since));
     const auto slash = out.rfind('/');
     if (slash != std::string::npos && slash > 0) mkdir(out.substr(0, slash).c_str(), 0755);
     const std::string tmp = out + ".tmp";

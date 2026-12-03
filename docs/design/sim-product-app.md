@@ -8,7 +8,7 @@ Date: 2026-12-02. **Status: implemented (first version, 2026-12-02); see "Implem
 - Video: **GStreamer with a MIPI CSI IMX sensor** through `nvarguscamerasrc`. The camera is attached
   later; until then the app falls back to a test source.
 - The app is **C++ with log4cplus and a multi-threaded architecture**.
-- The peer interval *T* for F14 is discussed later.
+- The peer interval *T* for F14: 2 s and 30 s, both tested (owner, 2026-12-03; C1 pre-registration).
 
 ## Why
 
@@ -236,7 +236,7 @@ above, decided while building it:
 
 ## Open questions for the owner
 
-1. Peer variants for F14: which intervals *T* match the products you have seen? (Deferred.)
+1. Peer variants for F14: which intervals *T* match the products you have seen? (Settled 2026-12-03: 2 s and 30 s.)
 
 Settled on 2026-12-02: the camera is a Sony **IMX219** on the devkit's **CAM1 connector (CSI-C)**,
 address 0x10, `/dev/video0`, sensor-id 0; this setup was proven on this board with an

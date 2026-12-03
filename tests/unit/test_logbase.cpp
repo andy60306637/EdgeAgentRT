@@ -286,6 +286,21 @@ void countsScaleWithRunLength() {
     for (const char* code : {"I010", "I039", "I040", "I049", "I099"}) CHECK(spine5.find(code) != std::string::npos);
     CHECK(spine5.find("GST_ARGUS") == std::string::npos);  // the app has coded lines: library lines stay out
 
+    // two steps written within the slack of each other may swap places: not spine_order
+    {
+        auto two = [&](int pid, bool swap) {
+            std::vector<std::pair<int64_t, std::string>> l = {
+                {0, "INFO [main] code=I010 - loading config"},
+                {500, swap ? "INFO [video] code=V100 - pipeline running" : "INFO [init] code=I099 - ready"},
+                {502, swap ? "INFO [init] code=I099 - ready" : "INFO [video] code=V100 - pipeline running"},
+                {900, "INFO [main] code=S900 - shutdown complete"},
+            };
+            return makeRun(pid, l);
+        };
+        const auto b6 = learn({two(51, false), two(52, false), two(53, false)}).baseline;
+        CHECK(!hasKind(check(b6, two(54, true)), "spine_order"));
+    }
+
     // the shutdown step comes after the routine began (untimed): a run in progress long past the
     // learned runs' length has not "stopped"; a finished run without it has
     auto withEnd = [&](int pid, int seconds) {

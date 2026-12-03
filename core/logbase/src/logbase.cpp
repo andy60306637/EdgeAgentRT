@@ -685,7 +685,9 @@ Json check(const Json& baseline, const Run& run, const CheckOptions& o) {
             ++reached;
             const int64_t at = it->second;
             const size_t idx = firstIdx[t];
-            if (prevT >= 0 && idx < prevIdx) {
+            // Out of order only if it came clearly earlier: steps written at about the same moment by
+            // different writers (systemd's "Started" on READY, the app's video thread) swap places.
+            if (prevT >= 0 && idx < prevIdx && prevT - at > o.slackMs) {
                 Json d = Json::object();
                 d.set("kind", Json::string("spine_order"));
                 d.set("template", Json::string(t));

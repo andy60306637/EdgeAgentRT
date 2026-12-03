@@ -345,13 +345,21 @@ class LlmPlanner:
                           for c in candidates]}
 
     @staticmethod
-    def assessment_schema(base: dict, candidates: list[dict], evidence_ids: list[str]) -> dict:
+    def assessment_schema(base: dict, candidates: list[dict], evidence_ids: list[str],
+                          normal_probe_ids: list[str] | None = None) -> dict:
         """C1: category and side narrowed to agentd's candidates (one branch per candidate, its sides
-        only), evidence ids to the task's ids."""
+        only), evidence ids to the task's ids. `ruled_out` may cite only probes that came back
+        normal (agentd's grounding rule); with none, it must be empty: the 1.5B model otherwise put
+        the actual cause there, citing the abnormal probe (board rehearsal, 2026-12-04)."""
         body = copy.deepcopy(base["properties"]["assessment"])
         ids = {"type": "array", "minItems": 1, "maxItems": 4, "items": {"enum": evidence_ids}}
         body["properties"]["most_likely_cause"]["properties"]["evidence_ids"] = ids
-        body["properties"]["ruled_out"]["items"]["properties"]["evidence_ids"] = dict(ids, maxItems=2)
+        normal = [i for i in (normal_probe_ids if normal_probe_ids is not None else evidence_ids) if i in evidence_ids]
+        if normal:
+            body["properties"]["ruled_out"]["items"]["properties"]["evidence_ids"] = dict(ids, maxItems=2,
+                                                                                         items={"enum": normal})
+        else:
+            body["properties"]["ruled_out"] = {"type": "array", "maxItems": 0}
         branches = []
         for c in candidates:
             b = copy.deepcopy(body)
@@ -367,7 +375,10 @@ class LlmPlanner:
         ids = [e.get("evidence_id") for e in (ctx.get("evidence") or []) if isinstance(e.get("evidence_id"), str)]
         if not cands or not ids:
             return worker_error(request, "bad_request", "assessment needs category_candidates and evidence")
-        schema = self.assessment_schema(self.assess_schema, cands, ids)
+        normal = [e.get("evidence_id") for e in (ctx.get("evidence") or [])
+                  if str(e.get("tool", "")).startswith("probe_") and e.get("result") == "normal"
+                  and isinstance(e.get("evidence_id"), str)]
+        schema = self.assessment_schema(self.assess_schema, cands, ids, normal)
         user = {"event": ctx.get("event", {}), "summary": ctx.get("summary"),
                 "evidence": ctx.get("evidence", []), "category_candidates": cands}
         if ctx.get("last_rejection"):

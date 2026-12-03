@@ -127,6 +127,24 @@ class LlmPlannerTest(unittest.TestCase):
         self.assertEqual(validate(ok, diag_only), [])
         self.assertNotEqual(validate({"diagnosis": {**ok["diagnosis"], "evidence_ids": []}}, diag_only), [])
 
+    def test_assessment_ruled_out_only_normal_probes(self):
+        cands = [{"category": "network_environment", "sides": ["local_system", "environment"]}]
+        ids = ["t-ev1", "t-ev2", "t-ev3"]
+        sch = self.planner.assessment_schema(self.planner.assess_schema, cands, ids, ["t-ev2"])
+        ans = {"assessment": {"category": "network_environment", "side": "local_system",
+                              "most_likely_cause": {"text": "sim0 is down", "evidence_ids": ["t-ev3"]},
+                              "ruled_out": [{"cause": "time", "evidence_ids": ["t-ev2"]}],
+                              "reproduce": "r", "next_checks": ["c"], "confidence": "high"}}
+        self.assertEqual(validate(ans, sch), [])
+        bad = json.loads(json.dumps(ans))
+        bad["assessment"]["ruled_out"] = [{"cause": "sim0 is down", "evidence_ids": ["t-ev3"]}]  # an abnormal probe
+        self.assertNotEqual(validate(bad, sch), [])
+        none = self.planner.assessment_schema(self.planner.assess_schema, cands, ids, [])
+        self.assertNotEqual(validate(ans, none), [])  # no normal probe: nothing can be ruled out
+        empty = json.loads(json.dumps(ans))
+        empty["assessment"]["ruled_out"] = []
+        self.assertEqual(validate(empty, none), [])
+
     def test_proposal_and_grammar_sent(self):
         _FakeLlama.reply = '{"tool": "get_process_stats", "arguments": {"sort_by": "cpu", "limit": 3}}'
         r = self.planner.decide(request())

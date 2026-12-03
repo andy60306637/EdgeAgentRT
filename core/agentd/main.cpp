@@ -353,6 +353,8 @@ int main(int argc, char** argv) {
         for (auto& c : edgeagent::investigate::loadAppConfigs(appsDir, errors)) {
             // a log line naming the app's interface (sim0 is down) is about the network
             if (!c.interface.empty()) edgeagent::investigate::addAreaWord("network", c.interface);
+            // and one naming its storage path (only 0 MiB free on /var/lib/...) is about storage
+            for (const auto& path : c.storage) edgeagent::investigate::addAreaPhrase("storage", path);
             edgeagent::scheduler::InvestigatedApp app;
             if (opt.daemon) app.log = std::make_shared<edgeagent::investigate::AppLog>(c.unit, d.agent.journalctl);
             app.config = std::move(c);

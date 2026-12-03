@@ -125,6 +125,13 @@ void testAreas() {
     CHECK(areasOf("WARN [init] simapp.init code=W041 - sim<n> is down, retry <n>") == std::vector<std::string>{"network"});
     CHECK(areasOf("WARN [init] simapp.init code=W041 - sim0 is down, retry 1") == std::vector<std::string>{"network"});
     CHECK(areasOf("INFO [main] simapp.main code=I000 - starting").empty());  // "simapp" is not "sim"
+    // the app's storage path, from apps.d
+    const std::string e025 = "ERROR [init] simapp.init code=E025 - only <n> MiB free on /var/lib/edgeagent-simapp/data (need <n>)";
+    addAreaPhrase("storage", "/");  // too short: ignored
+    addAreaPhrase("storage", "/var/lib/edgeagent-simapp");
+    const auto st = areasOf(e025);
+    CHECK(std::find(st.begin(), st.end(), "storage") != st.end());
+    CHECK(areasOf("INFO [main] simapp.main code=I000 - starting").empty());
     // a deviation's area: a value by its key, a stopped step by the step before it too
     CHECK(deviationAreas(dev("rate_out_of_range", "heartbeat uptime_s=<n> fps=<n> rss_kib=<n>", "", "rss_kib")) ==
           std::vector<std::string>{"memory"});

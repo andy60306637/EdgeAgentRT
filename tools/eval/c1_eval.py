@@ -208,22 +208,20 @@ i=0; while [ "$(timedatectl show -p NTPSynchronized --value)" != yes ] && [ $i -
         if st != "ready":
             raise RuntimeError(f"app not ready in the normal state ({st})")
         time.sleep(0 if self.a.dry_run else 20)
-        self.quiet(since=t - 600)
+        self.quiet()
 
-    def quiet(self, since, calm_s=45, deadline_s=300):
-        """Waits until agentd raised no event for calm_s and wrote no report for calm_s: the previous
-        task's late events (a watchdog kill after a hang, a restart after a crash) must not land in
-        the next task's window."""
+    def quiet(self, calm_s=45, deadline_s=300):
+        """Waits until agentd raised no event and wrote no report for calm_s: the previous task's
+        late events (a watchdog kill after a hang, a restart after a crash) must not land in the next
+        task's window."""
         if self.a.dry_run:
             return
         t0 = time.time()
         while time.time() - t0 < deadline_s:
-            now = self.b.now()
-            evs = self.events_since(max(since, now - calm_s))
-            reps = self.reports_since(now - calm_s)
-            if not evs and not reps:
+            m = self.mark()
+            time.sleep(calm_s)
+            if not self.events_after(m) and not self.new_reports(m):
                 return
-            time.sleep(10)
         log("  note: agentd not quiet after %d s" % deadline_s)
 
     def scenario(self, text):
@@ -243,39 +241,50 @@ i=0; while [ "$(timedatectl show -p NTPSynchronized --value)" != yes ] && [ $i -
 
     # --- events and reports ------------------------------------------------------------------
 
-    def events_since(self, since):
-        """agentd's raised events after board time `since`: [{type, t, mono_ms, boot, resource}]."""
-        out = self.b.sh(f"journalctl -u agentd --since @{since:.3f} -o json --no-pager "
+    def mark(self):
+        """Where agentd's journal and report directory stand now, and the board's boot and monotonic
+        time. Events and reports are taken after a mark, never by wall-clock time: B4 moves the clock,
+        and what agentd wrote then keeps its time stamps."""
+        if self.a.dry_run:
+            return {"cursor": "", "reports": [], "boot": "dry", "mono_ms": 0, "wall": 0.0}
+        out = self.b.sh("journalctl -u agentd -n 0 --show-cursor --no-pager | sed -n 's/^-- cursor: //p'; echo '#'; "
+                        f"ls {REPORT_DIR} | grep '^task-'; echo '#'; cat /proc/sys/kernel/random/boot_id; "
+                        "cut -d' ' -f1 /proc/uptime; python3 -c 'import time; print(time.time())'")
+        cur, reps, tail = out.split("#\n")
+        t = tail.split()
+        return {"cursor": cur.strip(), "reports": sorted(reps.split()), "boot": t[0].replace("-", ""),
+                "mono_ms": int(float(t[1]) * 1000), "wall": float(t[2])}
+
+    def events_after(self, m):
+        """agentd's raised events after mark m: [{type, mono_ms, boot, t, data}]."""
+        if self.a.dry_run:
+            return []
+        after = f"--after-cursor={shlex.quote(m['cursor'])}" if m["cursor"] else ""
+        out = self.b.sh(f"journalctl -u agentd {after} -o json --no-pager "
                         "--output-fields=MESSAGE,_BOOT_ID,__MONOTONIC_TIMESTAMP,__REALTIME_TIMESTAMP", check=False,
                         timeout=60)
         evs = []
-        # Not after the board's present: B4 sets the clock ahead, and what agentd logged then keeps its
-        # future time stamps after the clock is back.
-        horizon = (self.b.now() + 60) if not self.a.dry_run else float("inf")
         for line in out.splitlines():
             try:
                 j = json.loads(line)
-                m = json.loads(j.get("MESSAGE", ""))
+                msg = json.loads(j.get("MESSAGE", ""))
             except (ValueError, TypeError):
                 continue
-            ev = m.get("event") if isinstance(m, dict) else None
-            if isinstance(ev, dict) and ev.get("type") in ("app_anomaly", "peer_connection_anomaly") \
-                    and int(j["__REALTIME_TIMESTAMP"]) / 1e6 <= horizon:
+            ev = msg.get("event") if isinstance(msg, dict) else None
+            if isinstance(ev, dict) and ev.get("type") in ("app_anomaly", "peer_connection_anomaly"):
                 evs.append({"type": ev["type"], "t": int(j["__REALTIME_TIMESTAMP"]) / 1e6,
                             "mono_ms": int(j["__MONOTONIC_TIMESTAMP"]) // 1000, "boot": j.get("_BOOT_ID"),
                             "data": ev.get("data")})
         return evs
 
-    def reports_since(self, since):
-        out = self.b.sh(f"cd {REPORT_DIR} && for f in task-*.json; do [ -e \"$f\" ] && echo \"$(stat -c %Y $f) $f\"; done",
-                        check=False)
-        rows = []
-        horizon = (self.b.now() + 60) if not self.a.dry_run else float("inf")
-        for line in out.splitlines():
-            parts = line.split()
-            if len(parts) == 2 and since - 1 <= float(parts[0]) <= horizon:
-                rows.append((float(parts[0]), parts[1]))
-        return sorted(rows)
+    def new_reports(self, m):
+        """Report files written after mark m, oldest first (by name order of appearance is not
+        reliable, so by modification order among the new ones)."""
+        if self.a.dry_run:
+            return []
+        out = self.b.sh(f"cd {REPORT_DIR} && ls -tr | grep '^task-'", check=False)
+        known = set(m["reports"])
+        return [n for n in out.split() if n not in known]
 
     def fetch_report(self, name):
         text = self.b.sh(f"cat {REPORT_DIR}/{name}")
@@ -284,12 +293,12 @@ i=0; while [ "$(timedatectl show -p NTPSynchronized --value)" != yes ] && [ $i -
             f.write(text)
         return json.loads(text) if text.strip() else None
 
-    def await_outcome(self, since, window_s=120, report_s=240):
-        """First event after `since` (within window_s), and its report."""
+    def await_outcome(self, m, window_s=120, report_s=240):
+        """First event after mark m (within window_s), and the first report after m."""
         t0 = time.time()
         evs = []
         while time.time() - t0 < window_s:
-            evs = self.events_since(since)
+            evs = self.events_after(m)
             if evs or self.a.dry_run:
                 break
             time.sleep(5)
@@ -298,13 +307,13 @@ i=0; while [ "$(timedatectl show -p NTPSynchronized --value)" != yes ] && [ $i -
         t1 = time.time()
         rep = None
         while time.time() - t1 < report_s and not self.a.dry_run:
-            rows = self.reports_since(since)
-            if rows:
-                rep = self.fetch_report(rows[0][1])
+            names = self.new_reports(m)
+            if names:
+                rep = self.fetch_report(names[0])
                 if rep and rep.get("rd_report"):
                     break
             time.sleep(5)
-        return self.events_since(since), rep
+        return self.events_after(m), rep
 
     # --- one task ----------------------------------------------------------------------------
 
@@ -321,26 +330,26 @@ i=0; while [ "$(timedatectl show -p NTPSynchronized --value)" != yes ] && [ $i -
                         "A4": f"mislead after_s={p.get('after_s')} area=network",
                         "A5": f"slow stage={p.get('stage')} delay_ms={p.get('delay_ms')}"}[k]
                 self.scenario(text)
-                start = self.b.now()
+                m = self.mark()
                 self.b.sh(f"systemctl restart {UNIT} || true")  # a crash before READY fails the job
-                inject = start + p.get("after_s", 0)
+                delay_ms = 1000 * p.get("after_s", 0)
                 rec["scenario_text"] = text
             elif k == "B1":
                 self.b.sh(f"systemctl stop {UNIT}; ip link set sim0 down")
-                inject = self.b.now()
+                m = self.mark()
                 self.b.sh(f"systemctl start {UNIT} || true")
             elif k == "B2":
                 self.b.sh(f"""systemctl stop {UNIT}
 mount -t tmpfs -o size=32m,mode=0750 tmpfs {DATA_DIR}
 chown edgeagent-simapp:edgeagent-simapp {DATA_DIR}
 dd if=/dev/zero of={DATA_DIR}/fill bs=1M count=40 2>/dev/null || true""")
-                inject = self.b.now()
+                m = self.mark()
                 self.b.sh(f"systemctl start {UNIT} || true")
             elif k == "B3":
                 self.b.sh(f"""systemctl stop {UNIT}
 echo {SENSOR} > /sys/bus/i2c/drivers/imx219/unbind
 systemctl restart nvargus-daemon; sleep 7""")
-                inject = self.b.now()
+                m = self.mark()
                 self.b.sh(f"systemctl start {UNIT} || true")
             elif k == "B4":
                 end = self.b.sh(f"openssl x509 -enddate -noout -in {CERT} | cut -d= -f2").strip()
@@ -352,47 +361,53 @@ timedatectl set-ntp false
 sleep 1
 TZ=UTC timedatectl set-time '{when}'""")
                 rec["clock_set_to"] = when
-                inject = self.b.now()
+                m = self.mark()
                 rec["cert_end"] = end
                 self.b.sh(f"systemctl start {UNIT} || true")
             elif k == "C1":
                 peer.start("stale", p["interval_s"])
                 time.sleep(p["wait_s"] + 5)
-                inject = self.b.now()
-                rec["boot_before"] = self.b.boot_id()
+                m = self.mark()
                 self.sysrq_reset()
                 self.wait_up()
             elif k == "N1":
                 if p.get("peer_interval_s"):
                     peer.start("normal", p["peer_interval_s"])
-                inject = self.b.now()
+                m = self.mark()
                 self.b.sh(f"systemctl restart {UNIT}")
                 time.sleep(0 if self.a.dry_run else 120)
             elif k in ("N2", "N3"):
                 if k == "N2":
                     peer.start("normal", p["peer_interval_s"])
                     time.sleep(p.get("wait_s", 30) + 5)
-                inject = self.b.now()
+                m = self.mark()
                 self.sysrq_reset()
                 if k == "N3":
                     time.sleep(5)
                     peer.start("normal", p["peer_interval_s"])
                 self.wait_up()
-                st = self.wait_ready(inject, deadline_s=180)
+                st = self.wait_ready(m["wall"] - 5, deadline_s=180)
                 rec["ready"] = st
                 time.sleep(0 if self.a.dry_run else 120)
             else:
                 raise RuntimeError("unknown scenario " + k)
-            rec["inject"] = inject
+            rec["mark"] = {k2: m[k2] for k2 in ("cursor", "boot", "mono_ms", "wall")}
+            rec["inject"] = m["wall"]
+            inject_mono = m["mono_ms"] + (delay_ms if k in ("A1", "A2", "A3", "A4", "A5") else 0)
+            rec["inject_mono_ms"] = inject_mono
+
+            def with_delay(evs):
+                for e in evs:  # seconds from the injection, when on the same boot (monotonic clock)
+                    e["delay_s"] = (e["mono_ms"] - inject_mono) / 1000 if e.get("boot") == m["boot"] else None
+                return evs
             if k.startswith("N"):
-                rec["events"] = self.events_since(inject)
-                rep_rows = self.reports_since(inject)
-                rec["reports"] = [n for _, n in rep_rows]
-                for _, n in rep_rows:
+                rec["events"] = with_delay(self.events_after(m))
+                rec["reports"] = self.new_reports(m)
+                for n in rec["reports"]:
                     self.fetch_report(n)
             else:
-                evs, rep = self.await_outcome(inject)
-                rec["events"] = evs
+                evs, rep = self.await_outcome(m)
+                rec["events"] = with_delay(evs)
                 rec["report"] = rep.get("task_id") if rep else None
                 if rep:
                     rec["assessments"] = extract(rep)
@@ -478,8 +493,10 @@ def cmd_score(a):
         etype, cat, side = LABELS[r["scenario"]]
         evs = r.get("events") or []
         first = evs[0] if evs else None
-        d = bool(first and first["type"] == etype and first["t"] - r["inject"] <= 60) if r["scenario"] != "C1" else bool(
-            first and first["type"] == etype)
+        # within 60 s of the injection (monotonic, same boot); C1 crosses a reboot: the pre-registered
+        # reference is the first RST, checked from the report's timeline below
+        d = bool(first and first["type"] == etype and (r["scenario"] == "C1" or
+                                                        (first.get("delay_s") is not None and first["delay_s"] <= 60)))
         D += d
         asm = r.get("assessments") or {}
         row = [r["id"], "D" if d else "-"]

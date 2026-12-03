@@ -166,6 +166,10 @@ std::map<std::string, std::set<std::string>>& extraAreaWords() {
     static std::map<std::string, std::set<std::string>> words;
     return words;
 }
+std::map<std::string, std::set<std::string>>& extraAreaPhrases() {
+    static std::map<std::string, std::set<std::string>> phrases;
+    return phrases;
+}
 }  // namespace
 
 void addAreaWord(const std::string& area, const std::string& word) {
@@ -177,6 +181,10 @@ void addAreaWord(const std::string& area, const std::string& word) {
     std::string stem = w;
     while (!stem.empty() && std::isdigit(static_cast<unsigned char>(stem.back()))) stem.pop_back();
     if (stem.size() >= 2 && stem != w) extraAreaWords()[area].insert(stem);
+}
+
+void addAreaPhrase(const std::string& area, const std::string& phrase) {
+    if (phrase.size() >= 4) extraAreaPhrases()[area].insert(phrase);
 }
 
 std::vector<std::string> areasOf(const std::string& text) {
@@ -209,6 +217,9 @@ std::vector<std::string> areasOf(const std::string& text) {
         for (const auto& [area, words] : extraAreaWords())
             if (words.count(w)) add(area.c_str());
     }
+    for (const auto& [area, phrases] : extraAreaPhrases())
+        for (const auto& ph : phrases)
+            if (text.find(ph) != std::string::npos) add(area.c_str());
     return out;
 }
 

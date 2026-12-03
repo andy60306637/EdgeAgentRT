@@ -67,5 +67,8 @@ std::vector<std::string> areasOf(const std::string& text);
 // (its network interface, e.g. "sim0"; the stem "sim" too, since log templates replace numbers).
 // Call before any thread uses areasOf (agentd does it while loading apps.d).
 void addAreaWord(const std::string& area, const std::string& word);
+// The same for a phrase matched as a substring, such as a storage path from apps.d
+// ("/var/lib/edgeagent-simapp"); phrases shorter than 4 characters ("/") are ignored.
+void addAreaPhrase(const std::string& area, const std::string& phrase);
 
 }  // namespace edgeagent::investigate

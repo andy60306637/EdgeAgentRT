@@ -201,6 +201,14 @@ void splitsJournalRuns() {
         CHECK_EQ(r.size(), static_cast<size_t>(2));
         CHECK_EQ(r[0].entries.size(), static_cast<size_t>(2));  // init, Deactivated
         CHECK_EQ(r[1].pid, 0);
+        // "Started" after the app's init lines (Type=notify) is still the running app's run
+        const std::string started =
+            "{\"MESSAGE\":\"Starting app...\",\"_PID\":\"1\",\"__MONOTONIC_TIMESTAMP\":\"1000000\"}\n"
+            "{\"MESSAGE\":\"INFO code=I099 - ready\",\"_PID\":\"400\",\"__MONOTONIC_TIMESTAMP\":\"2000000\"}\n"
+            "{\"MESSAGE\":\"Started app.\",\"_PID\":\"1\",\"__MONOTONIC_TIMESTAMP\":\"2001000\"}\n";
+        auto st = runsFromJournal(started);
+        CHECK_EQ(st.size(), static_cast<size_t>(1));
+        CHECK_EQ(st[0].entries.size(), static_cast<size_t>(3));
     }
 }
 

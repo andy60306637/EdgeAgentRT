@@ -303,7 +303,9 @@ std::vector<Run> runsFromEntries(const std::vector<Entry>& entries) {
     // Trailing service-manager lines: a "Starting" line whose application has not written yet opens a
     // run of its own (pid 0, not started), the rest still belong to the run that ended.
     for (auto& h : held) {
-        if (runs.empty() || (opens(h.message) && runs.back().pid != 0)) runs.push_back(Run{0, h.tMs, {}});
+        // only "Starting": "Started" comes after the app's own init lines (Type=notify) and is still its run
+        const bool starting = h.message.rfind("Starting ", 0) == 0;
+        if (runs.empty() || (starting && runs.back().pid != 0)) runs.push_back(Run{0, h.tMs, {}});
         runs.back().entries.push_back(h);
     }
     // keep each run in time order (held lines may interleave)

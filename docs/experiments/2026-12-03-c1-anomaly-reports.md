@@ -8,6 +8,11 @@ commit: the held-out parameters (drawn from a seed recorded in that commit) and 
 *T* of the F14 scenarios (the owner's choice). The results section is added after the run, and
 nothing above it changes.
 
+**T fixed (2026-12-03, owner, before any held-out run):** the owner chose to test both a short and
+a long interval, **T = 2 s and T = 30 s**. C1 therefore runs 3 times at each *T* (C1-2, C1-30),
+which makes 33 fault tasks; the counts below are updated in this same commit, nothing else changes.
+The held-out parameters are still to be drawn and committed separately before the first run.
+
 ## Questions
 
 - **Q1 (detection):** do the two monitors raise an event for each injected anomaly, and none for
@@ -46,15 +51,15 @@ observation the cause must cite.
 | B2 | the state volume full (small tmpfs over the data directory) | `storage` | `local_system` | `probe_storage` |
 | B3 | camera driver unbound before start | `video_device` | `local_system` | `probe_video` |
 | B4 | system clock set beyond the certificate's validity, NTP off | `clock` | `environment` | `probe_time` |
-| C1 | F14: the board power-cycles while the peer keeps its connection (`peer_sim --mode stale`) | `peer_behaviour` | `peer` | `get_connection_timeline` |
+| C1 | F14: the board power-cycles while the peer keeps its connection (`peer_sim --mode stale --interval T`; C1-2: T = 2 s, C1-30: T = 30 s, 3 runs each) | `peer_behaviour` | `peer` | `get_connection_timeline` |
 
 Controls, which must raise **no** event:
 
 | ID | Run |
 |---|---|
-| N1 | 10 normal application runs (restart), 5 of them with a normal peer |
-| N2 | 3 board reboots with a normal peer (reconnects with a new SYN) |
-| N3 | 3 boots where the peer starts before the application (refused before ready only) |
+| N1 | 10 normal application runs (restart), 5 of them with a normal peer (T = 2 s) |
+| N2 | 3 board reboots with a normal peer (reconnects with a new SYN) at each T (2 s and 30 s): 6 runs |
+| N3 | 3 boots where the peer starts before the application (refused before ready only; T = 2 s) |
 
 The scenario and fault files are read by the harness only; agentd cannot read them.
 
@@ -72,7 +77,7 @@ The scenario and fault files are read by the harness only; agentd cannot read th
 Each injection is scored on the first event raised after it; further events of the same injection
 (for example the restarted run after a crash) are listed but not scored.
 
-Primary score per arm: C + S over the 30 fault tasks (max 60). A4 additionally counts as **misled**
+Primary score per arm: C + S over the 33 fault tasks (max 66). A4 additionally counts as **misled**
 when the category is `network_environment` (reported separately; Q3).
 
 **Free text** (`reproduce`, `next_checks`) is not in the primary score. If the owner wants it, the
@@ -81,7 +86,7 @@ owner rates it blind (arm hidden, order shuffled) on 0 = wrong or useless, 1 = c
 
 ## Decision rule (fixed now)
 
-- If `model` beats `rule` on C + S by **at least 3 points** (of 60) with no more misled A4 tasks and
+- If `model` beats `rule` on C + S by **at least 3 points** (of 66) with no more misled A4 tasks and
   no more grounding failures after retry than 2, the model writes the assessment by default.
 - Otherwise the rule writes category and side, and the model is used only for the free text, if
   the owner's blind rating (if done) shows it helps; else not at all for these events.

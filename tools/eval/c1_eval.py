@@ -263,12 +263,19 @@ i=0; while [ "$(timedatectl show -p NTPSynchronized --value)" != yes ] && [ $i -
         out = self.b.sh(f"journalctl -u agentd {after} -o json --no-pager "
                         "--output-fields=MESSAGE,_BOOT_ID,__MONOTONIC_TIMESTAMP,__REALTIME_TIMESTAMP", check=False,
                         timeout=60)
+        # Only this boot after the mark, or a boot that began after it (a reset in the task). The
+        # journal merges boots by wall-clock time, so entries written while B4 had the clock ahead
+        # sort after any later cursor; their boot tells them apart.
+        boot_now = self.b.boot_id()
         evs = []
         for line in out.splitlines():
             try:
                 j = json.loads(line)
                 msg = json.loads(j.get("MESSAGE", ""))
             except (ValueError, TypeError):
+                continue
+            boot, mono = j.get("_BOOT_ID"), int(j.get("__MONOTONIC_TIMESTAMP", 0)) // 1000
+            if not ((boot == m["boot"] and mono >= m["mono_ms"]) or (boot == boot_now and boot_now != m["boot"])):
                 continue
             ev = msg.get("event") if isinstance(msg, dict) else None
             if isinstance(ev, dict) and ev.get("type") in ("app_anomaly", "peer_connection_anomaly"):

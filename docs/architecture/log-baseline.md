@@ -43,13 +43,13 @@ of a raw log that does not fit a 4K context.
 | vocabulary | every template, its level, its count range per run and its highest count per minute of run |
 | values | per template and key, the level range, for keys that go up and down (fps) |
 | rates | for keys that only rise within a run (uptime, frame and request counters, a resident size that only grows), the rate range per second; their level depends on run length |
-| periodic | templates repeated in every run, with their interval |
+| periodic | lines repeated (3+ times) in every run, with their interval; lines that share a log code (`code=H100`) count as one family, so a heartbeat whose text names the state is still periodic |
 
 **Check** (one run, finished or in progress with `--now`):
 
 | Deviation | Meaning |
 |---|---|
-| `spine_stopped` | two or more consecutive steps never came. Gives the step after which the run stopped, the first missing step and the count; `resumed_at` is set if later steps, such as the shutdown, still came |
+| `spine_stopped` | two or more consecutive steps never came. Gives the step after which the run stopped, the first missing step and the count; `resumed_at` is set if later steps, such as the shutdown, still came. A run still in progress is not missing a step that comes after the routine began (the shutdown) |
 | `spine_missing` | one step skipped |
 | `spine_order` | steps out of order |
 | `spine_slow` | a timed step took longer than its learned maximum × 1.5 + 500 ms |

@@ -44,6 +44,17 @@ bool isCode(const std::string& w) {
     return w.size() == 4 && std::isupper(static_cast<unsigned char>(w[0])) && isDigit(w[1]) && isDigit(w[2]) && isDigit(w[3]);
 }
 
+// The family of a template: its first log-code-shaped token, so lines of one code whose text varies
+// (a heartbeat that names the app's state) count together as one routine. A template without a code
+// is its own family.
+std::string familyOf(const std::string& tmpl) {
+    auto alnum = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0; };
+    for (size_t i = 0; i + 4 <= tmpl.size(); ++i)
+        if ((i == 0 || !alnum(tmpl[i - 1])) && (i + 4 == tmpl.size() || !alnum(tmpl[i + 4])) && isCode(tmpl.substr(i, 4)))
+            return "code " + tmpl.substr(i, 4);
+    return tmpl;
+}
+
 bool isHexId(const std::string& w) {
     if (w.size() < 6) return false;
     bool digit = false, letter = false;
@@ -348,10 +359,20 @@ LearnResult learn(const std::vector<Run>& runs, const LearnOptions& o) {
         }
     for (auto& [t, c] : counts) c.resize(seqs.size(), 0);
 
-    // templates repeated (3+ times) in every run: the steady-state routine
+    // families (see familyOf) repeated (3+ times) in every run: the steady-state routine
+    std::map<std::string, std::vector<size_t>> famCounts;
+    for (size_t k = 0; k < seqs.size(); ++k)
+        for (const Seen& sn : seqs[k]) {
+            auto& c = famCounts[familyOf(sn.tmpl)];
+            c.resize(seqs.size(), 0);
+            ++c[k];
+        }
+    std::set<std::string> routineFamilies;
+    for (const auto& [f, c] : famCounts)
+        if (std::all_of(c.begin(), c.end(), [](size_t x) { return x >= 3; })) routineFamilies.insert(f);
     std::set<std::string> repeated;
     for (const auto& [t, c] : counts)
-        if (std::all_of(c.begin(), c.end(), [](size_t x) { return x >= 3; })) repeated.insert(t);
+        if (routineFamilies.count(familyOf(t))) repeated.insert(t);
 
     // spine: exactly once in every run, consistent order
     std::vector<std::string> spine;
@@ -429,9 +450,7 @@ LearnResult learn(const std::vector<Run>& runs, const LearnOptions& o) {
     // vocabulary, values, periodic
     std::map<std::string, std::map<std::string, std::vector<double>>> values;
     std::map<std::string, std::map<std::string, std::vector<double>>> rates;
-    std::map<std::string, std::vector<double>> intervals;
     for (const auto& seq : seqs) {
-        std::map<std::string, int64_t> last;
         std::map<std::pair<std::string, std::string>, std::pair<double, int64_t>> lastV;
         for (const Seen& s : seq) {
             for (const auto& [k, v] : s.values) {
@@ -444,8 +463,6 @@ LearnResult learn(const std::vector<Run>& runs, const LearnOptions& o) {
                     rates[s.tmpl][k].push_back((v - it->second.first) * 1000.0 / static_cast<double>(s.tMs - it->second.second));
                 lastV[key] = {v, s.tMs};
             }
-            if (auto it = last.find(s.tmpl); it != last.end()) intervals[s.tmpl].push_back(static_cast<double>(s.tMs - it->second));
-            last[s.tmpl] = s.tMs;
         }
     }
     // Per template, the highest count per minute of run: a line that is not in every run (so not
@@ -496,14 +513,35 @@ LearnResult learn(const std::vector<Run>& runs, const LearnOptions& o) {
             j.set("rates_per_s", std::move(rj));
         }
         vocab.push(std::move(j));
-        if (std::all_of(c.begin(), c.end(), [](size_t x) { return x >= 3; })) {
-            const Stat s = stats(intervals[t]);
-            Json p = Json::object();
-            p.set("template", Json::string(t));
-            p.set("interval_ms", num(s.med));
-            p.set("max_interval_ms", num(s.hi));
-            periodic.push(std::move(p));
+    }
+    // periodic: per routine family, the interval between its consecutive lines; `template` is the
+    // family's most frequent template, `family` is set when the family has a code
+    for (const auto& f : routineFamilies) {
+        std::vector<double> iv;
+        std::map<std::string, size_t> members;
+        for (const auto& seq : seqs) {
+            int64_t last = -1;
+            for (const Seen& sn : seq) {
+                if (familyOf(sn.tmpl) != f) continue;
+                ++members[sn.tmpl];
+                if (last >= 0) iv.push_back(static_cast<double>(sn.tMs - last));
+                last = sn.tMs;
+            }
         }
+        std::string rep;
+        size_t most = 0;
+        for (const auto& [t, n] : members)
+            if (n > most) {
+                most = n;
+                rep = t;
+            }
+        const Stat st = stats(iv);
+        Json p = Json::object();
+        p.set("template", Json::string(rep));
+        if (f != rep) p.set("family", Json::string(f));
+        p.set("interval_ms", num(st.med));
+        p.set("max_interval_ms", num(st.hi));
+        periodic.push(std::move(p));
     }
 
     Json b = Json::object();
@@ -571,7 +609,12 @@ Json check(const Json& baseline, const Run& run, const CheckOptions& o) {
             const auto it = firstT.find(t);
             ++stepNo;
             if (it == firstT.end()) {
-                const bool young = o.nowMs && endMs <= static_cast<int64_t>(tMax * o.slowFactor) + o.slackMs;
+                // A run in progress is "young" for a step until the step's learned latest time; for
+                // an untimed step (after the routine began: the shutdown) for as long as it runs.
+                const Json* timedStep = step.find("timed");
+                const bool untimed = timedStep && !timedStep->asBool();
+                const bool young =
+                    o.nowMs && (untimed || endMs <= static_cast<int64_t>(tMax * o.slowFactor) + o.slackMs);
                 if (!young) missing.push_back({t, static_cast<int64_t>(tMax), stepNo});
                 prevFound = false;
                 prevTmpl = t;
@@ -706,15 +749,18 @@ Json check(const Json& baseline, const Run& run, const CheckOptions& o) {
     // counts above the learned range (not for routine lines: their count grows with run length).
     // The range is the larger of the learned maximum and the learned count per minute over this
     // run's length (at least 10 s), so a long run is not "high" just for being long; a burst is.
-    std::set<std::string> routine;
+    std::set<std::string> routine, routineFamilies;
     if (const Json* per = baseline.find("periodic"))
-        for (const Json& p : per->items()) routine.insert(*p.findString("template"));
+        for (const Json& p : per->items()) {
+            if (const std::string* f = p.findString("family")) routineFamilies.insert(*f);
+            else routine.insert(*p.findString("template"));
+        }
     std::set<std::string> counterKeys;
     if (const Json* ck = baseline.find("counter_keys"))
         for (const Json& k : ck->items()) counterKeys.insert(k.asString());
     for (const auto& [t, n] : count) {
         const auto it = vocab.find(t);
-        if (it == vocab.end() || routine.count(t)) continue;
+        if (it == vocab.end() || routine.count(t) || routineFamilies.count(familyOf(t))) continue;
         int64_t hi = it->second->find("count")->items()[1].asInt();
         if (const Json* pm = it->second->find("count_per_min")) {
             const double expected = pm->asDouble() * static_cast<double>(std::max<int64_t>(endMs, 10000)) / 60000.0;
@@ -819,16 +865,18 @@ Json check(const Json& baseline, const Run& run, const CheckOptions& o) {
     if (const Json* per = baseline.find("periodic")) {
         for (const Json& p : per->items()) {
             const std::string& t = *p.findString("template");
+            const std::string* fam = p.findString("family");
             const double interval = p.find("interval_ms")->asDouble();
             if (interval <= 0 || static_cast<double>(endMs) < 3 * interval) continue;
             int64_t last = -1;
             for (const Seen& s : seq)
-                if (s.tmpl == t) last = s.tMs;
+                if (fam ? familyOf(s.tmpl) == *fam : s.tmpl == t) last = s.tMs;
             if (last < 0) continue;  // never started: covered by the spine or vocabulary
             if (static_cast<double>(endMs - last) > 3 * interval) {
                 Json d = Json::object();
                 d.set("kind", Json::string("periodic_stopped"));
                 d.set("template", Json::string(t));
+                if (fam) d.set("family", Json::string(*fam));
                 d.set("last_ms", Json::integer(last));
                 d.set("interval_ms", Json::integer(static_cast<int64_t>(interval)));
                 devs.push(std::move(d));

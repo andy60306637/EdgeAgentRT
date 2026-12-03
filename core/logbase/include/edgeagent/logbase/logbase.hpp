@@ -15,7 +15,8 @@
 //   values      per template and key, the numeric range; keys that only ever rise within a run
 //               (uptime, frame or request counters, a growing resident size) get a rate range
 //               per second instead, since their level depends on how long a run was;
-//   periodic    templates repeated in every run, with their median interval.
+//   periodic    lines repeated in every run, with their median interval; lines sharing a log code
+//               (code=H100) form one family, so a heartbeat that names a state is still periodic.
 //
 // A check reports for one run: spine steps missing or stopped (not if the run is still young), out
 // of order, or slow (only steps before the app settles into its periodic routine are timed);

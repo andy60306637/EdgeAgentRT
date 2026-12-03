@@ -188,8 +188,9 @@ void splitsJournalRuns() {
 
 }  // namespace
 
-// A line that is not in every run (so not "periodic") but repeats with run length, like a heartbeat
-// whose text names a state: a long run is not "count_high"; a burst in a short run still is.
+// A heartbeat whose text names a state: no one template is in every run, but the code is, so the
+// family is periodic (a long run is not "count_high"; a freeze is "periodic_stopped"). A burst of a
+// rarely seen line is still "count_high".
 void countsScaleWithRunLength() {
     auto run = [](int pid, int seconds, bool running) {
         std::vector<std::pair<int64_t, std::string>> l = {
@@ -200,13 +201,40 @@ void countsScaleWithRunLength() {
             l.push_back({1000 * i, std::string("INFO [health] code=H100 - heartbeat state=") + (running ? "running" : "degraded")});
         return makeRun(pid, l);
     };
-    const auto b = learn({run(1, 20, true), run(2, 20, false), run(3, 20, true), run(4, 5, false)}).baseline;
-    CHECK(b.find("periodic")->items().empty());  // neither state is in every run
+    Run withRetry = run(1, 20, true);
+    withRetry.entries.push_back(Entry{withRetry.startMs + 4000, 1, false, "WARN [net] code=W300 - retrying upstream"});
+    const auto b = learn({withRetry, run(2, 20, false), run(3, 20, true), run(4, 5, false)}).baseline;
+    // neither state's template is in every run, but the code H100 is: one periodic family
+    CHECK_EQ(b.find("periodic")->items().size(), static_cast<size_t>(1));
+    CHECK_EQ(*b.find("periodic")->items()[0].findString("family"), std::string("code H100"));
     CHECK(!hasKind(check(b, run(5, 600, true)), "count_high"));  // 10 min at the learned rate
+    // a line seen once in the learning runs, then 30 times within 20 s: still count_high
     Run burst = run(6, 20, true);
-    for (int i = 0; i < 200; ++i)
-        burst.entries.push_back(Entry{burst.startMs + 5000 + i, 6, false, "INFO [health] code=H100 - heartbeat state=running"});
-    CHECK(hasKind(check(b, burst), "count_high", "state=running"));
+    for (int i = 0; i < 30; ++i)
+        burst.entries.push_back(Entry{burst.startMs + 5000 + i, 6, false, "WARN [net] code=W300 - retrying upstream"});
+    CHECK(hasKind(check(b, burst), "count_high", "W300"));
+    // the whole app freezes: no heartbeat of either state for 30 s while the run goes on
+    Run frozen = run(7, 20, false);
+    CheckOptions later;
+    later.nowMs = frozen.startMs + 50000;
+    const Json f = check(b, frozen, later);
+    CHECK(hasKind(f, "periodic_stopped", "H100"));
+    CHECK(!hasKind(check(b, run(8, 20, true), CheckOptions{}), "periodic_stopped"));
+
+    // the shutdown step comes after the routine began (untimed): a run in progress long past the
+    // learned runs' length has not "stopped"; a finished run without it has
+    auto withEnd = [&](int pid, int seconds) {
+        Run r = run(pid, seconds, true);
+        r.entries.push_back(Entry{r.startMs + 1000 * seconds + 200, pid, false, "INFO [main] code=S900 - shutdown complete"});
+        return r;
+    };
+    const auto b2 = learn({withEnd(11, 20), withEnd(12, 25), withEnd(13, 30)}).baseline;
+    Run longRun = run(14, 600, true);
+    CheckOptions running;
+    running.nowMs = longRun.startMs + 600500;
+    const Json longCheck = check(b2, longRun, running);
+    CHECK_EQ(*longCheck.findString("verdict"), std::string("normal"));
+    CHECK(hasKind(check(b2, run(15, 20, true)), "spine_stopped", "S900"));
 }
 
 int main() {

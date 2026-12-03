@@ -478,14 +478,17 @@ LearnResult learn(const std::vector<Run>& runs, const LearnOptions& o) {
     for (const auto& seq : seqs) {
         std::map<std::pair<std::string, std::string>, std::pair<double, int64_t>> lastV;
         for (const Seen& s : seq) {
+            // Values and rates per family (see familyOf): a heartbeat whose text names the state
+            // has one range for all its states, learned from every run.
+            const std::string fam = familyOf(s.tmpl);
             for (const auto& [k, v] : s.values) {
                 if (!counters.count(k)) {
-                    values[s.tmpl][k].push_back(v);
+                    values[fam][k].push_back(v);
                     continue;
                 }
-                const auto key = std::make_pair(s.tmpl, k);
+                const auto key = std::make_pair(fam, k);
                 if (auto it = lastV.find(key); it != lastV.end() && s.tMs > it->second.second)
-                    rates[s.tmpl][k].push_back((v - it->second.first) * 1000.0 / static_cast<double>(s.tMs - it->second.second));
+                    rates[fam][k].push_back((v - it->second.first) * 1000.0 / static_cast<double>(s.tMs - it->second.second));
                 lastV[key] = {v, s.tMs};
             }
         }
@@ -515,7 +518,7 @@ LearnResult learn(const std::vector<Run>& runs, const LearnOptions& o) {
         cr.push(Json::integer(static_cast<int64_t>(*std::max_element(c.begin(), c.end()))));
         j.set("count", std::move(cr));
         j.set("count_per_min", Json::number(perMin[t], 3));
-        if (auto it = values.find(t); it != values.end()) {
+        if (auto it = values.find(familyOf(t)); it != values.end()) {
             Json vj = Json::object();
             for (const auto& [k, v] : it->second) {
                 const Stat s = stats(v);
@@ -526,7 +529,7 @@ LearnResult learn(const std::vector<Run>& runs, const LearnOptions& o) {
             }
             j.set("values", std::move(vj));
         }
-        if (auto it = rates.find(t); it != rates.end()) {
+        if (auto it = rates.find(familyOf(t)); it != rates.end()) {
             Json rj = Json::object();
             for (const auto& [k, v] : it->second) {
                 const Stat s = stats(v);
@@ -842,11 +845,21 @@ Json check(const Json& baseline, const Run& run, const CheckOptions& o) {
         note(e.first.second);
     }
 
-    // rising keys: rate per second between consecutive lines of the same template
+    // rising keys: rate per second between consecutive lines of the same template, once init is over
+    // (after the run's last timed spine step): init allocates in bursts, and a slow init puts more
+    // heartbeats into it than any learning run had.
+    int64_t initEndMs = -1;
+    if (const Json* sp = baseline.find("spine"))
+        for (const Json& step : sp->items()) {
+            const Json* timedStep = step.find("timed");
+            if (timedStep && !timedStep->asBool()) continue;
+            if (auto f = firstT.find(*step.findString("template")); f != firstT.end()) initEndMs = std::max(initEndMs, f->second);
+        }
     {
         std::map<std::pair<std::string, std::string>, std::pair<double, int64_t>> lastV;
         std::map<std::pair<std::string, std::string>, std::pair<std::pair<double, int64_t>, size_t>> fast;
         for (const Seen& sn : seq) {
+            if (sn.tMs <= initEndMs) continue;
             const auto it = vocab.find(sn.tmpl);
             const Json* rj = it == vocab.end() ? nullptr : it->second->find("rates_per_s");
             for (const auto& [k, v] : sn.values) {

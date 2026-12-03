@@ -164,6 +164,17 @@ def main():
     check(r.returncode == 0 and b.get("learned_boots") == 2 and len(b.get("learned_pids", [])) == 5
           and b["learned_pids"][0] == first_pid and b.get("learned_since") == "2026-12-03 14:00",
           "baseline learn --since joins runs of two boots, split by _BOOT_ID")
+    # the window opened while the seed-1 run was going: the window has only its last lines, the
+    # whole boot (read by its ID) has all of it; it began before the window and is left out
+    with open(f"{d}/window.jsonl", "w") as f:
+        f.write("".join(l + "\n" for l in prev[-4:] + cur))
+    r = subprocess.run(learn + ["--since", "2026-12-03 14:00", "--out", f"{d}/window.json"],
+                       env=dict(env, FAKE_JOURNAL_JSON=f"{d}/boots.jsonl", FAKE_JOURNAL_SINCE_JSON=f"{d}/window.jsonl"),
+                       capture_output=True, text=True)
+    b = json.load(open(f"{d}/window.json")) if r.returncode == 0 else {}
+    check(r.returncode == 0 and "began before" in r.stderr and len(b.get("learned_pids", [])) == 4
+          and first_pid not in b.get("learned_pids", []),
+          "baseline learn --since leaves out a run that began before the window")
 
     base = [agentd, "--apps-dir", f"{d}/apps.d", "--systemctl", fake_systemctl, "--journalctl", fake_journalctl]
     worker = f"{sys.executable} -m ai_worker serve --fd 3 --mock"

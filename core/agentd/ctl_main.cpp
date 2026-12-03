@@ -215,9 +215,43 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
             bootLines[i] += '\n';
         }
     }
+    // With --since, each boot is then read whole by its ID, and a run is kept only if its first
+    // application line is inside the window: a run already going when the window opened is not
+    // complete, and a boot's first lines may carry the early clock and fall outside the window
+    // although they belong to a run inside it.
     std::vector<lb::Run> runs;
-    for (const auto& text : bootLines)
-        for (auto& run : lb::runsFromJournal(text)) runs.push_back(std::move(run));
+    for (size_t i = 0; i < bootLines.size(); ++i) {
+        if (since.empty() || bootIds[i].empty()) {
+            for (auto& run : lb::runsFromJournal(bootLines[i])) runs.push_back(std::move(run));
+            continue;
+        }
+        int64_t windowFirst = -1;
+        for (const auto& run : lb::runsFromJournal(bootLines[i]))
+            for (const auto& e : run.entries)
+                if (!e.supervisor && (windowFirst < 0 || e.tMs < windowFirst)) windowFirst = e.tMs;
+        std::vector<std::string> whole = {journalctl, "-u", unit, "-b", bootIds[i]};
+        for (const char* x : {"-o", "json", "--no-pager", "-q", "--output-fields=MESSAGE,_PID,__MONOTONIC_TIMESTAMP"})
+            whole.emplace_back(x);
+        const auto w = edgeagent::tools::runCapture(whole, edgeagent::ipc::monotonicMs() + 60000, nullptr, 256u << 20);
+        if (!w.exited || w.exit_code != 0) {
+            std::fprintf(stderr, "edgeagent-ctl: journalctl -b %s failed\n", bootIds[i].c_str());
+            return 1;
+        }
+        for (auto& run : lb::runsFromJournal(w.out)) {
+            int64_t first = -1;
+            for (const auto& e : run.entries)
+                if (!e.supervisor) {
+                    first = e.tMs;
+                    break;
+                }
+            if (first >= 0 && windowFirst >= 0 && first < windowFirst) {
+                std::fprintf(stderr, "edgeagent-ctl: run of pid %d began before %s (left out)\n", run.pid, since.c_str());
+                continue;
+            }
+            if (first < 0 && run.pid > 0) continue;
+            runs.push_back(std::move(run));
+        }
+    }
     const long found = static_cast<long>(bootIds.size());
     if (!since.empty()) std::fprintf(stderr, "edgeagent-ctl: %zu run(s) in %ld boot(s) since %s\n", runs.size(), found, since.c_str());
     // Only finished runs: the newest one (this boot) may still be going, and a run of only the service

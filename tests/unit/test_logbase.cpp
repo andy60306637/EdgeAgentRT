@@ -239,6 +239,17 @@ void countsScaleWithRunLength() {
     CHECK(hasKind(f, "periodic_stopped", "H100"));
     CHECK(!hasKind(check(b, run(8, 20, true), CheckOptions{}), "periodic_stopped"));
 
+    // values are learned per family: a state seen in few runs still gets the family's range
+    auto withRss = [&](int pid, int seconds, bool running, int rss) {
+        Run r = run(pid, seconds, running);
+        for (auto& e : r.entries)
+            if (e.message.find("H100") != std::string::npos) e.message += " rss_kib=" + std::to_string(rss + static_cast<int>(e.tMs % 7));
+        return r;
+    };
+    const auto b4 = learn({withRss(31, 20, false, 50000), withRss(32, 20, false, 58000), withRss(33, 20, true, 52600)}).baseline;
+    CHECK(!hasKind(check(b4, withRss(34, 20, true, 60000)), "value_out_of_range"));  // above the running runs, inside the family
+    CHECK(hasKind(check(b4, withRss(35, 20, true, 90000)), "value_out_of_range", "H100"));
+
     // the shutdown step comes after the routine began (untimed): a run in progress long past the
     // learned runs' length has not "stopped"; a finished run without it has
     auto withEnd = [&](int pid, int seconds) {

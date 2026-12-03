@@ -18,6 +18,20 @@ RDEPENDS:${PN} = " \
     procps \
     util-linux \
     sqlite3 \
+    edgeagentrt-journald-conf \
+    kernel-module-dummy \
+    iproute2 \
+    iproute2-ss \
+    ethtool \
+    iputils-ping \
+    curl \
+    gstreamer1.0 \
+    gstreamer1.0-plugins-base \
+    gstreamer1.0-plugins-nvarguscamerasrc \
+    gstreamer1.0-plugins-nvvidconv \
+    tegra-argus-daemon \
+    tegra-libraries-camera \
+    v4l-utils \
 "
 
 # Pulled in only by the dev kas overlay.
@@ -30,4 +44,7 @@ RDEPENDS:${PN}-devtools = " \
     python3-unittest \
     nfs-utils-client \
     rsync \
+    tcpdump \
+    iproute2-tc \
+    kernel-module-sch-netem \
 "

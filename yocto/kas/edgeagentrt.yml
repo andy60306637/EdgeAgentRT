@@ -26,6 +26,7 @@ repos:
     layers:
       meta-oe:
       meta-python:
+      meta-networking:   # tcpdump (dev image only)
 
   meta-tegra:
     url: https://github.com/OE4T/meta-tegra.git
@@ -55,3 +56,9 @@ local_conf_header:
         HALT,${DL_DIR},100M,1K \
         HALT,${SSTATE_DIR},100M,1K \
         HALT,/tmp,10M,1K"
+  edgeagentrt-camera: |
+    # IMX219 on CAM1 (CSI-C): overlay applied by L4TLauncher from extlinux.conf. OE4T only writes
+    # OVERLAYS when FDT is set, so FDT names the Super DTB the board already boots with (taken from
+    # KERNEL_DEVICETREE). Bare names: the pinned meta-tegra installs both into /boot.
+    UBOOT_EXTLINUX_FDT = "${@os.path.basename(d.getVar('KERNEL_DEVICETREE').split()[0])}"
+    UBOOT_EXTLINUX_FDTOVERLAYS = "tegra234-p3767-camera-p3768-imx219-C.dtbo"

@@ -12,7 +12,8 @@ Rationale: [ADR-20](../docs/adr/ADR-20-yocto-headless-platform.md).
 | `meta-edgeagentrt/recipes-core/images/edgeagentrt-image.bb` | the image |
 | `meta-edgeagentrt/recipes-ai/llama-cpp` | llama.cpp with CUDA sm_87 (pinned tag) |
 | `meta-edgeagentrt/recipes-edgeagentrt` | agentd + ai-worker + service accounts |
-| `meta-edgeagentrt/recipes-kernel/linux` | kernel fragment enabling `CONFIG_PSI` |
+| `meta-edgeagentrt/recipes-core/edgeagentrt-journald-conf` | persistent journal (256 MiB cap); `/var/log` is on disk (`VOLATILE_LOG_DIR = "no"`) |
+| `meta-edgeagentrt/recipes-kernel/linux` | kernel fragments: `CONFIG_PSI`, `CONFIG_NET_SCH_NETEM=m` |
 | `patches/meta-tegra/` | local fixes to upstream meta-tegra, applied by kas on checkout (`initrd-flash` unmount fix) |
 
 ## Build
@@ -29,8 +30,11 @@ recovery mode, run `./initrd-flash` (NVMe rootfs), as with any meta-tegra image.
 On a desktop host, close file-manager windows: the board's partitions get
 auto-mounted during flashing; the bundled meta-tegra patch unmounts them.
 
+Camera: `kas/edgeagentrt.yml` sets the IMX219 CAM1 (CSI-C) overlay in `extlinux.conf`
+(`UBOOT_EXTLINUX_FDTOVERLAYS`, with `UBOOT_EXTLINUX_FDT` = the Super DTB from
+`KERNEL_DEVICETREE`, which OE4T requires for `OVERLAYS`). The dev image adds `tcpdump`
+(meta-networking), `tc` and the netem module.
+
 ## Status
 
-None of these recipes has been built yet. Expected first-build issues are noted
-inline in `llama-cpp_git.bb`. Weights are never packaged from git: a model
-recipe with `SRC_URI` + `sha256sum` will be added in M1 (S03).
+First image built 2026-11-30 and running on the board. Weights are never packaged from git.

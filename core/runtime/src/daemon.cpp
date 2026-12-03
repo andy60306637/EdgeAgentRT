@@ -260,6 +260,7 @@ void appsThread(Shared& s) {
             // agentd started were already reported (or predate it).
             for (size_t i = runs.size() > 2 ? runs.size() - 2 : 0; i < runs.size(); ++i) {
                 const auto& run = runs[i];
+                if (run.pid <= 0) continue;  // only the service manager's "Starting": the app has not written yet
                 struct stat ps {};
                 const bool alive = run.pid > 0 && stat((s.config.agent.procRoot + "/" + std::to_string(run.pid)).c_str(), &ps) == 0;
                 const bool finished = i + 1 < runs.size() || !alive;

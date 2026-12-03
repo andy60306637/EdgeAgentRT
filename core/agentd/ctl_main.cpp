@@ -1,10 +1,11 @@
 // edgeagent-ctl: the operator's side of agentd's approvals (ADR-22) and of the log baselines (C1).
 //
-//   edgeagent-ctl baseline learn --unit UNIT [--since TIME] [--runs N] [--out FILE] [--force]
+//   edgeagent-ctl baseline learn --unit UNIT [--since TIME] [--runs N] [--out FILE] [--skip-unclean] [--force]
 //   edgeagent-ctl baseline show  --unit UNIT [--out FILE]
 //     learn: from this boot's journal, or with --since from every boot since TIME (journalctl
 //     --since syntax; needs the persistent journal), the newest N finished runs of UNIT (default
-//     all, at least 3) that ended cleanly become the baseline. Runs right after boot differ from
+//     all, at least 3) that ended cleanly become the baseline; a run that did not (crash, watchdog,
+//     power loss: no clean stop logged) refuses the learning, or with --skip-unclean is left out. Runs right after boot differ from
 //     restarts (clock not yet synchronised, other services starting), so learn from both. Boots are
 //     told apart by _BOOT_ID, not by `-b -K`: on this board every boot's first entries carry the
 //     same early clock (before the RTC module loads), which makes relative boot offsets pick the
@@ -55,7 +56,7 @@ void usage(const char* prog) {
                  "usage: %s [--socket PATH] [--json] list\n"
                  "       %s [--socket PATH] [--json] approve APPROVAL_ID UNIT [--note TEXT]\n"
                  "       %s [--socket PATH] [--json] deny APPROVAL_ID UNIT [--note TEXT]\n"
-                 "       %s baseline learn --unit UNIT [--since TIME] [--runs N] [--out FILE] [--apps-dir DIR] [--force]\n"
+                 "       %s baseline learn --unit UNIT [--since TIME] [--runs N] [--out FILE] [--apps-dir DIR] [--skip-unclean] [--force]\n"
                  "       %s baseline show --unit UNIT [--out FILE] [--apps-dir DIR]\n",
                  prog, prog, prog, prog, prog);
 }
@@ -114,9 +115,14 @@ void printList(const Json& reply) {
     }
 }
 
-// Whether a run ended cleanly, from systemd's lines about it.
+// Whether a run ended cleanly, from systemd's lines about it: no failure, and a clean stop seen (a
+// run cut by a power loss has no stop at all).
 std::string uncleanEnd(const edgeagent::logbase::Run& run) {
+    bool stopped = false;
     for (const auto& e : run.entries) {
+        if (e.supervisor && (e.message.find("Deactivated successfully") != std::string::npos ||
+                             e.message.rfind("Stopped ", 0) == 0))
+            stopped = true;
         if (!e.supervisor) continue;
         const std::string& m = e.message;
         if (m.find("Failed with result") != std::string::npos || m.find("code=killed") != std::string::npos ||
@@ -125,6 +131,7 @@ std::string uncleanEnd(const edgeagent::logbase::Run& run) {
         const auto x = m.find("code=exited, status=");
         if (x != std::string::npos && m.compare(x + 20, 2, "0/") != 0) return m.substr(0, 160);
     }
+    if (!stopped) return "no clean stop by the service manager (power lost, or the journal ends there)";
     return {};
 }
 
@@ -135,7 +142,7 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
                 procRoot = "/proc";
     size_t want = 0;
     std::string since;
-    bool force = false;
+    bool force = false, skipUnclean = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto val = [&]() -> std::string { return i + 1 < argc ? argv[++i] : std::string(); };
@@ -148,6 +155,7 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
         else if (a == "--runs") want = static_cast<size_t>(std::strtoul(val().c_str(), nullptr, 10));
         else if (a == "--since") since = val();
         else if (a == "--force") force = true;
+        else if (a == "--skip-unclean") skipUnclean = true;
     }
     if (unit.empty() || args.size() != 2) {
         usage(argv[0]);
@@ -212,7 +220,9 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
         for (auto& run : lb::runsFromJournal(text)) runs.push_back(std::move(run));
     const long found = static_cast<long>(bootIds.size());
     if (!since.empty()) std::fprintf(stderr, "edgeagent-ctl: %zu run(s) in %ld boot(s) since %s\n", runs.size(), found, since.c_str());
-    // Only finished runs: the newest one (this boot) may still be going.
+    // Only finished runs: the newest one (this boot) may still be going, and a run of only the service
+    // manager's "Starting" (pid 0) has not begun.
+    while (!runs.empty() && runs.back().pid <= 0) runs.pop_back();
     if (!runs.empty()) {
         struct stat st {};
         const auto& last = runs.back();
@@ -220,11 +230,18 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
     }
     if (want && runs.size() > want) runs.erase(runs.begin(), runs.end() - static_cast<long>(want));
     bool bad = false;
-    for (const auto& run : runs) {
-        const std::string why = uncleanEnd(run);
-        if (!why.empty()) {
-            std::fprintf(stderr, "edgeagent-ctl: run of pid %d did not end cleanly: %s\n", run.pid, why.c_str());
+    for (auto it = runs.begin(); it != runs.end();) {
+        const std::string why = uncleanEnd(*it);
+        if (why.empty()) {
+            ++it;
+            continue;
+        }
+        std::fprintf(stderr, "edgeagent-ctl: run of pid %d did not end cleanly%s: %s\n", it->pid,
+                     skipUnclean ? " (skipped)" : "", why.c_str());
+        if (skipUnclean) it = runs.erase(it);
+        else {
             bad = true;
+            ++it;
         }
     }
     if (bad) {

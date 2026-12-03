@@ -300,8 +300,10 @@ std::vector<Run> runsFromEntries(const std::vector<Entry>& entries) {
         held.clear();
         runs.back().entries.push_back(e);
     }
+    // Trailing service-manager lines: a "Starting" line whose application has not written yet opens a
+    // run of its own (pid 0, not started), the rest still belong to the run that ended.
     for (auto& h : held) {
-        if (runs.empty()) runs.push_back(Run{0, h.tMs, {}});
+        if (runs.empty() || (opens(h.message) && runs.back().pid != 0)) runs.push_back(Run{0, h.tMs, {}});
         runs.back().entries.push_back(h);
     }
     // keep each run in time order (held lines may interleave)
@@ -384,6 +386,29 @@ LearnResult learn(const std::vector<Run>& runs, const LearnOptions& o) {
         std::map<std::string, size_t> pos;
         for (size_t i = 0; i < seqs[k].size(); ++i) pos.emplace(seqs[k][i].tmpl, i);
         spine = consistent(spine, pos);
+    }
+    // A line once per run in the steady state (with routine lines before and after it in every run),
+    // such as a benign warning that a fixed seed makes appear once, is neither init nor shutdown:
+    // it stays in the vocabulary, not in the spine.
+    {
+        std::vector<std::string> kept;
+        for (const auto& t : spine) {
+            bool inSteadyState = true;
+            for (const auto& seq : seqs) {
+                size_t before = 0, after = 0;
+                bool seen = false;
+                for (const Seen& sn : seq) {
+                    if (sn.tmpl == t) seen = true;
+                    else if (repeated.count(sn.tmpl)) ++(seen ? after : before);
+                }
+                if (before < 2 || after < 1) {
+                    inSteadyState = false;
+                    break;
+                }
+            }
+            if (!inSteadyState) kept.push_back(t);
+        }
+        spine = std::move(kept);
     }
     Json spineJson = Json::array();
     for (size_t i = 0; i < spine.size(); ++i) {

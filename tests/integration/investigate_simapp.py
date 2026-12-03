@@ -134,6 +134,9 @@ def main():
              "--systemctl", fake_systemctl, "--proc-root", f"{d}/noproc"]
     r = subprocess.run(learn, env=env, capture_output=True, text=True)
     check(r.returncode == 1 and "did not end cleanly" in r.stderr, "baseline learn refuses a crashed run")
+    r = subprocess.run(learn + ["--skip-unclean", "--out", f"{d}/skip.json"], env=env, capture_output=True, text=True)
+    check(r.returncode == 1 and "(skipped)" in r.stderr and "need at least 3 runs" in r.stderr,
+          "baseline learn --skip-unclean leaves the crashed run out (then too few runs)")
     for i in range(4):
         run_app(lab, journal, state, 6, seed=str(i + 2))
     r = subprocess.run(learn + ["--runs", "4"], env=env, capture_output=True, text=True)

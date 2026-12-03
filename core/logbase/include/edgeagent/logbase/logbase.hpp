@@ -53,7 +53,9 @@ struct Normalized {
 Normalized normalize(const std::string& message);
 
 // Journal export (`journalctl -o json`, one object per line) into runs, split at each new
-// application PID. Lines from PID 1 (the service manager) join the current run. Lines that do
+// application PID. Lines from PID 1 (the service manager) join the current run; a trailing
+// "Starting" line whose application has not written anything yet makes a run with pid 0 (not
+// started: callers skip it). Lines that do
 // not parse are skipped and counted in `skipped`.
 std::vector<Run> runsFromJournal(const std::string& jsonLines, size_t* skipped = nullptr);
 

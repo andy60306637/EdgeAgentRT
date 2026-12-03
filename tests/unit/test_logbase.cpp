@@ -3,6 +3,7 @@
 #include "check.hpp"
 #include "edgeagent/logbase/logbase.hpp"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -184,6 +185,23 @@ void splitsJournalRuns() {
                                    "START");
     CHECK_EQ(text.size(), static_cast<size_t>(2));
     if (text.size() == 2) CHECK_EQ(text[0].entries[1].tMs - text[0].startMs, 250);
+    {
+        // at boot the service manager's "Starting" comes seconds before the app's first line: until
+        // then it is a run of its own with pid 0; after a finished run it does not join that run
+        const std::string boot =
+            "{\"MESSAGE\":\"Starting app...\",\"_PID\":\"1\",\"__MONOTONIC_TIMESTAMP\":\"7300000\"}\n";
+        auto b0 = runsFromJournal(boot);
+        CHECK_EQ(b0.size(), static_cast<size_t>(1));
+        CHECK_EQ(b0[0].pid, 0);
+        const std::string restart =
+            "{\"MESSAGE\":\"INFO code=I010 - init\",\"_PID\":\"300\",\"__MONOTONIC_TIMESTAMP\":\"1000000\"}\n"
+            "{\"MESSAGE\":\"app.service: Deactivated successfully.\",\"_PID\":\"1\",\"__MONOTONIC_TIMESTAMP\":\"2000000\"}\n"
+            "{\"MESSAGE\":\"Starting app...\",\"_PID\":\"1\",\"__MONOTONIC_TIMESTAMP\":\"3000000\"}\n";
+        auto r = runsFromJournal(restart);
+        CHECK_EQ(r.size(), static_cast<size_t>(2));
+        CHECK_EQ(r[0].entries.size(), static_cast<size_t>(2));  // init, Deactivated
+        CHECK_EQ(r[1].pid, 0);
+    }
 }
 
 }  // namespace
@@ -228,6 +246,20 @@ void countsScaleWithRunLength() {
         r.entries.push_back(Entry{r.startMs + 1000 * seconds + 200, pid, false, "INFO [main] code=S900 - shutdown complete"});
         return r;
     };
+    // a benign warning once per run in the steady state (fixed seed): not a spine step, so a run
+    // stopped before it came is not missing it
+    auto withWarn = [&](int pid, int seconds) {
+        Run r = withEnd(pid, seconds);
+        r.entries.push_back(Entry{r.startMs + 8500, pid, false, "WARN [video] code=V150 - slow frame: processing took 54 ms"});
+        std::stable_sort(r.entries.begin(), r.entries.end(), [](const Entry& x, const Entry& y) { return x.tMs < y.tMs; });
+        return r;
+    };
+    const auto b3 = learn({withWarn(21, 20), withWarn(22, 25), withWarn(23, 30)}).baseline;
+    for (const Json& st : b3.find("spine")->items()) CHECK(st.findString("template")->find("V150") == std::string::npos);
+    const Json shortRun = check(b3, withEnd(24, 5));
+    CHECK(!hasKind(shortRun, "spine_missing"));
+    CHECK(!hasKind(shortRun, "spine_stopped"));
+
     const auto b2 = learn({withEnd(11, 20), withEnd(12, 25), withEnd(13, 30)}).baseline;
     Run longRun = run(14, 600, true);
     CheckOptions running;

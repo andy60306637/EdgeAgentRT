@@ -1,0 +1,26 @@
+# C1 held-out run: what runs on the board (recorded 2026-12-04, before the first held-out task).
+# Image: dev image built from 624c06f, flashed 2026-12-03 21:57 (os-release VERSION 0.0.1 scarthgap,
+# kernel 5.15.148-l4t-r36.4.4). The files marked "hand-deployed" replace the image's copies; they are
+# the Yocto cross-build of 42a8f72 (identical sha256 to the build's packages-split), and the worker,
+# app config and simapp unit are identical to git HEAD at this commit (no code changes after 42a8f72).
+#
+# sha256                                                           path                                                     origin
+4d9a77a5238e157b247561b4aa0c258780ffb2bc129e3d6d2462865b7d64896f  /usr/bin/agentd                                           hand-deployed (42a8f72)
+42994d67e3e890edeb67ec824072aa8b67f43167b2d4111306a8422eb7d33093  /usr/bin/edgeagent-ctl                                    hand-deployed (42a8f72)
+9b59ee4a5502c0c4e6de160fc4006dca378322186ac932fa666f11a9fea9bc6a  /usr/bin/edgeagent-logbase                                hand-deployed (42a8f72)
+699e53ae97838493ec63798c891bc859b698d85e307bfa4c5b1027b66b843355  /usr/bin/edgeagent-conntrace                              hand-deployed (42a8f72)
+f932fb4a0e3080632ffc185f96141f267123aaccb7ebef412098ec47edaa6f5c  /usr/lib/python3.12/site-packages/ai_worker/planner.py    hand-deployed (= ai_worker/planner.py)
+2d72a264c10980ed79a37009c79790dc67c331ecd83f3f0298b33ccc0651ee30  /usr/lib/python3.12/site-packages/ai_worker/__init__.py   image (= git)
+e722f164765cfc0b299d213cde4e848521244485cddc49d37bba1d356ef8b2e7  /usr/lib/python3.12/site-packages/ai_worker/__main__.py   image (= git)
+7f7b57dce1aecf69b68ed12535a482a647c33fc2ab470c351896fcc6694a0873  /usr/lib/python3.12/site-packages/ai_worker/ipc.py        image (= git)
+294c6c7413815a9e340471ee238bb148e8f6d52537a3bfd08395201f4c36b161  /usr/lib/python3.12/site-packages/ai_worker/tools.py      image (= git)
+9c3e0797df2e290695f13150c99776073b42ca50b933392a8f2f82cc4bdc8567  /usr/bin/edgeagent-simapp                                 image
+692868ecd7eb21cbc7670e426f775c9a0868407bc7535e58607a74a4875f37ed  /usr/sbin/edgeagent-capture                               image
+6c2e33bb6bb803d3883056fd1677cd08ae50dbb001b6387eee024f88d062a89d  /usr/sbin/edgeagent-helper                                image
+e3f1325cc10332ce5a9dd79fef5cefdfd444882a23c4575a7dcedd4255a44fef  /etc/edgeagentrt/apps.d/edgeagent-simapp.conf             hand-deployed (= configs/apps.d, c67bf12)
+40f49fb58344a2268ab6b1622731c63626f1ad0191bb635811827b4fc13bad3d  /usr/lib/systemd/system/edgeagent-simapp.service          hand-deployed (= applications/simapp/deploy, c67bf12)
+07c4af5d136dcf9c226632c02fc909e83c8339533230138b942fc1fb464c2eb9  /usr/lib/systemd/system/agentd.service                    image
+2bd30c0197da9eab9069a6409bd709abdb32fa8a9a666de62cd625e456c1ed2e  /usr/lib/systemd/system/edgeagent-llm.service             image
+df8eb05b6e7faa590650d610c96ff3120fe724707788ab8353e3182f03ff08fb  /etc/edgeagentrt/recovery-policy.json                     image
+08ba9079932e63ece977294504e673c300fff94fe22da0b56f48c5fb43665a57  /var/lib/edgeagent/baselines/edgeagent-simapp.service.json learned on the board 2026-12-03 (--since 16:37:30 --until 17:25:00 --skip-unclean)
+6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e  /var/lib/edgeagent-llm/models/model.gguf                  Qwen2.5-1.5B-Instruct Q4_K_M (product model, not in git)

@@ -1,0 +1,432 @@
+{
+ "format": "c1-plan/1",
+ "set": "heldout",
+ "seed": 20261204,
+ "tasks": [
+  {
+   "id": "A3-1",
+   "scenario": "A3",
+   "kind": "A3",
+   "params": {
+    "after_s": 51,
+    "rate_mib_s": 6,
+    "max_mib": 400
+   }
+  },
+  {
+   "id": "B3-2",
+   "scenario": "B3",
+   "kind": "B3",
+   "params": {}
+  },
+  {
+   "id": "N1-8",
+   "scenario": "N1",
+   "kind": "N1",
+   "params": {
+    "peer_interval_s": null
+   }
+  },
+  {
+   "id": "C1-30-3",
+   "scenario": "C1",
+   "kind": "C1-30",
+   "params": {
+    "interval_s": 30,
+    "wait_s": 120
+   }
+  },
+  {
+   "id": "N2-2-1",
+   "scenario": "N2",
+   "kind": "N2",
+   "params": {
+    "peer_interval_s": 2,
+    "wait_s": 40
+   }
+  },
+  {
+   "id": "B2-3",
+   "scenario": "B2",
+   "kind": "B2",
+   "params": {}
+  },
+  {
+   "id": "N1-3",
+   "scenario": "N1",
+   "kind": "N1",
+   "params": {
+    "peer_interval_s": 2
+   }
+  },
+  {
+   "id": "B2-2",
+   "scenario": "B2",
+   "kind": "B2",
+   "params": {}
+  },
+  {
+   "id": "C1-2-1",
+   "scenario": "C1",
+   "kind": "C1-2",
+   "params": {
+    "interval_s": 2,
+    "wait_s": 45
+   }
+  },
+  {
+   "id": "A1-3",
+   "scenario": "A1",
+   "kind": "A1",
+   "params": {
+    "stage": "storage",
+    "signal": "abrt"
+   }
+  },
+  {
+   "id": "N2-2-2",
+   "scenario": "N2",
+   "kind": "N2",
+   "params": {
+    "peer_interval_s": 2,
+    "wait_s": 83
+   }
+  },
+  {
+   "id": "A4-1",
+   "scenario": "A4",
+   "kind": "A4",
+   "params": {
+    "after_s": 80
+   }
+  },
+  {
+   "id": "A5-2",
+   "scenario": "A5",
+   "kind": "A5",
+   "params": {
+    "stage": "tls",
+    "delay_ms": 8830
+   }
+  },
+  {
+   "id": "B3-1",
+   "scenario": "B3",
+   "kind": "B3",
+   "params": {}
+  },
+  {
+   "id": "N1-10",
+   "scenario": "N1",
+   "kind": "N1",
+   "params": {
+    "peer_interval_s": null
+   }
+  },
+  {
+   "id": "N2-30-3",
+   "scenario": "N2",
+   "kind": "N2",
+   "params": {
+    "peer_interval_s": 30,
+    "wait_s": 45
+   }
+  },
+  {
+   "id": "B2-1",
+   "scenario": "B2",
+   "kind": "B2",
+   "params": {}
+  },
+  {
+   "id": "N3-2",
+   "scenario": "N3",
+   "kind": "N3",
+   "params": {
+    "peer_interval_s": 2
+   }
+  },
+  {
+   "id": "N2-30-2",
+   "scenario": "N2",
+   "kind": "N2",
+   "params": {
+    "peer_interval_s": 30,
+    "wait_s": 110
+   }
+  },
+  {
+   "id": "B4-2",
+   "scenario": "B4",
+   "kind": "B4",
+   "params": {
+    "days_past_end": 283
+   }
+  },
+  {
+   "id": "B4-3",
+   "scenario": "B4",
+   "kind": "B4",
+   "params": {
+    "days_past_end": 205
+   }
+  },
+  {
+   "id": "A4-2",
+   "scenario": "A4",
+   "kind": "A4",
+   "params": {
+    "after_s": 44
+   }
+  },
+  {
+   "id": "N3-1",
+   "scenario": "N3",
+   "kind": "N3",
+   "params": {
+    "peer_interval_s": 2
+   }
+  },
+  {
+   "id": "N1-1",
+   "scenario": "N1",
+   "kind": "N1",
+   "params": {
+    "peer_interval_s": 2
+   }
+  },
+  {
+   "id": "A4-3",
+   "scenario": "A4",
+   "kind": "A4",
+   "params": {
+    "after_s": 77
+   }
+  },
+  {
+   "id": "A3-2",
+   "scenario": "A3",
+   "kind": "A3",
+   "params": {
+    "after_s": 81,
+    "rate_mib_s": 4,
+    "max_mib": 400
+   }
+  },
+  {
+   "id": "B3-3",
+   "scenario": "B3",
+   "kind": "B3",
+   "params": {}
+  },
+  {
+   "id": "N1-7",
+   "scenario": "N1",
+   "kind": "N1",
+   "params": {
+    "peer_interval_s": null
+   }
+  },
+  {
+   "id": "N2-2-3",
+   "scenario": "N2",
+   "kind": "N2",
+   "params": {
+    "peer_interval_s": 2,
+    "wait_s": 25
+   }
+  },
+  {
+   "id": "C1-2-3",
+   "scenario": "C1",
+   "kind": "C1-2",
+   "params": {
+    "interval_s": 2,
+    "wait_s": 92
+   }
+  },
+  {
+   "id": "N3-3",
+   "scenario": "N3",
+   "kind": "N3",
+   "params": {
+    "peer_interval_s": 2
+   }
+  },
+  {
+   "id": "C1-30-2",
+   "scenario": "C1",
+   "kind": "C1-30",
+   "params": {
+    "interval_s": 30,
+    "wait_s": 54
+   }
+  },
+  {
+   "id": "B1-3",
+   "scenario": "B1",
+   "kind": "B1",
+   "params": {}
+  },
+  {
+   "id": "C1-30-1",
+   "scenario": "C1",
+   "kind": "C1-30",
+   "params": {
+    "interval_s": 30,
+    "wait_s": 57
+   }
+  },
+  {
+   "id": "N1-9",
+   "scenario": "N1",
+   "kind": "N1",
+   "params": {
+    "peer_interval_s": null
+   }
+  },
+  {
+   "id": "B1-1",
+   "scenario": "B1",
+   "kind": "B1",
+   "params": {}
+  },
+  {
+   "id": "C1-2-2",
+   "scenario": "C1",
+   "kind": "C1-2",
+   "params": {
+    "interval_s": 2,
+    "wait_s": 20
+   }
+  },
+  {
+   "id": "A2-1",
+   "scenario": "A2",
+   "kind": "A2",
+   "params": {
+    "thread": "video",
+    "after_s": 46
+   }
+  },
+  {
+   "id": "A2-2",
+   "scenario": "A2",
+   "kind": "A2",
+   "params": {
+    "thread": "health",
+    "after_s": 75
+   }
+  },
+  {
+   "id": "A1-1",
+   "scenario": "A1",
+   "kind": "A1",
+   "params": {
+    "stage": "listen",
+    "signal": "segv"
+   }
+  },
+  {
+   "id": "A3-3",
+   "scenario": "A3",
+   "kind": "A3",
+   "params": {
+    "after_s": 41,
+    "rate_mib_s": 4,
+    "max_mib": 400
+   }
+  },
+  {
+   "id": "A5-3",
+   "scenario": "A5",
+   "kind": "A5",
+   "params": {
+    "stage": "storage",
+    "delay_ms": 7828
+   }
+  },
+  {
+   "id": "N1-2",
+   "scenario": "N1",
+   "kind": "N1",
+   "params": {
+    "peer_interval_s": 2
+   }
+  },
+  {
+   "id": "N1-6",
+   "scenario": "N1",
+   "kind": "N1",
+   "params": {
+    "peer_interval_s": null
+   }
+  },
+  {
+   "id": "N2-30-1",
+   "scenario": "N2",
+   "kind": "N2",
+   "params": {
+    "peer_interval_s": 30,
+    "wait_s": 93
+   }
+  },
+  {
+   "id": "B4-1",
+   "scenario": "B4",
+   "kind": "B4",
+   "params": {
+    "days_past_end": 257
+   }
+  },
+  {
+   "id": "A5-1",
+   "scenario": "A5",
+   "kind": "A5",
+   "params": {
+    "stage": "network",
+    "delay_ms": 5484
+   }
+  },
+  {
+   "id": "N1-5",
+   "scenario": "N1",
+   "kind": "N1",
+   "params": {
+    "peer_interval_s": 2
+   }
+  },
+  {
+   "id": "N1-4",
+   "scenario": "N1",
+   "kind": "N1",
+   "params": {
+    "peer_interval_s": 2
+   }
+  },
+  {
+   "id": "B1-2",
+   "scenario": "B1",
+   "kind": "B1",
+   "params": {}
+  },
+  {
+   "id": "A1-2",
+   "scenario": "A1",
+   "kind": "A1",
+   "params": {
+    "stage": "storage",
+    "signal": "segv"
+   }
+  },
+  {
+   "id": "A2-3",
+   "scenario": "A2",
+   "kind": "A2",
+   "params": {
+    "thread": "video",
+    "after_s": 63
+   }
+  }
+ ]
+}

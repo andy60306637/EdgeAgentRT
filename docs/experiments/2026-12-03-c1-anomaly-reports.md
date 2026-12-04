@@ -13,6 +13,33 @@ a long interval, **T = 2 s and T = 30 s**. C1 therefore runs 3 times at each *T*
 which makes 33 fault tasks; the counts below are updated in this same commit, nothing else changes.
 The held-out parameters are still to be drawn and committed separately before the first run.
 
+**Held-out frozen (2026-12-04, before any held-out run):** parameters and task order drawn with
+`tools/eval/c1_eval.py plan --set heldout --seed 20261204` into
+`raw/2026-12-04-c1-heldout/plan.json` (52 tasks: 33 fault tasks, 19 controls). What runs on the
+board is recorded in `raw/2026-12-04-c1-heldout/board-manifest.txt`: the image of 624c06f with
+agentd, edgeagent-ctl, edgeagent-logbase, edgeagent-conntrace and the worker's planner hand-deployed
+from 42a8f72 (the owner chose to record the versions and rebuild the image later). The harness is
+`tools/eval/c1_eval.py` as of this commit (`2026-12-04-c1-harness.md`); the development rehearsal
+used other parameters.
+
+**`model-3b` arm (owner, 2026-12-04: run it).** Fixed now, before any held-out run:
+
+- *Replay.* For each fault task with a report, the recorded event (agentd's `task_started` trace,
+  from the journal) and the recorded observations are given to the same assessment step agentd
+  runs (same context, candidates, grounding check, one retry, rule fallback), with the worker
+  talking to a llama-server serving Qwen2.5-3B-Instruct Q4_K_M (sha256 `626b4a66…`, evaluation
+  only, never shipped) with the server settings of the product model. Temperature 0, seed 42,
+  `max_tokens` 384, as for `model`.
+- *Faithfulness checks.* The candidates and the rule assessment recomputed from the recorded
+  event and observations must equal the recorded ones (a task that differs is reported and not
+  scored for `model-3b`). The replay tool is checked before use on the development rehearsal's
+  records: replaying them with the product 1.5B model should reproduce the live `model` answers
+  (category and side); the agreement is reported. The tool is committed before it is run on any
+  held-out record.
+- *Scoring.* C, S, G and K as for `model`, on the same tasks; a fault task with no report scores 0.
+  D and F belong to the monitors and are not re-scored.
+- *Use.* Diagnostic only (3B is never shipped): it does not enter the decision rule below.
+
 ## Questions
 
 - **Q1 (detection):** do the two monitors raise an event for each injected anomaly, and none for

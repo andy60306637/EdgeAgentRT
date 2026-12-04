@@ -146,4 +146,73 @@ from the held-out ones. Results on it are reported but are not evidence for Q1�
 
 ## Results
 
-(After the held-out run.)
+**Run.** Third start of the held-out run, 2026-12-04 19:23–22:09 (board time UTC+8). Harness at
+`a83fa82`, plan `raw/2026-12-04-c1-heldout/plan.json`, board software as in `board-manifest.txt`
+(hashes checked again before the start). All 52 tasks ran with no harness error. Raw records are in
+`benchmarks/results/c1-heldout-20261204-r3/` (not in git); scored with `c1_eval.py score` and
+`c1_replay.py score`.
+
+| | `rule` | `model` (product 1.5B) | `model-3b` (replay, diagnostic) |
+|---|---|---|---|
+| D detected (monitors) | 33/33 | 33/33 | (same events) |
+| F controls with an event | 0/19 | 0/19 | — |
+| C category | 30/33 | 29/33 | 30/33 |
+| S side | 30/33 | 25/33 | 30/33 |
+| **C + S** | **60/66** | **54/66** | 60/66 |
+| G grounded | 33 | 33 (no fallback) | 31 (2 fell back to the rule) |
+| K key evidence | 30 | 30 | 32 |
+| misled A4 | 0/3 | 0/3 | 0/3 |
+
+For A and B tasks, the first event came 5 s after the injection at the median and 19 s at most.
+
+**Decision (rule above).** The model does not beat the rule: it scores 6 points below, not 3 above.
+The **rule writes category and side** for `app_anomaly` and `peer_connection_anomaly`. The model is
+used only for the free text, and only if the owner's blind rating shows that the text helps;
+otherwise it is not used for these events at all. D on every fault task and F = 0 on the controls
+hold, as the release requires.
+
+**Where the arms erred.**
+
+- Both arms, A1-2, A1-3, A5-3 (the app crashes or stalls in its storage stage): category `storage`,
+  side `local_system` (C, S and K wrong). The storage probe reported `/` as read-only. The board's
+  root is mounted read-write; agentd runs with systemd's `ProtectSystem`, and `statvfs` in its own
+  mount namespace sees the read-only view. The probe makes this evidence itself, every time it
+  runs. **Product bug**: the probe must read the file system's own state (mountinfo super
+  options), not agentd's sandboxed view. Once it is fixed, the claim needs a new held-out set
+  (development set rule).
+- `model` only:
+  - B4 ×3: the side is `local_system`; it should be `environment`.
+  - A3-1 and A3-3: the side is `local_system`; it should be `local_app`.
+  - A1-1: the category is `app_init_stalled`; it should be `app_crash`. The rule chose
+    `app_crash`.
+  - The same pattern as the development rehearsal (A1 category; A3 and B4 side).
+
+**`model-3b` arm** (diagnostic, not part of the decision):
+
+- *Faithfulness.* Every one of the 33 tasks had the same recomputed candidates and rule assessment
+  as the recording, so all 33 were scored.
+- *The replay itself.* With the product model on the development records it gave 11/11 the same
+  category and side as the live model.
+- *Better than 1.5B.* It got the side right where 1.5B did not (A3 ×2, B4 ×2).
+  - The two B4 answers were rejected by grounding twice, so the rule's answer was used (G 0,
+    C + S from the rule).
+  - It said `app_crash` in A1-2 and A1-3 despite the false read-only storage evidence.
+- *Wrong.*
+  - C1-30-1 was answered `clock`/`environment`. The investigation ran right after the reset,
+    before NTP had synchronised, so the clock probe's "not synchronised" was taken as the cause.
+  - A1-1 and A5-3 got the same wrong answers as 1.5B, and so did B4-1.
+- *Score.* C + S 60/66: equal to the rule, so it would not change the decision either.
+- *Memory.* With the 3B server loaded and agentd stopped, 287 MiB of the board's 3602 MiB stayed
+  available. It cannot run next to VisionRT (about 2.6 GB). Evaluation only, as decided.
+
+**Disclosed.**
+
+- *Two earlier starts.* Both are void (above). From the first start, 9 completed tasks were seen
+  (rule correct on all 6 fault tasks, the model wrong on the A3 side, no control event). From the
+  second start, the B4-2 and B4-3 outcomes were seen, and so were when events arrived for the
+  other tasks, read back from the journal while finding the bug. Nothing from them is used.
+- *Scoring code.* The K lookup (a cause's `evidence_ids` in the observations; for A4 the network
+  probe must be normal) and C1's D (counted from the first RST) were written in `0e76d14`. That is
+  after the freeze and before the first held-out task, so the definitions follow the text above
+  without changing it.
+- *Power loss.* The power loss is a SysRq reset (harness document).

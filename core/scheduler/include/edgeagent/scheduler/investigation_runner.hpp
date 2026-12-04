@@ -10,6 +10,8 @@
 // investigate::checkAssessment; a rejected one gets one retry with the reason, then the rule
 // assessment is used. Without a worker, or with modelAssesses = false, the rule writes it.
 
+#include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -44,6 +46,30 @@ struct InvestigationConfig {
 };
 
 bool isInvestigationEvent(const Json& event);
+
+// The assessment step on its own: the model's answer (checked by grounding, one retry with the
+// reason) or the rule's. InvestigationRunner::run calls it after gathering the evidence; the C1
+// replay (tools/eval/c1_replay.cpp) calls it on recorded evidence, so both run the same code.
+struct AssessmentStep {
+    ipc::ReasoningChannel* channel = nullptr;  // null: the rule writes the assessment
+    bool modelAssesses = true;
+    int64_t deadlineMs = 0;  // monotonic; the task's deadline
+    int64_t stepTimeoutMs = 60000;
+    const ipc::CancelToken* cancel = nullptr;
+};
+
+struct AssessmentOutcome {
+    Json assessment;       // with "source" and "grounding" set
+    std::string source;    // "model" or "rule"
+    std::string fallback;  // why the rule's assessment was used; "" when the model's was
+    uint32_t exchanges = 0;
+};
+
+using AssessmentTrace = std::function<void(const char* kind, Json body)>;
+
+AssessmentOutcome assessInvestigation(const Json& event, const Json& facts, const Json& candidates,
+                                      const Json& observations, const Json& rule, const std::string& taskId,
+                                      const AssessmentStep& step, const AssessmentTrace& trace);
 
 class InvestigationRunner {
 public:

@@ -489,34 +489,95 @@ def extract(rep):
 
 # ---------------------------------------------------------------------------------------- score
 
+# Key evidence per scenario (pre-registration, "Key evidence"): the cause must cite an observation
+# of one of these tools; for A4 the network probe must have found the network normal.
+KEY_TOOLS = {
+    "A1": ("get_app_log_deviation",), "A2": ("get_app_log_deviation",),
+    "A3": ("get_process_stats", "get_app_log_deviation"), "A4": ("probe_network",),
+    "A5": ("get_app_log_deviation",), "B1": ("probe_network",), "B2": ("probe_storage",),
+    "B3": ("probe_video",), "B4": ("probe_time",), "C1": ("get_connection_timeline",),
+}
+
+
+def load_report(run, rec):
+    """The task's scored report (the first one after the mark), or None."""
+    if not rec.get("report"):
+        return None
+    path = os.path.join(run, "reports", rec["report"] + ".json")
+    return json.load(open(path)) if os.path.exists(path) else None
+
+
+def key_evidence(scenario, assessment, observations):
+    ids = set(((assessment or {}).get("most_likely_cause") or {}).get("evidence_ids") or [])
+    for o in observations or []:
+        if o.get("evidence_id") not in ids or o.get("tool") not in KEY_TOOLS[scenario]:
+            continue
+        if scenario == "A4" and (o.get("data") or {}).get("status") != "normal":
+            continue
+        return True
+    return False
+
+
+def arm_assessments(rep):
+    """{arm: (assessment, grounded)} from a report. When agentd fell back to the rule, the model
+    arm has the rule's assessment and G = 0 (harness doc, Scoring)."""
+    rd = rep.get("rd_report") or {}
+    a = rd.get("assessment") or {}
+    src = rep.get("diagnosis_source")
+    rule = rd.get("rule_assessment") or (a if src == "rule" else {})
+    return {"rule": (rule, True), "model": (a, src == "model" and not rep.get("fallback_reason"))}
+
+
+def detected(rec):
+    """D: an event of the right type within 60 s of the injection; for C1, of the first RST
+    (the finding's reset_s, on the boot clock of the event's boot)."""
+    etype = LABELS[rec["scenario"]][0]
+    evs = rec.get("events") or []
+    first = evs[0] if evs else None
+    if not first or first["type"] != etype:
+        return False, "no event" if not first else f"first event {first['type']}"
+    if rec["scenario"] == "C1":
+        reset_s = ((first.get("data") or {}).get("finding") or {}).get("reset_s")
+        if reset_s is None:
+            return False, "no reset time in the event"
+        lag = first["mono_ms"] / 1000 - reset_s
+        return 0 <= lag <= 60, f"{lag:.1f} s after the first RST"
+    d = first.get("delay_s")
+    if d is None:
+        return False, "event on another boot"
+    return d <= 60, f"{d:.1f} s after the injection"
+
+
+def score_arm(scenario, assessment, grounded, observations):
+    _, cat, side = LABELS[scenario]
+    x = assessment or {}
+    return {"C": x.get("category") == cat, "S": x.get("side") == side, "G": bool(x) and grounded,
+            "K": key_evidence(scenario, x, observations),
+            "misled": scenario == "A4" and x.get("category") == "network_environment",
+            "got": f"{x.get('category')}/{x.get('side')}"}
+
+
 def cmd_score(a):
     recs = [json.loads(l) for l in open(os.path.join(a.run, "tasks.jsonl")) if l.strip()]
-    arms = {"rule": {"C": 0, "S": 0, "G": 0, "K": 0, "misled": 0}, "model": {"C": 0, "S": 0, "G": 0, "K": 0, "misled": 0}}
+    names = ("rule", "model")
+    arms = {n: {"C": 0, "S": 0, "G": 0, "K": 0, "misled": 0} for n in names}
     faults = [r for r in recs if not r["scenario"].startswith("N")]
     controls = [r for r in recs if r["scenario"].startswith("N")]
     D = 0
     rows = []
     for r in sorted(faults, key=lambda x: x["id"]):
-        etype, cat, side = LABELS[r["scenario"]]
-        evs = r.get("events") or []
-        first = evs[0] if evs else None
-        # within 60 s of the injection (monotonic, same boot); C1 crosses a reboot: the pre-registered
-        # reference is the first RST, checked from the report's timeline below
-        d = bool(first and first["type"] == etype and (r["scenario"] == "C1" or
-                                                        (first.get("delay_s") is not None and first["delay_s"] <= 60)))
+        d, why = detected(r)
         D += d
-        asm = r.get("assessments") or {}
-        row = [r["id"], "D" if d else "-"]
-        for arm in ("rule", "model"):
-            x = asm.get(arm) or {}
-            c, s = x.get("category") == cat, x.get("side") == side
-            g = arm == "rule" or (asm.get("diagnosis_source") == "model" and not asm.get("fallback_reason"))
-            arms[arm]["C"] += c
-            arms[arm]["S"] += s
-            arms[arm]["G"] += bool(asm) and g
-            if r["scenario"] == "A4" and x.get("category") == "network_environment":
-                arms[arm]["misled"] += 1
-            row.append(f"{arm}:{x.get('category')}/{x.get('side')}{'' if c and s else ' x'}")
+        rep = load_report(a.run, r)
+        row = [r["id"], "D" if d else f"-({why})"]
+        per = arm_assessments(rep) if rep else {}
+        for arm in names:
+            asm, grounded = per.get(arm, ({}, False))
+            sc = score_arm(r["scenario"], asm, grounded, rep.get("observations") if rep else [])
+            for k in ("C", "S", "G", "K", "misled"):
+                arms[arm][k] += sc[k]
+            flags = "".join(k for k in ("C", "S", "G", "K") if not sc[k])
+            row.append(f"{arm}:{sc['got']}{' -' + flags if flags else ''}")
         rows.append(row)
     F = sum(1 for r in controls if r.get("events"))
     print(f"tasks: {len(faults)} fault, {len(controls)} control")
@@ -524,7 +585,8 @@ def cmd_score(a):
         print("  " + "  ".join(row))
     print(f"D (detected) {D}/{len(faults)}; F (controls with an event) {F}/{len(controls)}")
     for arm, m in arms.items():
-        print(f"{arm:6s} C {m['C']}  S {m['S']}  C+S {m['C'] + m['S']}/{2 * len(faults)}  G {m['G']}  misled A4 {m['misled']}")
+        print(f"{arm:6s} C {m['C']}  S {m['S']}  C+S {m['C'] + m['S']}/{2 * len(faults)}  G {m['G']}  K {m['K']}"
+              f"  misled A4 {m['misled']}")
     for r in controls:
         if r.get("events"):
             print(f"  false alarm {r['id']}: {[e['type'] for e in r['events']]} reports {r.get('reports')}")

@@ -38,3 +38,9 @@ add_executable(edgeagent-logbase logbase/logbase_main.cpp)
 target_link_libraries(edgeagent-logbase PRIVATE edgeagent_core)
 edgeagent_set_warnings(edgeagent-logbase)
 install(TARGETS edgeagent-logbase RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime)
+
+# C1 model-3b arm: replay recorded tasks through agentd's assessment step (evaluation only,
+# not installed).
+add_executable(edgeagent-c1-replay eval/c1_replay.cpp)
+target_link_libraries(edgeagent-c1-replay PRIVATE edgeagent_core)
+edgeagent_set_warnings(edgeagent-c1-replay)

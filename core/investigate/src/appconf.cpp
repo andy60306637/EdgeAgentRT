@@ -1,5 +1,7 @@
 #include "edgeagent/investigate/appconf.hpp"
 
+#include "edgeagent/investigate/probes.hpp"
+
 #include <dirent.h>
 
 #include <algorithm>
@@ -140,6 +142,11 @@ std::vector<AppConfig> loadAppConfigs(const std::string& dir, std::vector<std::s
         out.push_back(std::move(c));
     }
     return out;
+}
+
+void markAppAreas(const AppConfig& c) {
+    if (!c.interface.empty()) addAreaWord("network", c.interface);
+    for (const auto& path : c.storage) addAreaPhrase("storage", path);
 }
 
 }  // namespace edgeagent::investigate

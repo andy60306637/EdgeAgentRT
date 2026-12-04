@@ -36,4 +36,9 @@ std::vector<AppConfig> loadAppConfigs(const std::string& dir, std::vector<std::s
 
 std::string defaultBaselinePath(const std::string& unit);
 
+// Registers the app's own words with the area matcher (probes.hpp): a log line naming its
+// interface (sim0 is down) is about the network, one naming a storage path is about storage.
+// agentd calls it for each loaded app; so does the C1 replay, to assess as agentd does.
+void markAppAreas(const AppConfig& c);
+
 }  // namespace edgeagent::investigate

@@ -106,6 +106,106 @@ tools::ToolResult InvestigationRunner::runTool(const std::string& tool, const Js
     return tools_.run(tool, args, deadlineMs);
 }
 
+AssessmentOutcome assessInvestigation(const Json& event, const Json& facts, const Json& candidates,
+                                      const Json& observations, const Json& rule, const std::string& taskId,
+                                      const AssessmentStep& step, const AssessmentTrace& trace) {
+    Json assessment;
+    std::string source = "rule";
+    std::string fallback;
+    Json grounding = Json::object();
+    Json lastRejection;
+    Json attempts = Json::array();  // every model answer that was not used, with why
+    uint32_t exchanges = 0;
+    if (!step.modelAssesses) {
+        fallback = "rule_configured";
+    } else if (!step.channel) {
+        fallback = "no_worker";
+    }
+    for (int attempt = 0; fallback.empty() && attempt < 2; ++attempt) {
+        if (step.cancel && step.cancel->cancelled()) {
+            fallback = "cancelled";
+            break;
+        }
+        const int64_t now = ipc::monotonicMs();
+        if (now >= step.deadlineMs) {
+            fallback = "deadline";
+            break;
+        }
+        Json context = Json::object();
+        context.set("event", event);
+        context.set("phase", str("assessment"));
+        context.set("summary", facts.find("summary") ? *facts.find("summary") : Json());
+        context.set("evidence", investigate::compactEvidence(observations));
+        context.set("category_candidates", candidates);
+        if (!lastRejection.isNull()) context.set("last_rejection", lastRejection);
+        Json req = Json::object();
+        req.set("version", Json::integer(kIpcProtocolVersion));
+        req.set("type", str("reasoning_request"));
+        req.set("task_id", str(taskId));
+        req.set("step", Json::integer(attempt + 1));
+        req.set("budget", Json::object().set("remaining_tool_calls", Json::integer(0)).set("deadline_ms", Json::integer(step.deadlineMs - now)));
+        req.set("context", context);
+        const size_t bytes = req.dump().size();
+        if (bytes > kRequestBudgetBytes) {
+            fallback = "request_too_large";
+            break;
+        }
+        trace("request", Json::object().set("step", Json::integer(attempt + 1)).set("phase", str("assessment"))
+                             .set("bytes", Json::integer(static_cast<int64_t>(bytes))));
+        const int64_t exStart = ipc::monotonicMs();
+        ipc::ExchangeResult ex = step.channel->exchange(req, std::min(step.deadlineMs, now + step.stepTimeoutMs));
+        ++exchanges;
+        Json t = Json::object();
+        t.set("step", Json::integer(attempt + 1)).set("status", str(ipc::ioStatusName(ex.status)));
+        t.set("duration_ms", Json::integer(ipc::monotonicMs() - exStart));
+        if (ex.status == ipc::IoStatus::kOk) t.set("reply", ex.reply);
+        else t.set("error", str(ex.error));
+        trace("reply", std::move(t));
+        if (ex.status != ipc::IoStatus::kOk) {
+            fallback = ex.model_unavailable ? "model_unavailable" : ex.status == ipc::IoStatus::kTimeout ? "timeout" : "worker_failed";
+            break;
+        }
+        const std::string* rtype = ex.reply.findString("type");
+        if (rtype && *rtype == "worker_error") {
+            const std::string* code = ex.reply.findString("code");
+            const std::string* msg = ex.reply.findString("message");
+            lastRejection = Json::object().set("reason", str("worker_error")).set("detail", str(msg ? *msg : ""));
+            attempts.push(lastRejection);
+            if (code && *code == "invalid_model_output" && attempt == 0) continue;
+            fallback = "worker_error";
+            break;
+        }
+        if (!rtype || *rtype != "assessment" || !ex.reply.find("assessment")) {
+            lastRejection = Json::object().set("reason", str("unexpected_reply")).set("detail", str("expected an assessment"));
+            attempts.push(lastRejection);
+            continue;
+        }
+        investigate::AssessmentCheck chk = investigate::checkAssessment(*ex.reply.find("assessment"), candidates, observations);
+        trace("policy", Json::object().set("rule", str("assessment_grounding")).set("ok", Json::boolean(chk.ok))
+                            .set("checks", chk.checks));
+        grounding = Json::object().set("status", str(chk.ok ? "accepted" : "rejected")).set("checks", chk.checks);
+        if (chk.ok) {
+            assessment = std::move(chk.assessment);
+            source = "model";
+            break;
+        }
+        lastRejection = Json::object().set("reason", str("grounding")).set("detail", str(chk.reason));
+        Json a = lastRejection;
+        a.set("checks", chk.checks);
+        if (const Json* asg = ex.reply.find("assessment")) a.set("assessment", *asg);
+        attempts.push(std::move(a));
+    }
+    if (assessment.isNull()) {
+        if (fallback.empty()) fallback = "rejected";
+        assessment = rule;
+        grounding = Json::object().set("status", str("rule"));
+    }
+    if (!attempts.items().empty()) grounding.set("rejected_attempts", std::move(attempts));
+    assessment.set("source", str(source));
+    assessment.set("grounding", grounding);
+    return AssessmentOutcome{std::move(assessment), source, fallback, exchanges};
+}
+
 Json InvestigationRunner::run(const Json& event, const std::string& taskId) {
     const int64_t t0 = ipc::monotonicMs();
     const int64_t deadline = t0 + config_.taskDeadlineMs;
@@ -229,100 +329,17 @@ Json InvestigationRunner::run(const Json& event, const std::string& taskId) {
     trace("candidates", Json::object().set("categories", candidates));
     const Json rule = investigate::ruleAssessment(event, candidates, observations);
 
-    Json assessment;
-    std::string source = "rule";
-    std::string fallback;
-    Json grounding = Json::object();
-    Json lastRejection;
-    Json attempts = Json::array();  // every model answer that was not used, with why
-    uint32_t exchanges = 0;
-    if (!config_.modelAssesses) {
-        fallback = "rule_configured";
-    } else if (!channel_) {
-        fallback = "no_worker";
-    }
-    for (int attempt = 0; fallback.empty() && attempt < 2; ++attempt) {
-        if (isCancelled()) {
-            fallback = "cancelled";
-            break;
-        }
-        const int64_t now = ipc::monotonicMs();
-        if (now >= deadline) {
-            fallback = "deadline";
-            break;
-        }
-        Json context = Json::object();
-        context.set("event", event);
-        context.set("phase", str("assessment"));
-        context.set("summary", facts.find("summary") ? *facts.find("summary") : Json());
-        context.set("evidence", investigate::compactEvidence(observations));
-        context.set("category_candidates", candidates);
-        if (!lastRejection.isNull()) context.set("last_rejection", lastRejection);
-        Json req = Json::object();
-        req.set("version", Json::integer(kIpcProtocolVersion));
-        req.set("type", str("reasoning_request"));
-        req.set("task_id", str(taskId));
-        req.set("step", Json::integer(attempt + 1));
-        req.set("budget", Json::object().set("remaining_tool_calls", Json::integer(0)).set("deadline_ms", Json::integer(deadline - now)));
-        req.set("context", context);
-        const size_t bytes = req.dump().size();
-        if (bytes > kRequestBudgetBytes) {
-            fallback = "request_too_large";
-            break;
-        }
-        trace("request", Json::object().set("step", Json::integer(attempt + 1)).set("phase", str("assessment"))
-                             .set("bytes", Json::integer(static_cast<int64_t>(bytes))));
-        const int64_t exStart = ipc::monotonicMs();
-        ipc::ExchangeResult ex = channel_->exchange(req, std::min(deadline, now + config_.stepTimeoutMs));
-        ++exchanges;
-        Json t = Json::object();
-        t.set("step", Json::integer(attempt + 1)).set("status", str(ipc::ioStatusName(ex.status)));
-        t.set("duration_ms", Json::integer(ipc::monotonicMs() - exStart));
-        if (ex.status == ipc::IoStatus::kOk) t.set("reply", ex.reply);
-        else t.set("error", str(ex.error));
-        trace("reply", std::move(t));
-        if (ex.status != ipc::IoStatus::kOk) {
-            fallback = ex.model_unavailable ? "model_unavailable" : ex.status == ipc::IoStatus::kTimeout ? "timeout" : "worker_failed";
-            break;
-        }
-        const std::string* rtype = ex.reply.findString("type");
-        if (rtype && *rtype == "worker_error") {
-            const std::string* code = ex.reply.findString("code");
-            const std::string* msg = ex.reply.findString("message");
-            lastRejection = Json::object().set("reason", str("worker_error")).set("detail", str(msg ? *msg : ""));
-            attempts.push(lastRejection);
-            if (code && *code == "invalid_model_output" && attempt == 0) continue;
-            fallback = "worker_error";
-            break;
-        }
-        if (!rtype || *rtype != "assessment" || !ex.reply.find("assessment")) {
-            lastRejection = Json::object().set("reason", str("unexpected_reply")).set("detail", str("expected an assessment"));
-            attempts.push(lastRejection);
-            continue;
-        }
-        investigate::AssessmentCheck chk = investigate::checkAssessment(*ex.reply.find("assessment"), candidates, observations);
-        trace("policy", Json::object().set("rule", str("assessment_grounding")).set("ok", Json::boolean(chk.ok))
-                            .set("checks", chk.checks));
-        grounding = Json::object().set("status", str(chk.ok ? "accepted" : "rejected")).set("checks", chk.checks);
-        if (chk.ok) {
-            assessment = std::move(chk.assessment);
-            source = "model";
-            break;
-        }
-        lastRejection = Json::object().set("reason", str("grounding")).set("detail", str(chk.reason));
-        Json a = lastRejection;
-        a.set("checks", chk.checks);
-        if (const Json* asg = ex.reply.find("assessment")) a.set("assessment", *asg);
-        attempts.push(std::move(a));
-    }
-    if (assessment.isNull()) {
-        if (fallback.empty()) fallback = "rejected";
-        assessment = rule;
-        grounding = Json::object().set("status", str("rule"));
-    }
-    if (!attempts.items().empty()) grounding.set("rejected_attempts", std::move(attempts));
-    assessment.set("source", str(source));
-    assessment.set("grounding", grounding);
+    AssessmentStep step;
+    step.channel = channel_;
+    step.modelAssesses = config_.modelAssesses;
+    step.deadlineMs = deadline;
+    step.stepTimeoutMs = config_.stepTimeoutMs;
+    step.cancel = cancel_;
+    AssessmentOutcome outcome = assessInvestigation(event, facts, candidates, observations, rule, taskId, step, trace);
+    Json& assessment = outcome.assessment;
+    const std::string& source = outcome.source;
+    const std::string& fallback = outcome.fallback;
+    const uint32_t exchanges = outcome.exchanges;
 
     Json rd = Json::object();
     rd.set("version", Json::integer(1));

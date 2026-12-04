@@ -22,6 +22,24 @@ from 42a8f72 (the owner chose to record the versions and rebuild the image later
 `tools/eval/c1_eval.py` as of this commit (`2026-12-04-c1-harness.md`); the development rehearsal
 used other parameters.
 
+**Held-out run, third start (2026-12-04, before it starts).** The first two starts of the held-out
+run are void; their records are kept (`benchmarks/results/c1-heldout-20261204/`, not in git) and
+reported under Results. Both used harness bugs fixed in `438a772` and `65510b8`:
+
+- *First start*: from the 10th task on, every task stopped before its injection; the
+  app's ready check read lines a development B4 task had dated in the future.
+- *Second start*: events were read after a journal cursor that, after a reboot, sat on an entry
+  dated in the future, so no event was read. Faults were still injected and agentd still handled
+  them. Because of the same bug, the harness never waited for the previous task's late events to
+  settle (the quiet period).
+- *Also*: the wait for A2–A4 counted from the app's start rather than the fault's, which was
+  shorter than the 60 s detection limit. journald's size limit removed three whole boots from the
+  board's journal.
+
+The owner chose to run all 52 tasks again with the fixed harness (`65510b8`), the same plan and
+the same board software (`board-manifest.txt`). The third start's results are the held-out
+results, whatever they show; nothing from the first two is used.
+
 **`model-3b` arm (owner, 2026-12-04: run it).** Fixed now, before any held-out run:
 
 - *Replay.* For each fault task with a report, the recorded event (agentd's `task_started` trace,

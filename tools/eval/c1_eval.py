@@ -178,10 +178,12 @@ class Runner:
         raise RuntimeError("board did not come back")
 
     def wait_ready(self, since, deadline_s=90):
-        """Waits for the app's ready line (I099) or an init failure after board time `since`."""
+        """Waits for the app's ready line (I099) or an init failure after board time `since`, in the
+        current boot: a B4 task leaves lines dated in the future, which --since alone also returns
+        and which, from an earlier boot, can sort last (held-out run, 2026-12-04)."""
         t0 = time.time()
         while time.time() - t0 < deadline_s:
-            out = self.b.sh(f"journalctl -u {UNIT} --since @{since:.3f} -o cat --no-pager | "
+            out = self.b.sh(f"journalctl -b -u {UNIT} --since @{since:.3f} -o cat --no-pager | "
                             "grep -E 'code=(I099|E900)' | tail -n 1", check=False)
             if "code=I099" in out:
                 return "ready"

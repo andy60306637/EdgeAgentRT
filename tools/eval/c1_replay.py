@@ -4,9 +4,11 @@
 The replay itself is edgeagent-c1-replay (tools/eval/c1_replay.cpp), which runs agentd's own
 assessment step on recorded evidence. This script feeds it and scores it.
 
-  c1_replay.py journal  --board HOST --out TRACE.jsonl
+  c1_replay.py journal  (--run DIR | --board HOST) --out TRACE.jsonl
         agentd's task_started and candidates trace records (the event as agentd saw it, and the
-        time spent before the assessment step), from the board's persistent journal.
+        time spent before the assessment step): from the journal the harness kept per task
+        (DIR/journal/, c1_eval.py), or from the board's journal (old boots may be gone: journald's
+        size limit removes them).
   c1_replay.py prepare  --run DIR --trace TRACE.jsonl --out RECORDS.jsonl
         one record per fault task with a report: task_id, event, observations, pre_assessment_ms.
   c1_replay.py score    --run DIR --replay OUT.jsonl
@@ -28,13 +30,20 @@ import c1_eval  # noqa: E402  (same labels, report choice and scoring)
 
 
 def cmd_journal(a):
-    cmd = ["ssh", *c1_eval.SSH_OPTS, f"root@{a.board}",
-           "journalctl -u agentd.service -o cat --no-pager | "
-           "grep -F -e '\"kind\":\"task_started\"' -e '\"kind\":\"candidates\"'"]
-    out = subprocess.run(cmd, capture_output=True, text=True, timeout=600, check=True).stdout
-    n = 0
+    if a.run:
+        d = os.path.join(a.run, "journal")
+        lines = [json.loads(l)["message"] for n in sorted(os.listdir(d)) for l in open(os.path.join(d, n)) if l.strip()]
+    else:
+        cmd = ["ssh", *c1_eval.SSH_OPTS, f"root@{a.board}",
+               "journalctl -u agentd.service -o cat --no-pager | "
+               "grep -F -e '\"kind\":\"task_started\"' -e '\"kind\":\"candidates\"'"]
+        lines = subprocess.run(cmd, capture_output=True, text=True, timeout=600, check=True).stdout.splitlines()
+    n, seen = 0, set()
     with open(a.out, "w") as f:
-        for line in out.splitlines():
+        for line in lines:
+            if line in seen:  # the journals of tasks in one boot overlap
+                continue
+            seen.add(line)
             try:
                 j = json.loads(line)
             except ValueError:
@@ -145,6 +154,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     j = sub.add_parser("journal")
     j.add_argument("--board", default="192.168.0.200")
+    j.add_argument("--run", help="read the journal kept with the results instead of the board's")
     j.add_argument("--out", required=True)
     p = sub.add_parser("prepare")
     p.add_argument("--run", required=True)

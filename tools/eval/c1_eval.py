@@ -121,11 +121,37 @@ class Board:
         r = subprocess.run(["ssh", *SSH_OPTS, f"root@{self.host}", "true"], capture_output=True, timeout=15)
         return r.returncode == 0
 
+    def mono_ms(self):
+        return 0 if self.dry else int(float(self.sh("cut -d' ' -f1 /proc/uptime").strip()) * 1000)
+
     def now(self):
         return 0.0 if self.dry else float(self.sh("python3 -c 'import time; print(time.time())'").strip())
 
     def boot_id(self):
         return "dry" if self.dry else self.sh("cat /proc/sys/kernel/random/boot_id").strip().replace("-", "")
+
+    def journal(self, unit, boot, since_mono_ms=0, fields="MESSAGE"):
+        """unit's journal entries of one boot (by boot id) from monotonic time since_mono_ms:
+        [(mono_ms, realtime_s, boot, message)]. By boot and monotonic time only: wall-clock times and
+        cursors are not usable here, since a B4 task leaves entries dated in the future, which sort
+        after everything else once the board has rebooted (held-out run, 2026-12-04)."""
+        if self.dry:
+            return []
+        out = self.sh(f"journalctl -u {unit} -b {boot} -o json --all --no-pager "
+                      f"--output-fields={fields},__MONOTONIC_TIMESTAMP,__REALTIME_TIMESTAMP", check=False, timeout=90)
+        rows = []
+        for line in out.splitlines():
+            try:
+                j = json.loads(line)
+            except ValueError:
+                continue
+            mono = int(j.get("__MONOTONIC_TIMESTAMP", 0)) // 1000
+            msg = j.get("MESSAGE")
+            if isinstance(msg, list):
+                msg = bytes(msg).decode("utf-8", "replace")
+            if mono >= since_mono_ms and isinstance(msg, str):
+                rows.append((mono, int(j.get("__REALTIME_TIMESTAMP", 0)) / 1e6, boot, msg))
+        return rows
 
 
 def log(msg):
@@ -164,6 +190,7 @@ class Runner:
         self.out = a.out
         os.makedirs(os.path.join(self.out, "reports"), exist_ok=True)
         os.makedirs(os.path.join(self.out, "peer"), exist_ok=True)
+        os.makedirs(os.path.join(self.out, "journal"), exist_ok=True)
         self.cafile = os.path.join(self.out, "server.crt")
 
     # --- board state -------------------------------------------------------------------------
@@ -177,20 +204,22 @@ class Runner:
             time.sleep(3)
         raise RuntimeError("board did not come back")
 
-    def wait_ready(self, since, deadline_s=90):
-        """Waits for the app's ready line (I099) or an init failure after board time `since`, in the
-        current boot: a B4 task leaves lines dated in the future, which --since alone also returns
-        and which, from an earlier boot, can sort last (held-out run, 2026-12-04)."""
+    def wait_ready(self, since_mono_ms=0, deadline_s=90):
+        """Waits for the app's ready line (I099) or an init failure in the current boot after
+        monotonic time since_mono_ms (0: the whole boot, after a reset)."""
+        if self.a.dry_run:
+            return "ready"
         t0 = time.time()
+        boot = self.b.boot_id()
         while time.time() - t0 < deadline_s:
-            out = self.b.sh(f"journalctl -b -u {UNIT} --since @{since:.3f} -o cat --no-pager | "
-                            "grep -E 'code=(I099|E900)' | tail -n 1", check=False)
-            if "code=I099" in out:
+            last = None
+            for _, _, _, msg in self.b.journal(UNIT, boot, since_mono_ms):
+                if "code=I099" in msg or "code=E900" in msg:
+                    last = msg
+            if last and "code=I099" in last:
                 return "ready"
-            if "code=E900" in out:
+            if last:
                 return "init_failed"
-            if self.a.dry_run:
-                return "ready"
             time.sleep(2)
         return "timeout"
 
@@ -204,7 +233,7 @@ if [ ! -e /sys/bus/i2c/drivers/imx219/{SENSOR} ] && [ -e /sys/bus/i2c/devices/{S
 if [ "$(timedatectl show -p NTP --value)" != yes ]; then timedatectl set-ntp true; fi
 i=0; while [ "$(timedatectl show -p NTPSynchronized --value)" != yes ] && [ $i -lt 60 ]; do sleep 1; i=$((i+1)); done
 """, timeout=150)
-        t = self.b.now()
+        t = self.b.mono_ms()
         self.b.sh(f"systemctl reset-failed {UNIT} 2>/dev/null; systemctl restart {UNIT}")
         st = self.wait_ready(t)
         if st != "ready":
@@ -248,43 +277,48 @@ i=0; while [ "$(timedatectl show -p NTPSynchronized --value)" != yes ] && [ $i -
         time. Events and reports are taken after a mark, never by wall-clock time: B4 moves the clock,
         and what agentd wrote then keeps its time stamps."""
         if self.a.dry_run:
-            return {"cursor": "", "reports": [], "boot": "dry", "mono_ms": 0, "wall": 0.0}
-        out = self.b.sh("journalctl -u agentd -n 0 --show-cursor --no-pager | sed -n 's/^-- cursor: //p'; echo '#'; "
-                        f"ls {REPORT_DIR} | grep '^task-'; echo '#'; cat /proc/sys/kernel/random/boot_id; "
+            return {"reports": [], "boot": "dry", "mono_ms": 0, "wall": 0.0}
+        out = self.b.sh(f"ls {REPORT_DIR} | grep '^task-'; echo '#'; cat /proc/sys/kernel/random/boot_id; "
                         "cut -d' ' -f1 /proc/uptime; python3 -c 'import time; print(time.time())'")
-        cur, reps, tail = out.split("#\n")
+        reps, tail = out.split("#\n")
         t = tail.split()
-        return {"cursor": cur.strip(), "reports": sorted(reps.split()), "boot": t[0].replace("-", ""),
+        return {"reports": sorted(reps.split()), "boot": t[0].replace("-", ""),
                 "mono_ms": int(float(t[1]) * 1000), "wall": float(t[2])}
 
-    def events_after(self, m):
-        """agentd's raised events after mark m: [{type, mono_ms, boot, t, data}]."""
+    def agentd_rows(self, m):
+        """agentd's journal after mark m: the mark's boot from the mark on, and the current boot
+        when the board has reset since (one reset per task at most)."""
+        rows = self.b.journal("agentd", m["boot"], m["mono_ms"])
+        boot_now = self.b.boot_id()
+        if boot_now != m["boot"]:
+            rows += self.b.journal("agentd", boot_now, 0)
+        return rows
+
+    def events_after(self, m, rows=None):
+        """agentd's raised events after mark m: [{type, mono_ms, boot, t, data}]. An event is the
+        task_started trace of an investigation (it carries the event as agentd handled it)."""
         if self.a.dry_run:
             return []
-        after = f"--after-cursor={shlex.quote(m['cursor'])}" if m["cursor"] else ""
-        out = self.b.sh(f"journalctl -u agentd {after} -o json --no-pager "
-                        "--output-fields=MESSAGE,_BOOT_ID,__MONOTONIC_TIMESTAMP,__REALTIME_TIMESTAMP", check=False,
-                        timeout=60)
-        # Only this boot after the mark, or a boot that began after it (a reset in the task). The
-        # journal merges boots by wall-clock time, so entries written while B4 had the clock ahead
-        # sort after any later cursor; their boot tells them apart.
-        boot_now = self.b.boot_id()
         evs = []
-        for line in out.splitlines():
+        for mono, wall, boot, line in (self.agentd_rows(m) if rows is None else rows):
             try:
-                j = json.loads(line)
-                msg = json.loads(j.get("MESSAGE", ""))
-            except (ValueError, TypeError):
-                continue
-            boot, mono = j.get("_BOOT_ID"), int(j.get("__MONOTONIC_TIMESTAMP", 0)) // 1000
-            if not ((boot == m["boot"] and mono >= m["mono_ms"]) or (boot == boot_now and boot_now != m["boot"])):
+                msg = json.loads(line)
+            except ValueError:
                 continue
             ev = msg.get("event") if isinstance(msg, dict) else None
             if isinstance(ev, dict) and ev.get("type") in ("app_anomaly", "peer_connection_anomaly"):
-                evs.append({"type": ev["type"], "t": int(j["__REALTIME_TIMESTAMP"]) / 1e6,
-                            "mono_ms": int(j["__MONOTONIC_TIMESTAMP"]) // 1000, "boot": j.get("_BOOT_ID"),
-                            "data": ev.get("data")})
+                evs.append({"type": ev["type"], "t": wall, "mono_ms": mono, "boot": boot, "data": ev.get("data")})
         return evs
+
+    def save_journal(self, task_id, m):
+        """agentd's journal of the task (the replay's traces), kept with the results: journald's
+        size limit removes whole old boots from the board (held-out run, 2026-12-04)."""
+        if self.a.dry_run:
+            return
+        rows = self.agentd_rows(m)
+        with open(os.path.join(self.out, "journal", task_id + ".jsonl"), "w") as f:
+            for mono, wall, boot, line in rows:
+                f.write(json.dumps({"boot": boot, "mono_ms": mono, "t": wall, "message": line}) + "\n")
 
     def new_reports(self, m):
         """Report files written after mark m, oldest first (by name order of appearance is not
@@ -303,7 +337,7 @@ i=0; while [ "$(timedatectl show -p NTPSynchronized --value)" != yes ] && [ $i -
         return json.loads(text) if text.strip() else None
 
     def await_outcome(self, m, window_s=120, report_s=240):
-        """First event after mark m (within window_s), and the first report after m."""
+        """First event after mark m (within window_s of the call), and the first report after m."""
         t0 = time.time()
         evs = []
         while time.time() - t0 < window_s:
@@ -395,12 +429,12 @@ TZ=UTC timedatectl set-time '{when}'""")
                     time.sleep(5)
                     peer.start("normal", p["peer_interval_s"])
                 self.wait_up()
-                st = self.wait_ready(m["wall"] - 5, deadline_s=180)
+                st = self.wait_ready(0, deadline_s=180)  # after the reset: the new boot
                 rec["ready"] = st
                 time.sleep(0 if self.a.dry_run else 120)
             else:
                 raise RuntimeError("unknown scenario " + k)
-            rec["mark"] = {k2: m[k2] for k2 in ("cursor", "boot", "mono_ms", "wall")}
+            rec["mark"] = {k2: m[k2] for k2 in ("boot", "mono_ms", "wall")}
             rec["inject"] = m["wall"]
             inject_mono = m["mono_ms"] + (delay_ms if k in ("A1", "A2", "A3", "A4", "A5") else 0)
             rec["inject_mono_ms"] = inject_mono
@@ -415,11 +449,13 @@ TZ=UTC timedatectl set-time '{when}'""")
                 for n in rec["reports"]:
                     self.fetch_report(n)
             else:
-                evs, rep = self.await_outcome(m)
+                # 120 s from the injection: for A2-A4 the fault begins after_s after the start
+                evs, rep = self.await_outcome(m, window_s=120 + (inject_mono - m["mono_ms"]) / 1000)
                 rec["events"] = with_delay(evs)
                 rec["report"] = rep.get("task_id") if rep else None
                 if rep:
                     rec["assessments"] = extract(rep)
+            self.save_journal(t["id"], m)
         except Exception as e:  # recorded, then the next task starts from the normal state
             rec["error"] = str(e)
             log(f"  error: {e}")

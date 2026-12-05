@@ -171,6 +171,11 @@ used only for the free text, and only if the owner's blind rating shows that the
 otherwise it is not used for these events at all. D on every fault task and F = 0 on the controls
 hold, as the release requires.
 
+**Scope.** Every held-out fault belonged to a family the rules were written for (only the
+parameters were new), and the model could only pick among the rule's candidates. The decision
+therefore covers known fault families only. Faults outside the script, which the agent exists for,
+are the subject of C2 (`2026-12-05-c2-out-of-script-anomalies.md`).
+
 **Where the arms erred.**
 
 - Both arms, A1-2, A1-3, A5-3 (the app crashes or stalls in its storage stage): category `storage`,

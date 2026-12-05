@@ -210,6 +210,25 @@ are the subject of C2 (`2026-12-05-c2-out-of-script-anomalies.md`).
 - *Memory.* With the 3B server loaded and agentd stopped, 287 MiB of the board's 3602 MiB stayed
   available. It cannot run next to VisionRT (about 2.6 GB). Evaluation only, as decided.
 
+**Found after the results (2026-12-05), while fixing the storage probe.** The probe checked only
+the configured path (`/var/lib/edgeagent-simapp`) and `/`, not file systems mounted below them.
+So in B2 it never saw the full tmpfs on the data directory. **B2 ×3 were right in both arms only
+because of the same false read-only finding**; the real evidence (the app's "only N MiB free on
+…/data" line) became an `app_degraded` candidate. Six tasks are therefore affected by the probe
+bug: A1-2, A1-3 and A5-3 wrong, B2 ×3 right for the wrong reason. On the 27 fault tasks it did
+not affect:
+
+| | C + S |
+|---|---|
+| `rule` | 54/54 |
+| `model` | 48/54 |
+| `model-3b` | 50/54 |
+
+The decision is the same. The fix (read-only from the file system's own state, and mounts below
+the configured paths checked too) was verified on the board on development cases only: a
+read-only and a full tmpfs on the data directory, and a crash in the storage stage. A held-out
+claim about storage needs a new held-out set.
+
 **Disclosed.**
 
 - *Two earlier starts.* Both are void (above). From the first start, 9 completed tasks were seen

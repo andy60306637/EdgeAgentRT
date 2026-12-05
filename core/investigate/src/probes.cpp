@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
@@ -280,21 +281,95 @@ Json probeNetwork(const ProbeEnv& env, const std::string& iface, const std::vect
     return out;
 }
 
+namespace {
+
+// One line of /proc/self/mountinfo: the mount point, the file system type and whether the file
+// system itself (the superblock, after " - ") is read-only. The per-mount options are not used:
+// agentd runs with ProtectSystem=strict, so in its own mount namespace / is a read-only bind of a
+// read-write file system (C1 held-out results, 2026-12-04).
+struct MountEntry {
+    std::string point, fstype;
+    bool superReadOnly = false;
+};
+
+std::string unescapeMount(const std::string& s) {  // mountinfo escapes space, tab, newline, \ as \ooo
+    std::string r;
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '\\' && i + 3 < s.size() && std::isdigit(static_cast<unsigned char>(s[i + 1])) &&
+            std::isdigit(static_cast<unsigned char>(s[i + 2])) && std::isdigit(static_cast<unsigned char>(s[i + 3]))) {
+            r.push_back(static_cast<char>((s[i + 1] - '0') * 64 + (s[i + 2] - '0') * 8 + (s[i + 3] - '0')));
+            i += 3;
+        } else {
+            r.push_back(s[i]);
+        }
+    }
+    return r;
+}
+
+std::vector<MountEntry> readMountInfo(const ProbeEnv& env) {
+    std::vector<MountEntry> v;
+    std::string text;
+    if (!readFile(env.procRoot + "/self/mountinfo", text, 1 << 20)) return v;
+    std::istringstream in(text);
+    std::string line;
+    while (std::getline(in, line)) {
+        std::istringstream ls(line);
+        std::vector<std::string> f;
+        std::string w;
+        while (ls >> w) f.push_back(w);
+        size_t sep = 0;
+        for (size_t i = 6; i < f.size(); ++i)
+            if (f[i] == "-") {
+                sep = i;
+                break;
+            }
+        if (sep == 0 || sep + 3 >= f.size()) continue;  // fields 0-5, optional fields, "-", type, source, super options
+        MountEntry e;
+        e.point = unescapeMount(f[4]);
+        e.fstype = f[sep + 1];
+        std::istringstream opts(f[sep + 3]);
+        std::string o;
+        while (std::getline(opts, o, ','))
+            if (o == "ro") e.superReadOnly = true;
+        v.push_back(std::move(e));
+    }
+    return v;
+}
+
+}  // namespace
+
 Json probeStorage(const ProbeEnv& env, const std::vector<std::string>& paths) {
     Json out = Json::object();
     Json findings = Json::array();
     bool abnormal = false;
-    std::string mounts;
-    readFile(env.procRoot + "/mounts", mounts, 1 << 20);
-    Json list = Json::array();
+    const std::vector<MountEntry> mounts = readMountInfo(env);
+    // The configured paths and every mount below them: a file system mounted under the app's
+    // storage path (a full or read-only volume on its data directory) is where it writes, and the
+    // configured path's own file system says nothing about it.
+    std::vector<std::string> checked;
+    auto add = [&checked](const std::string& x) {
+        if (std::find(checked.begin(), checked.end(), x) == checked.end()) checked.push_back(x);
+    };
     for (const auto& path : paths) {
+        add(path);
+        const std::string base = path.size() > 1 && path.back() == '/' ? path.substr(0, path.size() - 1) : path;
+        for (const auto& m : mounts)
+            if (base != "/" && m.point.size() > base.size() && m.point.rfind(base + "/", 0) == 0) add(m.point);
+    }
+    Json list = Json::array();
+    for (const auto& path : checked) {
         Json p = Json::object();
         p.set("path", str(path));
         struct statvfs v {};
         if (statvfs(path.c_str(), &v) != 0) {
-            p.set("present", Json::boolean(false));
-            abnormal = true;
-            findings.push(str(path + " does not exist or cannot be read"));
+            if (errno == EACCES) {  // agentd's own permissions: says nothing about the storage
+                p.set("inspected", Json::boolean(false));
+                findings.push(str(path + " cannot be inspected by agentd (permission)"));
+            } else {
+                p.set("present", Json::boolean(false));
+                abnormal = true;
+                findings.push(str(path + " does not exist or cannot be read"));
+            }
             list.push(std::move(p));
             continue;
         }
@@ -302,28 +377,25 @@ Json probeStorage(const ProbeEnv& env, const std::vector<std::string>& paths) {
         const double avail = static_cast<double>(v.f_bavail) * static_cast<double>(v.f_frsize);
         const double freePct = total > 0 ? 100.0 * avail / total : 0;
         const double inodePct = v.f_files > 0 ? 100.0 * static_cast<double>(v.f_favail) / static_cast<double>(v.f_files) : 100;
-        const bool ro = (v.f_flag & ST_RDONLY) != 0;
+        bool ro = (v.f_flag & ST_RDONLY) != 0;  // agentd's own view; replaced below when mountinfo is readable
         p.set("present", Json::boolean(true));
         p.set("total_mib", Json::integer(static_cast<int64_t>(total / 1048576)));
         p.set("free_mib", Json::integer(static_cast<int64_t>(avail / 1048576)));
         p.set("free_pct", Json::number(freePct, 1));
         p.set("inodes_free_pct", Json::number(inodePct, 1));
-        p.set("read_only", Json::boolean(ro));
-        // The mount it lives on: the longest mount point that prefixes the path.
-        std::string best, fstype;
-        std::istringstream in(mounts);
-        std::string line;
-        while (std::getline(in, line)) {
-            std::istringstream ls(line);
-            std::string dev, mp, type;
-            if (!(ls >> dev >> mp >> type)) continue;
+        // The mount it lives on: the longest mount point that prefixes the path (the last one listed
+        // when mounts are stacked). Read-only means the file system itself is.
+        const MountEntry* best = nullptr;
+        for (const auto& m : mounts) {
+            const std::string& mp = m.point;
             const bool prefix = path == mp || (path.rfind(mp, 0) == 0 && (mp == "/" || path[mp.size()] == '/'));
-            if (prefix && mp.size() >= best.size()) {
-                best = mp;
-                fstype = type;
-            }
+            if (prefix && (!best || mp.size() >= best->point.size())) best = &m;
         }
-        if (!best.empty()) p.set("mount", str(best)).set("fstype", str(fstype));
+        if (best) {
+            ro = best->superReadOnly;
+            p.set("mount", str(best->point)).set("fstype", str(best->fstype));
+        }
+        p.set("read_only", Json::boolean(ro));
         // Pseudo file systems without blocks (e.g. an empty tmpfs reports blocks) still count.
         if (ro) {
             abnormal = true;

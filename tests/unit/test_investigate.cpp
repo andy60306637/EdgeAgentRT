@@ -171,6 +171,40 @@ void testProbes() {
     CHECK_EQ(*s.findString("status"), std::string("abnormal"));
     CHECK(s.dump().find("missing does not exist") != std::string::npos);
 
+    // Read-only is the file system's own state (mountinfo super options), not agentd's sandboxed
+    // view: ProtectSystem=strict binds / read-only in agentd's namespace (C1 held-out, 2026-12-04).
+    put(env.procRoot + "/self/mountinfo",
+        "339 112 259:1 / / ro,nosuid,relatime shared:138 master:1 - ext4 /dev/nvme0n1p1 rw\n"
+        "430 339 259:1 /var/lib/edgeagent /var/lib/edgeagent rw,nosuid,relatime shared:366 master:1 - ext4 "
+        "/dev/nvme0n1p1 rw\n");
+    s = probeStorage(env, {d});
+    CHECK_EQ(*s.findString("status"), std::string("normal"));
+    CHECK(s.dump().find("\"read_only\":false") != std::string::npos);
+    CHECK(s.dump().find("\"mount\":\"/\"") != std::string::npos);
+    put(env.procRoot + "/self/mountinfo",
+        "339 112 259:1 / / rw,relatime shared:138 - ext4 /dev/nvme0n1p1 ro,errors=remount-ro\n");
+    s = probeStorage(env, {d});
+    CHECK_EQ(*s.findString("status"), std::string("abnormal"));
+    CHECK(s.dump().find("is on a read-only file system") != std::string::npos);
+    put(env.procRoot + "/self/mountinfo",  // a mount point with a space, escaped as \040
+        "339 112 259:1 / / rw shared:1 - ext4 /dev/a rw\n"
+        "340 339 259:2 / " + d + "\\040x ro shared:2 - ext4 /dev/b ro\n");
+    s = probeStorage(env, {d});
+    CHECK_EQ(*s.findString("status"), std::string("normal"));  // "d x" is not d
+    // A mount below a configured path is checked too: the app writes there (C1's B2 put a full
+    // tmpfs on the data directory below the configured storage path, which the probe did not see).
+    const std::string sub = d + "/data";
+    mkdir(sub.c_str(), 0755);
+    put(env.procRoot + "/self/mountinfo",
+        "339 112 259:1 / / ro shared:1 - ext4 /dev/a rw\n"
+        "166 339 0:48 / " + sub + " ro,relatime shared:301 - tmpfs tmpfs ro,size=1024k\n"
+        "167 339 0:49 / " + d + "x rw shared:302 - tmpfs tmpfs ro\n");  // a sibling, not below d
+    s = probeStorage(env, {d});
+    CHECK_EQ(*s.findString("status"), std::string("abnormal"));
+    CHECK(s.dump().find(sub + " is on a read-only file system") != std::string::npos);
+    CHECK(s.dump().find(d + " is on a read-only") == std::string::npos);
+    CHECK(s.dump().find(d + "x") == std::string::npos);
+
     CHECK_EQ(sv(probeVideo(env, ""), "status"), std::string("abnormal"));  // no video device
     put(env.sysRoot + "/class/video4linux/video0/name", "vi-output, imx219 7-0010\n");
     put(env.devRoot + "/video0", "");

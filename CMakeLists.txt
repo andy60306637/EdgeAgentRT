@@ -20,6 +20,7 @@ include(Sanitizers)
 include(GNUInstallDirs)
 
 find_package(Threads REQUIRED)
+find_package(SQLite3 REQUIRED)  # task history (T08)
 
 set(EDGEAGENT_SYSTEMD_UNITDIR "lib/systemd/system" CACHE PATH "systemd system unit directory")
 

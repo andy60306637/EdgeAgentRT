@@ -31,12 +31,14 @@ Restart=on-failure
 RestartSec=5s
 
 # Trace records go to stderr, i.e. the journal (rotated by journald). Reports go to the
-# state directory; their rotation comes with T08.
+# state directory, with the task history (T08, docs/design/history-store.md); both are kept for
+# 30 days and at most 100 MiB each (plan §4.3 test configuration; --retention-days and the size flags).
 ExecStart=/usr/bin/agentd --daemon --report-dir /var/lib/edgeagent --event-fifo /run/edgeagent/events.fifo \
     --recovery-policy /etc/edgeagentrt/recovery-policy.json --helper-socket /run/edgeagent-helper/helper.sock \
     --audit-log /var/lib/edgeagent/audit.jsonl --control-socket /run/edgeagent/control.sock \
     --worker "python3 -m ai_worker serve --fd 3 --llm-url http://127.0.0.1:8080" --model-managed \
-    --apps-dir /etc/edgeagentrt/apps.d --capture-dir /var/lib/edgeagent-capture
+    --apps-dir /etc/edgeagentrt/apps.d --capture-dir /var/lib/edgeagent-capture \
+    --history-db /var/lib/edgeagent/history.db
 
 User=edgeagent
 Group=edgeagent

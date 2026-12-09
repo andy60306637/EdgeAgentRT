@@ -244,6 +244,44 @@ def idle(agentd: str) -> None:
                 expect(set(health[-1]["threads"]) == {"monitor", "intake", "scheduler"}, "all threads report health")
 
 
+def history(agentd: str) -> None:
+    """T08: reports go to --report-dir and the history; a repeated event's report shows the earlier
+    one; old report files are removed at start (size cap)."""
+    import sqlite3
+    with tempfile.TemporaryDirectory() as tmp:
+        reports = os.path.join(tmp, "reports")
+        os.mkdir(reports)
+        for i in range(3):  # 3 x 600 KiB of old reports, over a 1 MiB cap
+            with open(os.path.join(reports, f"task-old-{i}.json"), "w") as f:
+                f.write("x" * 600 * 1024)
+            t = time.time() - 3600 + i  # recent: removed for size, not for age
+            os.utime(os.path.join(reports, f"task-old-{i}.json"), (t, t))
+        db = os.path.join(tmp, "history.db")
+        proc, trace, fifo = start(agentd, tmp, ["--monitors", "none", "--report-dir", reports, "--history-db", db,
+                                                "--reports-max-mib", "1"])
+        ev = json.dumps({"type": "cpu_runaway", "source": "test", "severity": "warning", "resource_id": "box"})
+        for _ in range(2):
+            with open(fifo, "w", encoding="utf-8") as f:
+                f.write(ev + "\n")
+            n = sum(r["kind"] == "task_finished" for r in read_trace(trace))
+            wait_for(lambda: sum(r["kind"] == "task_finished" for r in read_trace(trace)) > n, 30)
+        rc, out, _, _ = stop(proc, 3.0)
+        records = read_trace(trace)
+        common_checks(records, out, rc)
+        reps = [json.loads(line) for line in out.splitlines() if line.strip()]
+        expect(len(reps) == 2, f"two reports ({len(reps)})")
+        if len(reps) == 2:
+            expect(reps[0].get("history", {}).get("count") == 0, f"first: no history ({reps[0].get('history')})")
+            expect(reps[1].get("history", {}).get("count") == 1, f"second: the first in its history ({reps[1].get('history')})")
+        ret = [r for r in records if r["kind"] == "retention"]
+        expect(bool(ret) and ret[0].get("reports_removed") == 2, f"old reports removed at start ({ret[:1]})")
+        rows = sqlite3.connect(db).execute("SELECT event_type, resource_id FROM tasks").fetchall()
+        expect(rows == [("cpu_runaway", "box")] * 2, f"history rows {rows}")
+        left = sorted(os.listdir(reports))
+        expect("task-old-2.json" in left and "task-old-0.json" not in left and len(left) == 3,
+               f"the newest old report kept, the two oldest removed {left}")
+
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEMO = "edgeagent-demo-worker.service"
 FAN = "nvfancontrol.service"
@@ -414,7 +452,8 @@ def main() -> int:
         return 2
     agentd, scenario = sys.argv[1], sys.argv[2]
     {"storm": storm, "shutdown": shutdown, "cpu_monitor": cpu_monitor, "fifo_safety": fifo_safety,
-     "idle": idle, "service": service, "watchdog": watchdog, "watchdog_stall": watchdog_stall}[scenario](agentd)
+     "idle": idle, "service": service, "watchdog": watchdog, "watchdog_stall": watchdog_stall,
+     "history": history}[scenario](agentd)
     for e in errors:
         print("FAIL:", e, file=sys.stderr)
     return 1 if errors else 0

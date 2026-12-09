@@ -107,7 +107,7 @@ if(EDGEAGENT_PYTHON3)
     # M2-3: the threaded daemon (storm, stop mid-task, real CPU monitor, FIFO safety, idle health).
     # T04/T09: service monitor (fake systemctl), sd_notify watchdog, watchdog withheld on a stalled thread.
     set(_daemon ${EDGEAGENT_PYTHON3} ${PROJECT_SOURCE_DIR}/tests/integration/daemon_check.py $<TARGET_FILE:agentd>)
-    foreach(_scenario storm shutdown cpu_monitor fifo_safety idle service watchdog watchdog_stall)
+    foreach(_scenario storm shutdown cpu_monitor fifo_safety idle service watchdog watchdog_stall history)
         add_test(NAME daemon.${_scenario} COMMAND ${_daemon} ${_scenario})
         set_tests_properties(daemon.${_scenario} PROPERTIES ENVIRONMENT "PYTHONPATH=${PROJECT_SOURCE_DIR}" TIMEOUT 120)
     endforeach()
@@ -152,6 +152,8 @@ add_test(NAME netcap.conntrace COMMAND test_conntrace)
 edgeagent_unit_test(test_logbase test_logbase.cpp)
 add_test(NAME logbase.core COMMAND test_logbase)
 edgeagent_unit_test(test_investigate test_investigate.cpp)
+edgeagent_unit_test(test_history test_history.cpp)
+add_test(NAME history.store COMMAND test_history)
 add_test(NAME investigate.core COMMAND test_investigate)
 
 # edgeagent-simapp (only when its dependencies were found)

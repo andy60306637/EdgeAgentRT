@@ -36,6 +36,11 @@
 //                         app_anomaly / peer_connection_anomaly workflow and, in the daemon, the apps
 //                         and connections monitors
 //   --capture-dir DIR     edgeagent-capture's files (/var/lib/edgeagent-capture)
+// History and retention (T08, docs/design/history-store.md):
+//   --history-db FILE     task history (SQLite), e.g. /var/lib/edgeagent/history.db; reports then carry
+//                         earlier tasks of the same event type and resource ("history")
+//   --retention-days N (30)  --history-max-mib N (100)  --reports-max-mib N (100): applied to the
+//                         history and to the report files in --report-dir, at start and hourly
 //   --investigation-open-steps N  C2 open mode: after the fixed workflow the model may request up to
 //                         N (0-8) more read-only tools and answer "other" (default 0: the C1 workflow)
 //   --investigation-deadline-ms N  deadline of an investigation task (default: --task-deadline-ms)
@@ -111,6 +116,7 @@ void printUsage(const char* prog) {
         "          [--health-interval-s N] [--max-tasks N]\n"
         "          [--apps-dir DIR] [--capture-dir DIR] [--assessment model|rule]\n"
         "          [--investigation-open-steps N] [--investigation-deadline-ms N]\n"
+        "          [--history-db FILE] [--retention-days N] [--history-max-mib N] [--reports-max-mib N]\n"
         "       %s --version | --help\n",
         prog, prog);
 }
@@ -324,6 +330,14 @@ int main(int argc, char** argv) {
             appsDir = next("--apps-dir");
         } else if (a == "--capture-dir") {
             captureDir = next("--capture-dir");
+        } else if (a == "--history-db") {
+            d.historyDb = next("--history-db");
+        } else if (a == "--retention-days") {
+            d.retention.maxAgeS = num("--retention-days", 1, 3650) * 86400;
+        } else if (a == "--history-max-mib") {
+            d.retention.maxDbBytes = num("--history-max-mib", 1, 100000) << 20;
+        } else if (a == "--reports-max-mib") {
+            d.retention.maxReportBytes = num("--reports-max-mib", 1, 100000) << 20;
         } else if (a == "--investigation-open-steps") {
             openSteps = static_cast<int>(num("--investigation-open-steps", 0, 8));
         } else if (a == "--investigation-deadline-ms") {

@@ -16,7 +16,7 @@ S = "${WORKDIR}/git"
 inherit cmake pkgconfig systemd useradd python3-dir
 
 # edgeagent-simapp (the simulated product, ${PN}-simapp): log4cplus, GStreamer, OpenSSL.
-DEPENDS = "log4cplus gstreamer1.0 openssl libpcap"
+DEPENDS = "log4cplus gstreamer1.0 openssl libpcap sqlite3"
 
 EXTRA_OECMAKE = " \
     -DEDGEAGENT_BUILD_TESTS=OFF \

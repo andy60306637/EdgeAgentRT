@@ -37,6 +37,7 @@ add_library(edgeagent_core
     netcap/src/conntrace.cpp
     netcap/src/capture_dir.cpp
     logbase/src/logbase.cpp
+    history/src/history.cpp
     ${PROJECT_SOURCE_DIR}/tools/registry/src/registry.cpp)
 target_include_directories(edgeagent_core
     PUBLIC
@@ -51,9 +52,10 @@ target_include_directories(edgeagent_core
         ${CMAKE_CURRENT_SOURCE_DIR}/netcap/include
         ${CMAKE_CURRENT_SOURCE_DIR}/logbase/include
         ${CMAKE_CURRENT_SOURCE_DIR}/investigate/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/history/include
         ${PROJECT_SOURCE_DIR}/tools/registry/include
         ${CMAKE_CURRENT_BINARY_DIR}/generated)
-target_link_libraries(edgeagent_core PUBLIC Threads::Threads)
+target_link_libraries(edgeagent_core PUBLIC Threads::Threads SQLite::SQLite3)
 edgeagent_set_warnings(edgeagent_core)
 
 add_executable(agentd agentd/main.cpp)

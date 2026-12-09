@@ -196,7 +196,6 @@ The task report (`type: task_report`) repeats the observations and policy notes 
 - **Worker and model lifecycle.** The worker is spawned per task, on demand (plan §3.2). A long-lived worker and
   the model lifecycle come in T06 and T07.
 - **Recovery tools.** The action-helper and L2 tools (T05). Everything is read-only end to end.
-- **Report rotation (T08).** One report file per task in the state directory.
 - **Grounding beyond keywords.** The structured culprit (v4) is checked exactly, and the report sentence of an
   accepted model answer is rendered from it. The model's own rationale is free text, checked by keyword rules for
   numbers and unit states only. See the E2 reports for measured limits.

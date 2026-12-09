@@ -31,6 +31,7 @@
 #include <string>
 #include <vector>
 
+#include "edgeagent/history/history.hpp"
 #include "edgeagent/runtime/agent.hpp"
 
 namespace edgeagent::runtime {
@@ -38,6 +39,9 @@ namespace edgeagent::runtime {
 struct DaemonConfig {
     AgentConfig agent;
     std::string reportDir;
+    // T08: task history (SQLite) and retention of it and of the report files. Empty: no history.
+    std::string historyDb;
+    history::Limits retention;
     bool cpuMonitor = true;
     bool memoryMonitor = true;
     bool serviceMonitor = true;

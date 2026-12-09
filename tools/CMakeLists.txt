@@ -44,3 +44,17 @@ install(TARGETS edgeagent-logbase RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} CO
 add_executable(edgeagent-c1-replay eval/c1_replay.cpp)
 target_link_libraries(edgeagent-c1-replay PRIVATE edgeagent_core)
 edgeagent_set_warnings(edgeagent-c1-replay)
+
+# E4 (coexistence): the primary video workload with frame-interval statistics (evaluation only,
+# not installed). Needs GStreamer; skipped without it.
+if(PkgConfig_FOUND)
+    pkg_check_modules(EDGEAGENT_E4_GST QUIET IMPORTED_TARGET gstreamer-1.0)
+endif()
+if(EDGEAGENT_E4_GST_FOUND)
+    add_executable(edgeagent-e4-workload e4/e4_workload.cpp)
+    target_link_libraries(edgeagent-e4-workload PRIVATE PkgConfig::EDGEAGENT_E4_GST Threads::Threads)
+    edgeagent_set_warnings(edgeagent-e4-workload)
+    set_source_files_properties(e4/e4_workload.cpp PROPERTIES COMPILE_OPTIONS "-Wno-old-style-cast;-Wno-useless-cast")
+else()
+    message(STATUS "edgeagent-e4-workload: skipped (needs gstreamer-1.0)")
+endif()

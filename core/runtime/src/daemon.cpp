@@ -553,8 +553,55 @@ void schedulerThread(Shared& s, ReportOutput& out) {
     // A task can legitimately run up to its deadline; anything longer means a wait
     // escaped its deadline, which the health check must catch.
     const int64_t busyBudget = agent.taskBudgetMs() + 15000;
+    // T08: the history and retention. A history that cannot be opened or written is traced; the
+    // reports are written either way.
+    history::Store store;
+    if (!c.historyDb.empty()) {
+        std::string err;
+        if (!store.open(c.historyDb, false, err)) {
+            s.trace("history_unavailable", Json::object().set("path", Json::string(c.historyDb)).set("error", Json::string(err)));
+        }
+    }
+    int64_t nextRetentionMs = 0;  // at start, then hourly
+    auto retention = [&] {
+        const int64_t now = static_cast<int64_t>(time(nullptr));
+        const bool trusted = history::clockTrusted();
+        Json t = Json::object().set("clock_trusted", Json::boolean(trusted));
+        if (!c.reportDir.empty()) {
+            const history::Rotation r = history::rotateReports(c.reportDir, now, trusted, c.retention);
+            t.set("reports_removed", Json::integer(r.removed)).set("reports_kept", Json::integer(r.kept))
+                .set("reports_bytes", Json::integer(r.bytes));
+        }
+        if (store.isOpen()) {
+            std::string err;
+            t.set("history_removed", Json::integer(store.prune(now, trusted, c.retention, err)))
+                .set("history_bytes", Json::integer(store.sizeBytes()));
+            if (!err.empty()) t.set("error", Json::string(err));
+        }
+        s.trace("retention", std::move(t));
+    };
+    auto finish = [&](const Json& event, Json report) {
+        const int64_t now = static_cast<int64_t>(time(nullptr));
+        const std::string* taskId = report.findString("task_id");
+        history::TaskRow row = history::summarise(event, report, now);
+        if (store.isOpen()) {
+            // Earlier tasks like this one, for R&D; the assessment above never saw them.
+            report.set("history", store.similar(row.eventType, row.resourceId, now - 1, 7 * 86400, 3));
+        }
+        out.emit(taskId ? *taskId : "task", report);
+        if (store.isOpen()) {
+            std::string err;
+            if (!store.record(row, report, err))
+                s.trace("history_write_failed", Json::object().set("task_id", Json::string(row.taskId)).set("error", Json::string(err)));
+        }
+    };
     for (;;) {
         s.health.beat("scheduler", "idle", 5000, monotonicMs());
+        if ((!c.reportDir.empty() || store.isOpen()) && monotonicMs() >= nextRetentionMs) {
+            s.health.beat("scheduler", "retention", 60000, monotonicMs());
+            retention();
+            nextRetentionMs = monotonicMs() + 3600 * 1000;
+        }
         std::optional<event::QueuedEvent> q = s.queue.pop(monotonicMs() + 1000);
         // Idle model unload (T06/T07) and approval expiry; bounded by the helper deadline. With an
         // event in hand the model is not idle: unloading it now would only mean starting it again.
@@ -564,8 +611,7 @@ void schedulerThread(Shared& s, ReportOutput& out) {
             s.health.beat("scheduler", "busy", busyBudget, monotonicMs());
             std::optional<Json> approved = agent.runApproved();
             if (!approved) break;
-            const std::string* id = approved->findString("task_id");
-            out.emit(id ? *id : "task", *approved);
+            finish(*approved, *approved);
         }
         if (!q) {
             if (s.queue.closed() || s.stop.cancelled()) break;
@@ -589,9 +635,7 @@ void schedulerThread(Shared& s, ReportOutput& out) {
             s.trace("event_dequeued", std::move(t));
         }
         s.health.beat("scheduler", "busy", busyBudget, monotonicMs());
-        const Json report = agent.runTask(ev);
-        const std::string* taskId = report.findString("task_id");
-        out.emit(taskId ? *taskId : "task", report);
+        finish(ev, agent.runTask(ev));
         const uint64_t done = ++s.tasksRun;
         if (c.maxTasks > 0 && done >= static_cast<uint64_t>(c.maxTasks)) {
             s.stopRequested = true;

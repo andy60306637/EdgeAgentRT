@@ -18,6 +18,8 @@
 //   edgeagent-ctl [--socket PATH] [--json] list
 //   edgeagent-ctl [--socket PATH] [--json] approve APPROVAL_ID UNIT [--note TEXT]
 //   edgeagent-ctl [--socket PATH] [--json] deny    APPROVAL_ID UNIT [--note TEXT]
+//   edgeagent-ctl history [--db FILE] [--unit UNIT] [--type EVENT_TYPE] [--last N] [--json]
+//     the newest tasks in agentd's history (T08; default /var/lib/edgeagent/history.db), read-only.
 //   edgeagent-ctl [--socket PATH] [--json] investigate UNIT [--note TEXT]
 //     asks agentd for a report on an application it investigates (apps.d) now, without a detected
 //     anomaly: queued as an app_anomaly event with source "operator" (root only).
@@ -32,6 +34,8 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#include <algorithm>
+#include <cstdlib>
 #include <ctime>
 #include <fstream>
 #include <sstream>
@@ -42,6 +46,7 @@
 #include <string>
 #include <vector>
 
+#include "edgeagent/history/history.hpp"
 #include "edgeagent/investigate/appconf.hpp"
 #include "edgeagent/investigate/applog.hpp"
 #include "edgeagent/investigate/sha256.hpp"
@@ -60,9 +65,10 @@ void usage(const char* prog) {
                  "       %s [--socket PATH] [--json] approve APPROVAL_ID UNIT [--note TEXT]\n"
                  "       %s [--socket PATH] [--json] deny APPROVAL_ID UNIT [--note TEXT]\n"
                  "       %s [--socket PATH] [--json] investigate UNIT [--note TEXT]\n"
+                 "       %s history [--db FILE] [--unit UNIT] [--type EVENT_TYPE] [--last N] [--json]\n"
                  "       %s baseline learn --unit UNIT [--since TIME [--until TIME]] [--runs N] [--out FILE] [--apps-dir DIR] [--skip-unclean] [--force]\n"
                  "       %s baseline show --unit UNIT [--out FILE] [--apps-dir DIR]\n",
-                 prog, prog, prog, prog, prog, prog);
+                 prog, prog, prog, prog, prog, prog, prog);
 }
 
 bool exchange(const std::string& path, const Json& request, Json& reply, std::string& error) {
@@ -349,9 +355,52 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
     return 0;
 }
 
+int historyCommand(int argc, char** argv) {
+    std::string db = "/var/lib/edgeagent/history.db", unit, type;
+    int last = 20;
+    bool json = false;
+    for (int i = 2; i < argc; ++i) {
+        const std::string a = argv[i];
+        auto val = [&]() -> std::string { return i + 1 < argc ? argv[++i] : std::string(); };
+        if (a == "--db") db = val();
+        else if (a == "--unit") unit = val();
+        else if (a == "--type") type = val();
+        else if (a == "--last") last = std::max(1, std::atoi(val().c_str()));
+        else if (a == "--json") json = true;
+        else {
+            usage(argv[0]);
+            return 2;
+        }
+    }
+    edgeagent::history::Store store;
+    std::string err;
+    if (!store.open(db, true, err)) {
+        std::fprintf(stderr, "edgeagent-ctl: %s: %s\n", db.c_str(), err.c_str());
+        return 1;
+    }
+    const Json rows = store.list(unit, type, last);
+    if (json) {
+        std::printf("%s\n", rows.dump().c_str());
+        return 0;
+    }
+    for (const Json& r : rows.items()) {
+        const std::time_t t = static_cast<std::time_t>(r.find("at_s")->asInt());
+        char when[32];
+        std::strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", std::gmtime(&t));
+        std::string what = field(r, "category");
+        if (!field(r, "side").empty()) what += "/" + field(r, "side");
+        std::string cause = field(r, "cause");
+        if (cause.size() > 90) cause = cause.substr(0, 87) + "...";
+        std::printf("%sZ  %-24s %-26s %-9s %-28s %s\n", when, field(r, "event_type").c_str(), field(r, "resource_id").c_str(),
+                    field(r, "diagnosis_source").c_str(), what.c_str(), cause.c_str());
+    }
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
+    if (argc >= 2 && std::string(argv[1]) == "history") return historyCommand(argc, argv);
     if (argc >= 3 && std::string(argv[1]) == "baseline") {
         std::vector<std::string> a = {"baseline", argv[2]};
         return baselineCommand(a, argc, argv);

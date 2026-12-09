@@ -1,0 +1,48 @@
+#!/bin/sh
+# E5 soak sampler (plan §8.1/§8.2): one JSON line per interval to $OUT, on the board, so a lost
+# host connection loses nothing. BusyBox sh. Started by benchmarks/runner/e5_soak.py as a transient
+# unit (systemd-run --unit=e5-sampler), stopped with it.
+#
+#   soak_sampler.sh OUT_FILE [INTERVAL_S]
+#
+# Per sample: uptime, MemAvailable, unreclaimable slab, kmalloc-256 objects (the camera path's
+# known per-frame leak), the hottest thermal zone, the size of agentd's state directory, and per
+# unit: state, restarts, main PID, RSS, threads, open file descriptors.
+
+OUT=${1:?usage: soak_sampler.sh OUT_FILE [INTERVAL_S]}
+INTERVAL=${2:-60}
+UNITS="agentd edgeagent-helper edgeagent-simapp edgeagent-llm edgeagent-capture"
+
+meminfo() { awk -v k="$1:" '$1 == k { print $2 }' /proc/meminfo; }
+
+unit_json() {
+    u=$1
+    props=$(systemctl show -p ActiveState -p NRestarts -p MainPID "$u.service" 2>/dev/null)
+    state=$(echo "$props" | sed -n 's/^ActiveState=//p')
+    restarts=$(echo "$props" | sed -n 's/^NRestarts=//p')
+    pid=$(echo "$props" | sed -n 's/^MainPID=//p')
+    rss=0; thr=0; fds=0
+    if [ -n "$pid" ] && [ "$pid" != 0 ] && [ -d "/proc/$pid" ]; then
+        rss=$(awk '/^VmRSS:/ { print $2 }' "/proc/$pid/status")
+        thr=$(awk '/^Threads:/ { print $2 }' "/proc/$pid/status")
+        fds=$(ls "/proc/$pid/fd" 2>/dev/null | wc -l)
+    fi
+    printf '"%s":{"state":"%s","restarts":%s,"pid":%s,"rss_kib":%s,"threads":%s,"fds":%s}' \
+        "$u" "${state:-unknown}" "${restarts:-0}" "${pid:-0}" "${rss:-0}" "${thr:-0}" "${fds:-0}"
+}
+
+while :; do
+    up=$(cut -d' ' -f1 /proc/uptime)
+    slab=$(awk '$1 == "kmalloc-256" { print $2 }' /proc/slabinfo 2>/dev/null)
+    temp=$(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | sort -n | tail -n 1)
+    state_kib=$(du -sk /var/lib/edgeagent 2>/dev/null | cut -f1)
+    units=""
+    for u in $UNITS; do
+        [ -n "$units" ] && units="$units,"
+        units="$units$(unit_json "$u")"
+    done
+    printf '{"uptime_s":%s,"wall_s":%s,"mem_available_kib":%s,"sunreclaim_kib":%s,"kmalloc256":%s,"temp_mc":%s,"state_dir_kib":%s,"units":{%s}}\n' \
+        "$up" "$(date +%s)" "$(meminfo MemAvailable)" "$(meminfo SUnreclaim)" "${slab:-0}" "${temp:-0}" \
+        "${state_kib:-0}" "$units" >> "$OUT"
+    sleep "$INTERVAL"
+done

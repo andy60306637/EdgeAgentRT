@@ -1,0 +1,42 @@
+{
+ "kernel": "5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e",
+ "uptime": "51.03 276.07",
+ "power_mode": "1",
+ "agentd_execstart": "{ path=/usr/bin/agentd ; argv[]=/usr/bin/agentd --daemon --report-dir /var/lib/edgeagent --event-fifo /run/edgeagent/events.fifo --recovery-policy /etc/edgeagentrt/recovery-policy.json --helper-socket /run/edgeagent-helper/helper.sock --audit-log /var/lib/edgeagent/audit.jsonl --control-socket /run/edgeagent/control.sock --worker python3 -m ai_worker serve --fd 3 --llm-url http://127.0.0.1:8080 --model-managed --apps-dir /etc/edgeagentrt/apps.d --capture-dir /var/lib/edgeagent-capture ; ignore_errors=no ; start_time=[Wed 2026-12-09 13:59:49 UTC] ; stop_time=[n/a] ; pid=768 ; code=(null) ; stat",
+ "kmalloc256_objects": "11536",
+ "agentd_sha256": "9aa44b538115d5816848b28ec3a3846087e1d400c8eceef3b48daf2f2068e822  /usr/bin/agentd",
+ "workload_sha256": "1391b603dd0835dd4d1d1ffa6285f5fc41cb8e1b747ff9c37af5e7eeb3a69765  /root/edgeagent-e4-workload"
+}
+22:00:32 round 1 capture alone: rc=0
+22:05:59 round 1 capture agent_idle: rc=0
+22:11:25 round 1 capture unmanaged: rc=0
+22:16:56 round 1 capture managed: rc=0
+22:22:23 round 1 process alone: rc=0
+22:27:50 round 1 process agent_idle: rc=0
+22:33:17 round 1 process unmanaged: rc=0
+22:38:46 round 1 process managed: rc=0
+22:44:13 round 2 process agent_idle: rc=0
+22:49:40 round 2 process unmanaged: rc=0
+22:55:09 round 2 process managed: rc=0
+23:00:36 round 2 process alone: rc=0
+23:06:03 round 2 capture agent_idle: rc=0
+23:11:29 round 2 capture unmanaged: rc=0
+23:16:58 round 2 capture managed: rc=0
+23:22:25 round 2 capture alone: rc=0
+23:27:52 round 3 capture unmanaged: rc=0
+23:33:20 round 3 capture managed: rc=0
+23:38:48 round 3 capture alone: rc=0
+23:44:14 round 3 capture agent_idle: rc=0
+23:49:41 round 3 process unmanaged: rc=0
+23:55:10 round 3 process managed: rc=0
+00:00:38 round 3 process alone: rc=0
+00:06:04 round 3 process agent_idle: rc=0
+mode     condition     n    fps  %alone  p95ms   maxms  late proc95  RAM MB  CPU%  GPU%     mW  req tasks
+capture  alone         3  29.58   100.0  35.52   101.0   114          975.6   5.9   0.0 6381.1           
+capture  agent_idle    3  29.55    99.9  35.46  100.76   121          956.9   6.4   0.0 6392.0           
+capture  unmanaged     3  29.77   100.6  35.24  102.13    54         2264.2   6.7  95.8 13413.9   56      
+capture  managed       3  29.69   100.4  35.36  100.02    83         2291.3   7.0  15.6 7504.6          5
+process  alone         3  29.95   100.0  37.21   68.22     4  16.22   954.6  15.4   0.0 6783.0           
+process  agent_idle    3  29.96   100.0  37.26   65.67     2  16.09   971.2  15.7   0.0 6793.0           
+process  unmanaged     3  29.95   100.0  37.43    70.1     3  16.19  2282.1  16.0  95.9 13738.2   56      
+process  managed       3  29.96   100.0  37.35   68.89     2  16.29  2294.5  16.3  15.2 7939.8          5

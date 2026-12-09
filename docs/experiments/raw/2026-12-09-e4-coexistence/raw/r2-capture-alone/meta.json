@@ -1,0 +1,11 @@
+{
+ "condition": "alone",
+ "mode": "capture",
+ "rc": "rc=0",
+ "start_mono_s": 4990.09,
+ "seconds": 300,
+ "source": "camera",
+ "tasks_finished_approx": null,
+ "task_outcomes": null,
+ "task_ms": null
+}

@@ -10,7 +10,7 @@ facts (agentd's ExecStart and hash, kernel, uptime) next to its results.
 | E2 intelligence (rule vs fixed+LLM vs constrained ReAct) | `runner/e2_*.py` | done for P0 and F08–F11 (`docs/experiments/2026-12-0*-e2-*`) |
 | C1/C2 out-of-script anomalies | `tools/eval/c1_eval.py`, `tools/eval/c2_eval.py` | C1 done; C2 dev rehearsal |
 | E3 lifecycle (resident vs on-demand vs adaptive) | `runner/e3_*.py` | done (`docs/experiments/2026-12-0*-e3*`) |
-| E4 coexistence with the video workload | `runner/e4_coexistence.py` + `tools/e4/e4_workload.cpp` | pre-registered (`docs/experiments/2026-12-09-e4-coexistence.md`) |
+| E4 coexistence with the video workload | `runner/e4_coexistence.py` + `tools/e4/e4_workload.cpp` | done 2026-12-10, 7/7 predictions (`docs/experiments/2026-12-09-e4-coexistence.md`) |
 | E5 security and reliability (fault matrix, soak) | `runner/e5_soak.py` + `collectors/soak_sampler.sh` | runner ready |
 
 ## Before a run on the board

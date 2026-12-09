@@ -1,0 +1,56 @@
+GST_ARGUS: Creating output stream
+CONSUMER: Waiting until producer is connected...
+GST_ARGUS: Available Sensor modes :
+GST_ARGUS: 3280 x 2464 FR = 21.000000 fps Duration = 47619048 ; Analog Gain range min 1.000000, max 10.625000; Exposure Range min 13000, max 683709000;
+
+GST_ARGUS: 3280 x 1848 FR = 28.000001 fps Duration = 35714284 ; Analog Gain range min 1.000000, max 10.625000; Exposure Range min 13000, max 683709000;
+
+GST_ARGUS: 1920 x 1080 FR = 29.999999 fps Duration = 33333334 ; Analog Gain range min 1.000000, max 10.625000; Exposure Range min 13000, max 683709000;
+
+GST_ARGUS: 1640 x 1232 FR = 29.999999 fps Duration = 33333334 ; Analog Gain range min 1.000000, max 10.625000; Exposure Range min 13000, max 683709000;
+
+GST_ARGUS: 1280 x 720 FR = 59.999999 fps Duration = 16666667 ; Analog Gain range min 1.000000, max 10.625000; Exposure Range min 13000, max 683709000;
+
+GST_ARGUS: Running with following settings:
+   Camera index = 0 
+   Camera mode  = 2 
+   Output Stream W = 1920 H = 1080 
+   seconds to Run    = 0 
+   Frame Rate = 29.999999 
+GST_ARGUS: Setup Complete, Starting captures for 0 seconds
+GST_ARGUS: Starting repeat capture requests.
+CONSUMER: Producer has connected; continuing.
+{"kind":"window","label":"unmanaged","t_s":10.0,"frames":288,"fps":28.80,"interval_ms":{"p50":33.30,"p95":35.42,"max":68.11},"late":2}
+{"kind":"window","label":"unmanaged","t_s":20.0,"frames":299,"fps":29.90,"interval_ms":{"p50":33.35,"p95":34.91,"max":65.95},"late":1}
+{"kind":"window","label":"unmanaged","t_s":30.0,"frames":300,"fps":30.00,"interval_ms":{"p50":33.37,"p95":35.10,"max":66.46},"late":1}
+{"kind":"window","label":"unmanaged","t_s":40.0,"frames":298,"fps":29.80,"interval_ms":{"p50":33.33,"p95":35.11,"max":67.62},"late":2}
+{"kind":"window","label":"unmanaged","t_s":50.1,"frames":298,"fps":29.80,"interval_ms":{"p50":33.32,"p95":35.34,"max":67.54},"late":2}
+{"kind":"window","label":"unmanaged","t_s":60.1,"frames":299,"fps":29.90,"interval_ms":{"p50":33.31,"p95":34.97,"max":67.81},"late":2}
+{"kind":"window","label":"unmanaged","t_s":70.1,"frames":298,"fps":29.80,"interval_ms":{"p50":33.33,"p95":34.93,"max":65.97},"late":2}
+{"kind":"window","label":"unmanaged","t_s":80.1,"frames":300,"fps":30.00,"interval_ms":{"p50":33.28,"p95":34.90,"max":65.83},"late":1}
+{"kind":"window","label":"unmanaged","t_s":90.1,"frames":300,"fps":30.00,"interval_ms":{"p50":33.29,"p95":35.07,"max":36.74},"late":0}
+{"kind":"window","label":"unmanaged","t_s":100.1,"frames":299,"fps":29.90,"interval_ms":{"p50":33.30,"p95":35.34,"max":67.50},"late":2}
+{"kind":"window","label":"unmanaged","t_s":110.1,"frames":298,"fps":29.80,"interval_ms":{"p50":33.31,"p95":35.47,"max":68.97},"late":2}
+{"kind":"window","label":"unmanaged","t_s":120.1,"frames":299,"fps":29.90,"interval_ms":{"p50":33.29,"p95":34.94,"max":66.66},"late":1}
+{"kind":"window","label":"unmanaged","t_s":130.2,"frames":301,"fps":30.10,"interval_ms":{"p50":33.34,"p95":34.82,"max":36.07},"late":0}
+{"kind":"window","label":"unmanaged","t_s":140.2,"frames":300,"fps":30.00,"interval_ms":{"p50":33.38,"p95":35.28,"max":37.79},"late":0}
+{"kind":"window","label":"unmanaged","t_s":150.2,"frames":301,"fps":30.10,"interval_ms":{"p50":33.35,"p95":34.83,"max":36.32},"late":0}
+{"kind":"window","label":"unmanaged","t_s":160.2,"frames":300,"fps":30.00,"interval_ms":{"p50":33.34,"p95":34.82,"max":36.65},"late":0}
+{"kind":"window","label":"unmanaged","t_s":170.0,"frames":293,"fps":29.30,"interval_ms":{"p50":33.31,"p95":35.35,"max":66.47},"late":2}
+{"kind":"window","label":"unmanaged","t_s":180.0,"frames":296,"fps":29.60,"interval_ms":{"p50":33.34,"p95":35.04,"max":67.56},"late":4}
+{"kind":"window","label":"unmanaged","t_s":190.0,"frames":296,"fps":29.60,"interval_ms":{"p50":33.31,"p95":35.07,"max":68.17},"late":4}
+{"kind":"window","label":"unmanaged","t_s":200.0,"frames":301,"fps":30.10,"interval_ms":{"p50":33.31,"p95":35.06,"max":36.55},"late":0}
+{"kind":"window","label":"unmanaged","t_s":210.1,"frames":298,"fps":29.80,"interval_ms":{"p50":33.30,"p95":35.36,"max":67.28},"late":2}
+{"kind":"window","label":"unmanaged","t_s":220.1,"frames":300,"fps":30.00,"interval_ms":{"p50":33.29,"p95":35.07,"max":66.55},"late":1}
+{"kind":"window","label":"unmanaged","t_s":230.1,"frames":297,"fps":29.70,"interval_ms":{"p50":33.33,"p95":35.67,"max":66.71},"late":3}
+{"kind":"window","label":"unmanaged","t_s":240.1,"frames":299,"fps":29.90,"interval_ms":{"p50":33.28,"p95":35.46,"max":67.33},"late":1}
+{"kind":"window","label":"unmanaged","t_s":250.1,"frames":299,"fps":29.90,"interval_ms":{"p50":33.35,"p95":34.95,"max":102.40},"late":1}
+{"kind":"window","label":"unmanaged","t_s":260.1,"frames":297,"fps":29.70,"interval_ms":{"p50":33.36,"p95":35.02,"max":66.92},"late":3}
+{"kind":"window","label":"unmanaged","t_s":270.1,"frames":300,"fps":30.00,"interval_ms":{"p50":33.28,"p95":35.40,"max":68.35},"late":1}
+{"kind":"window","label":"unmanaged","t_s":280.1,"frames":298,"fps":29.80,"interval_ms":{"p50":33.29,"p95":35.20,"max":66.88},"late":2}
+{"kind":"window","label":"unmanaged","t_s":290.2,"frames":300,"fps":30.00,"interval_ms":{"p50":33.35,"p95":34.92,"max":36.50},"late":0}
+{"kind":"window","label":"unmanaged","t_s":300.2,"frames":300,"fps":30.00,"interval_ms":{"p50":33.34,"p95":34.77,"max":65.97},"late":1}
+GST_ARGUS: Cleaning up
+CONSUMER: Done Success
+GST_ARGUS: Done Success
+{"kind":"summary","label":"unmanaged","t_s":300.3,"frames":8952,"fps":29.81,"interval_ms":{"p50":33.32,"p95":35.12,"max":102.40},"late":43}

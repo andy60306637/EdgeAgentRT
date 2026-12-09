@@ -1,0 +1,56 @@
+GST_ARGUS: Creating output stream
+CONSUMER: Waiting until producer is connected...
+GST_ARGUS: Available Sensor modes :
+GST_ARGUS: 3280 x 2464 FR = 21.000000 fps Duration = 47619048 ; Analog Gain range min 1.000000, max 10.625000; Exposure Range min 13000, max 683709000;
+
+GST_ARGUS: 3280 x 1848 FR = 28.000001 fps Duration = 35714284 ; Analog Gain range min 1.000000, max 10.625000; Exposure Range min 13000, max 683709000;
+
+GST_ARGUS: 1920 x 1080 FR = 29.999999 fps Duration = 33333334 ; Analog Gain range min 1.000000, max 10.625000; Exposure Range min 13000, max 683709000;
+
+GST_ARGUS: 1640 x 1232 FR = 29.999999 fps Duration = 33333334 ; Analog Gain range min 1.000000, max 10.625000; Exposure Range min 13000, max 683709000;
+
+GST_ARGUS: 1280 x 720 FR = 59.999999 fps Duration = 16666667 ; Analog Gain range min 1.000000, max 10.625000; Exposure Range min 13000, max 683709000;
+
+GST_ARGUS: Running with following settings:
+   Camera index = 0 
+   Camera mode  = 2 
+   Output Stream W = 1920 H = 1080 
+   seconds to Run    = 0 
+   Frame Rate = 29.999999 
+GST_ARGUS: Setup Complete, Starting captures for 0 seconds
+GST_ARGUS: Starting repeat capture requests.
+CONSUMER: Producer has connected; continuing.
+{"kind":"window","label":"agent_idle","t_s":10.0,"frames":289,"fps":28.90,"interval_ms":{"p50":33.45,"p95":37.36,"max":51.81},"late":1,"proc_ms":{"p50":13.27,"p95":15.65}}
+{"kind":"window","label":"agent_idle","t_s":20.0,"frames":301,"fps":30.10,"interval_ms":{"p50":33.38,"p95":37.41,"max":42.45},"late":0,"proc_ms":{"p50":13.54,"p95":16.74}}
+{"kind":"window","label":"agent_idle","t_s":30.0,"frames":299,"fps":29.90,"interval_ms":{"p50":33.53,"p95":37.00,"max":68.92},"late":1,"proc_ms":{"p50":13.20,"p95":15.71}}
+{"kind":"window","label":"agent_idle","t_s":40.0,"frames":301,"fps":30.10,"interval_ms":{"p50":33.30,"p95":36.86,"max":40.79},"late":0,"proc_ms":{"p50":13.30,"p95":15.48}}
+{"kind":"window","label":"agent_idle","t_s":50.1,"frames":300,"fps":30.00,"interval_ms":{"p50":33.26,"p95":36.93,"max":39.83},"late":0,"proc_ms":{"p50":13.41,"p95":15.52}}
+{"kind":"window","label":"agent_idle","t_s":60.1,"frames":301,"fps":30.10,"interval_ms":{"p50":33.42,"p95":37.07,"max":41.08},"late":0,"proc_ms":{"p50":13.31,"p95":16.22}}
+{"kind":"window","label":"agent_idle","t_s":70.1,"frames":300,"fps":30.00,"interval_ms":{"p50":33.40,"p95":36.89,"max":38.42},"late":0,"proc_ms":{"p50":13.52,"p95":15.76}}
+{"kind":"window","label":"agent_idle","t_s":80.1,"frames":300,"fps":30.00,"interval_ms":{"p50":33.45,"p95":37.38,"max":40.56},"late":0,"proc_ms":{"p50":13.47,"p95":16.75}}
+{"kind":"window","label":"agent_idle","t_s":90.1,"frames":301,"fps":30.10,"interval_ms":{"p50":33.42,"p95":37.24,"max":39.93},"late":0,"proc_ms":{"p50":13.52,"p95":15.91}}
+{"kind":"window","label":"agent_idle","t_s":100.1,"frames":300,"fps":30.00,"interval_ms":{"p50":33.49,"p95":37.12,"max":42.00},"late":0,"proc_ms":{"p50":13.69,"p95":16.51}}
+{"kind":"window","label":"agent_idle","t_s":110.1,"frames":301,"fps":30.10,"interval_ms":{"p50":33.35,"p95":37.36,"max":40.70},"late":0,"proc_ms":{"p50":13.49,"p95":16.14}}
+{"kind":"window","label":"agent_idle","t_s":120.1,"frames":300,"fps":30.00,"interval_ms":{"p50":33.23,"p95":37.21,"max":39.36},"late":0,"proc_ms":{"p50":13.07,"p95":15.13}}
+{"kind":"window","label":"agent_idle","t_s":130.2,"frames":301,"fps":30.10,"interval_ms":{"p50":33.44,"p95":36.73,"max":40.82},"late":0,"proc_ms":{"p50":13.58,"p95":15.78}}
+{"kind":"window","label":"agent_idle","t_s":140.2,"frames":300,"fps":30.00,"interval_ms":{"p50":33.34,"p95":37.02,"max":41.82},"late":0,"proc_ms":{"p50":13.34,"p95":16.11}}
+{"kind":"window","label":"agent_idle","t_s":150.2,"frames":300,"fps":30.00,"interval_ms":{"p50":33.30,"p95":37.90,"max":41.83},"late":0,"proc_ms":{"p50":13.40,"p95":16.22}}
+{"kind":"window","label":"agent_idle","t_s":160.2,"frames":301,"fps":30.10,"interval_ms":{"p50":33.17,"p95":36.92,"max":40.22},"late":0,"proc_ms":{"p50":13.31,"p95":15.46}}
+{"kind":"window","label":"agent_idle","t_s":170.0,"frames":294,"fps":29.40,"interval_ms":{"p50":33.27,"p95":37.67,"max":40.31},"late":0,"proc_ms":{"p50":13.42,"p95":16.28}}
+{"kind":"window","label":"agent_idle","t_s":180.0,"frames":301,"fps":30.10,"interval_ms":{"p50":33.33,"p95":36.94,"max":41.30},"late":0,"proc_ms":{"p50":13.46,"p95":15.59}}
+{"kind":"window","label":"agent_idle","t_s":190.0,"frames":300,"fps":30.00,"interval_ms":{"p50":33.42,"p95":37.06,"max":38.80},"late":0,"proc_ms":{"p50":13.35,"p95":15.78}}
+{"kind":"window","label":"agent_idle","t_s":200.0,"frames":301,"fps":30.10,"interval_ms":{"p50":33.34,"p95":37.78,"max":40.66},"late":0,"proc_ms":{"p50":13.36,"p95":16.09}}
+{"kind":"window","label":"agent_idle","t_s":210.1,"frames":300,"fps":30.00,"interval_ms":{"p50":33.24,"p95":37.12,"max":41.20},"late":0,"proc_ms":{"p50":13.51,"p95":16.07}}
+{"kind":"window","label":"agent_idle","t_s":220.1,"frames":300,"fps":30.00,"interval_ms":{"p50":33.41,"p95":37.05,"max":39.86},"late":0,"proc_ms":{"p50":13.17,"p95":16.19}}
+{"kind":"window","label":"agent_idle","t_s":230.1,"frames":301,"fps":30.10,"interval_ms":{"p50":33.33,"p95":36.70,"max":39.74},"late":0,"proc_ms":{"p50":13.24,"p95":15.35}}
+{"kind":"window","label":"agent_idle","t_s":240.1,"frames":300,"fps":30.00,"interval_ms":{"p50":33.23,"p95":37.32,"max":39.09},"late":0,"proc_ms":{"p50":13.38,"p95":15.63}}
+{"kind":"window","label":"agent_idle","t_s":250.1,"frames":300,"fps":30.00,"interval_ms":{"p50":33.44,"p95":37.46,"max":69.65},"late":1,"proc_ms":{"p50":13.41,"p95":15.91}}
+{"kind":"window","label":"agent_idle","t_s":260.1,"frames":300,"fps":30.00,"interval_ms":{"p50":33.38,"p95":37.45,"max":40.10},"late":0,"proc_ms":{"p50":13.33,"p95":15.49}}
+{"kind":"window","label":"agent_idle","t_s":270.1,"frames":301,"fps":30.10,"interval_ms":{"p50":33.23,"p95":36.94,"max":43.45},"late":0,"proc_ms":{"p50":13.36,"p95":15.89}}
+{"kind":"window","label":"agent_idle","t_s":280.1,"frames":300,"fps":30.00,"interval_ms":{"p50":33.36,"p95":37.54,"max":40.64},"late":0,"proc_ms":{"p50":13.37,"p95":15.73}}
+{"kind":"window","label":"agent_idle","t_s":290.2,"frames":300,"fps":30.00,"interval_ms":{"p50":33.40,"p95":37.00,"max":41.81},"late":0,"proc_ms":{"p50":13.38,"p95":16.20}}
+{"kind":"window","label":"agent_idle","t_s":300.2,"frames":301,"fps":30.10,"interval_ms":{"p50":33.70,"p95":37.26,"max":40.51},"late":0,"proc_ms":{"p50":13.55,"p95":16.17}}
+GST_ARGUS: Cleaning up
+CONSUMER: Done Success
+GST_ARGUS: Done Success
+{"kind":"summary","label":"agent_idle","t_s":300.3,"frames":8994,"fps":29.95,"interval_ms":{"p50":33.37,"p95":37.26,"max":69.65},"late":3,"proc_ms":{"p50":13.40,"p95":15.96}}

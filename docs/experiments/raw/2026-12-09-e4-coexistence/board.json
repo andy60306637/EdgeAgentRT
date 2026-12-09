@@ -1,0 +1,33 @@
+{
+ "before": {
+  "kernel": "5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e",
+  "uptime": "51.03 276.07",
+  "power_mode": "1",
+  "agentd_execstart": "{ path=/usr/bin/agentd ; argv[]=/usr/bin/agentd --daemon --report-dir /var/lib/edgeagent --event-fifo /run/edgeagent/events.fifo --recovery-policy /etc/edgeagentrt/recovery-policy.json --helper-socket /run/edgeagent-helper/helper.sock --audit-log /var/lib/edgeagent/audit.jsonl --control-socket /run/edgeagent/control.sock --worker python3 -m ai_worker serve --fd 3 --llm-url http://127.0.0.1:8080 --model-managed --apps-dir /etc/edgeagentrt/apps.d --capture-dir /var/lib/edgeagent-capture ; ignore_errors=no ; start_time=[Wed 2026-12-09 13:59:49 UTC] ; stop_time=[n/a] ; pid=768 ; code=(null) ; stat",
+  "kmalloc256_objects": "11536",
+  "agentd_sha256": "9aa44b538115d5816848b28ec3a3846087e1d400c8eceef3b48daf2f2068e822  /usr/bin/agentd",
+  "workload_sha256": "1391b603dd0835dd4d1d1ffa6285f5fc41cb8e1b747ff9c37af5e7eeb3a69765  /root/edgeagent-e4-workload"
+ },
+ "args": {
+  "cmd": "run",
+  "host": "192.168.0.200",
+  "out": "benchmarks/results/e4-20261209",
+  "source": "camera",
+  "seconds": 300,
+  "rounds": 3,
+  "modes": "capture,process",
+  "settle_s": 20,
+  "task_every_s": 60,
+  "unit": "edgeagent-simapp.service",
+  "workload_bin": null
+ },
+ "after": {
+  "kernel": "5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e",
+  "uptime": "7928.20 42073.75",
+  "power_mode": "1",
+  "agentd_execstart": "{ path=/usr/bin/agentd ; argv[]=/usr/bin/agentd --daemon --report-dir /var/lib/edgeagent --event-fifo /run/edgeagent/events.fifo --recovery-policy /etc/edgeagentrt/recovery-policy.json --helper-socket /run/edgeagent-helper/helper.sock --audit-log /var/lib/edgeagent/audit.jsonl --control-socket /run/edgeagent/control.sock --worker python3 -m ai_worker serve --fd 3 --llm-url http://127.0.0.1:8080 --model-managed --apps-dir /etc/edgeagentrt/apps.d --capture-dir /var/lib/edgeagent-capture ; ignore_errors=no ; start_time=[Wed 2026-12-09 16:06:08 UTC] ; stop_time=[n/a] ; pid=8548 ; code=(null) ; sta",
+  "kmalloc256_objects": "227504",
+  "agentd_sha256": "9aa44b538115d5816848b28ec3a3846087e1d400c8eceef3b48daf2f2068e822  /usr/bin/agentd",
+  "workload_sha256": "1391b603dd0835dd4d1d1ffa6285f5fc41cb8e1b747ff9c37af5e7eeb3a69765  /root/edgeagent-e4-workload"
+ }
+}

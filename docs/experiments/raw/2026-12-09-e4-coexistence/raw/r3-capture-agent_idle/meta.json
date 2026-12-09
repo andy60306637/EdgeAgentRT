@@ -1,0 +1,11 @@
+{
+ "condition": "agent_idle",
+ "mode": "capture",
+ "rc": "rc=0",
+ "start_mono_s": 6298.9,
+ "seconds": 300,
+ "source": "camera",
+ "tasks_finished_approx": 0,
+ "task_outcomes": [],
+ "task_ms": []
+}

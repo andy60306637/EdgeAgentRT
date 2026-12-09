@@ -3,8 +3,8 @@
 Date: 2026-12-09. Board: Jetson Orin Nano 4GB, `edgeagentrt-image` 624c06f (flashed 2026-12-03),
 kernel 5.15.148-l4t-r36.4.4, nvpmodel 25W, original PSU. IMX219 camera on CAM1.
 
-**Status: pre-registered.** This file, the runner and the workload were committed before the
-formal run. The results section is added after the run and nothing above it changes.
+**Status: done.** This file, the runner and the workload were committed before the formal run
+(1278bdc). The results section was added after the run, and nothing above it changed.
 
 ## Question
 
@@ -153,4 +153,73 @@ Per mode, on the medians of the three rounds unless said otherwise.
 
 ## Results
 
-(after the run)
+**The run:**
+- 2026-12-09 22:00 to 2026-12-10 00:11 (host time), 24 runs in the pre-registered order.
+- The board was rebooted before the run: uptime 51 s at the start.
+- On the board: agentd sha256 `9aa44b53…`, workload `1391b603…`, no agentd drop-in.
+- All 24 runs were valid, and every agent_idle run finished no task. Nothing was repeated or
+  dropped, and there were no deviations.
+
+**Raw data:** `raw/2026-12-09-e4-coexistence/`:
+- `summary.json`, `board.json`, `full.log`;
+- per run: the workload's JSON lines, tegrastats (gzip), the load generator's output and the
+  agentd `task_finished` lines.
+
+### Medians per mode and condition (3 runs each)
+
+| Mode | Condition | fps | % of alone | p95 ms | max ms | late | CPU pass p95 ms | RAM MB (mean) | CPU % | GPU % | VDD_IN mW | CPU temp max °C | Model work |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| capture | alone | 29.58 | 100.0 | 35.52 | 101.0 | 114 | | 976 | 5.9 | 0.0 | 6381 | 51.6 | |
+| capture | agent_idle | 29.55 | 99.9 | 35.46 | 100.8 | 121 | | 957 | 6.4 | 0.0 | 6392 | 51.2 | 0 tasks |
+| capture | unmanaged | 29.77 | 100.6 | 35.24 | 102.1 | 54 | | 2264 | 6.7 | 95.8 | 13414 | 61.3 | 56 completions |
+| capture | managed | 29.69 | 100.4 | 35.36 | 100.0 | 83 | | 2291 | 7.0 | 15.6 | 7505 | 58.3 | 5 tasks, 11.5 s median |
+| process | alone | 29.95 | 100.0 | 37.21 | 68.2 | 4 | 16.22 | 955 | 15.4 | 0.0 | 6783 | 52.2 | |
+| process | agent_idle | 29.96 | 100.0 | 37.26 | 65.7 | 2 | 16.09 | 971 | 15.7 | 0.0 | 6793 | 52.0 | 0 tasks |
+| process | unmanaged | 29.95 | 100.0 | 37.43 | 70.1 | 3 | 16.19 | 2282 | 16.0 | 95.9 | 13738 | 61.9 | 56 completions |
+| process | managed | 29.96 | 100.0 | 37.35 | 68.9 | 2 | 16.29 | 2295 | 16.3 | 15.2 | 7940 | 58.7 | 5 tasks, 11.7 s median |
+
+The spread across rounds was small:
+- every run's `fps` was within 29.53–29.81 (capture) and 29.93–29.96 (process);
+- the lowest 10 s window in any run was 27.8 fps (capture, alone, round 3).
+
+### Predictions
+
+| | Result | Held? |
+|---|---|---|
+| P1 (KPI) | managed 100.4 % (capture), 100.0 % (process) of alone | yes |
+| P2 | within 2 %: +0.4 % and 0.0 % | yes |
+| P3 | unmanaged 100.6 % and 100.0 % of alone | yes |
+| P4 | process CPU pass p95: managed +0.07 ms, unmanaged −0.03 ms against alone; managed late 2 | yes |
+| P5 | 6/6 agent_idle runs valid; fps 99.9 % and 100.0 % | yes |
+| P6 | unmanaged GPU 95.8/95.9 %, VDD_IN 2.10×/2.03× alone; managed GPU 15.6/15.2 %, VDD_IN 7.5/7.9 W (between); managed RAM max +1340/+1365 MB | yes |
+| P7 | 6/6 managed runs: 5 tasks finished, all `assessed` | yes |
+
+7/7 held.
+
+### What it means
+
+- **KPI met for these workloads.** With the agent managed, idle or even unmanaged, the camera
+  workload kept its frame rate. That held for the capture path as simapp uses it, and with a CPU
+  analysis pass per frame. Frame timing and the analysis pass's time did not move either.
+- **Management did not protect the frame rate here, because nothing needed protecting.**
+  - The model runs on the GPU. These workloads use the camera path, VIC and one CPU core.
+  - Even the back-to-back unmanaged worst case (GPU 96 %) cost nothing measurable.
+  - P3 holding means E4 gives no evidence for or against management as a frame-rate guard.
+- **What management did change is cost.** Against the unmanaged worst case:
+  - **GPU:** 15 % mean instead of 96 %.
+  - **Board power:** +1.1 W instead of +7.0 W.
+  - **CPU peak temperature:** 58 °C instead of 61–62 °C.
+  - **RAM:** about the same within these 300 s runs, since the model stays loaded under a 60 s
+    keep-alive with a task every 60 s. The memory saving between tasks is E3's subject.
+  - **Model work:** the two did different amounts, 5 investigations against 56 completions per
+    run, so this is the price of each condition as run, not a like-for-like efficiency number.
+- **Late frames in capture mode come from the camera path itself:** 114 per 300 s alone. They were
+  fewer under load: 54 unmanaged, 83 managed. A plausible reason is that clocks run higher when the
+  GPU or CPU is busy. That was not checked, so treat it as a guess.
+- **Still open:**
+  - A primary workload that uses the GPU itself, for example its own neural network, would compete
+    with the model directly. That is the case where admission and throttling matter, and it is
+    not tested. It needs a CUDA (or TensorRT) workload in the image.
+  - Other power modes are not tested.
+- **The kernel leak showed as expected.** kmalloc-256 objects went from 11,536 to 227,504 over the
+  2.2 h camera run, about 55 MB. That matches about 630 MB a day at 30 fps.

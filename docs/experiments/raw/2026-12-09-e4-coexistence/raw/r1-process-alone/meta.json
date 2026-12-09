@@ -1,0 +1,11 @@
+{
+ "condition": "alone",
+ "mode": "process",
+ "rc": "rc=0",
+ "start_mono_s": 1388.03,
+ "seconds": 300,
+ "source": "camera",
+ "tasks_finished_approx": null,
+ "task_outcomes": null,
+ "task_ms": null
+}

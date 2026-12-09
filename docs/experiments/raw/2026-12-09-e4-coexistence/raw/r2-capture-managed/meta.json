@@ -1,0 +1,23 @@
+{
+ "condition": "managed",
+ "mode": "capture",
+ "rc": "rc=0",
+ "start_mono_s": 4663.15,
+ "seconds": 300,
+ "source": "camera",
+ "tasks_finished_approx": 5,
+ "task_outcomes": [
+  "assessed",
+  "assessed",
+  "assessed",
+  "assessed",
+  "assessed"
+ ],
+ "task_ms": [
+  13592,
+  10849,
+  11845,
+  11859,
+  10953
+ ]
+}

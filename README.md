@@ -8,7 +8,7 @@ Target: NVIDIA Jetson Orin Nano 4GB, fully offline, on a headless Yocto image (L
 >   recovery with operator approval, the on-demand model lifecycle and the task history.
 > - **Measured:** every number below comes from a write-up in [docs/experiments](docs/experiments).
 >   Held-out sets and decision rules were frozen before those runs.
-> - **Not yet done:** coexistence with a video workload (E4), the 72 h soak (E5), the comparison with
+> - **Not yet done:** the 72 h soak (E5), the comparison with
 >   a general-purpose agent runtime (E1), and the out-of-script anomaly evaluation (C2, in progress).
 >   This is not a release.
 
@@ -59,6 +59,7 @@ The local LLM works inside that frame:
 | Harder faults (dependency, multi-fault, misleading logs, no rule), held-out | rule 44 %, model choosing tools 53 %, fixed workflow + model **69 %** | [m3-e2-f08-f11](docs/experiments/2026-12-01-m3-e2-f08-f11.md) |
 | Application anomaly reports (C1, 33 faults + 19 controls, held-out) | detected 33/33, 0/19 false events; category + side: rule 60/66, 1.5B model 54/66 → the rule writes category and side | [c1-anomaly-reports](docs/experiments/2026-12-03-c1-anomaly-reports.md) |
 | Model lifecycle | cold start 2–3 s; adaptive keep-alive did not beat a fixed 60 s on held-out traces, so the default is the fixed 60 s | [e3-lifecycle](docs/experiments/2026-12-01-e3-lifecycle-baselines.md), [e3b](docs/experiments/2026-12-02-e3b-adaptive-lifecycle.md) |
+| Coexistence with the camera workload (E4, 1080p30, 24 runs) | frame rate 100 % of alone whether the agent is managed, idle or unmanaged, with frames only captured or also analysed on the CPU. The model runs on the GPU and these workloads do not, so there was nothing to protect. Management cut GPU load from 96 % to 15 % and extra board power from +7.0 W to +1.1 W. A GPU-heavy primary workload is not tested | [e4-coexistence](docs/experiments/2026-12-09-e4-coexistence.md) |
 | Recovery and approval | the sandboxes hold. Only root approves, every grant is single use and audited first, and the restart loop is capped | [m4-recovery](docs/experiments/2026-12-01-m4-recovery-on-device.md), [m4-approval](docs/experiments/2026-12-01-m4-approval.md) |
 
 **A negative result.** The small model (Qwen2.5-1.5B) is worse than the rules on fault families the rules

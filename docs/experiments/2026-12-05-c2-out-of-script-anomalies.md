@@ -195,6 +195,65 @@ live; the others are computed from the same task's record.
 - **Detection.** D below 50% on the held-out set means the monitors, not the assessment, are the
   bottleneck for faults outside the script. That becomes the next work item.
 
+## Dev rehearsal (2026-12-09, dev set only)
+
+These are the dev faults d1–d5, which Claude wrote, so they are not evidence for the decision. They
+were used to test the harness and to find gaps before the freeze. Raw records:
+`benchmarks/results/c2-dev-20261209/` (not in git).
+
+**Run 1 is void.** The harness wrapped `inject.sh` in `timeout(1)`, which BusyBox lacks, so every
+injection exited 127 and nothing was injected. Fixed in fce1cc4: a BusyBox-safe timer, and a failed
+injection is now a harness error for that task, never a scored miss. A smoke test then confirmed
+that every dev fault injects and undoes.
+
+**Run 2** (agentd `ee2f7eb5`, open mode, N = 4):
+
+- **D and F:** D was 5/5, all by `app_monitor` within the window. F was 0/1.
+- **The whole pipeline ran:** run, prepare, replay of the 1.5B model over the fixed evidence through an
+  SSH tunnel, sheet, and score. Replay records were not matched to the sheet because they carry
+  `task_id` and not `id`, so the matching was fixed.
+
+| Fault (label side) | rule | model-open | model-fixed |
+|---|---|---|---|
+| d1 port held by another program (local_system) | app_degraded/local_app, quotes "Address already in use" | same area, "address already in use" | same |
+| d2 key does not match the certificate (local_system) | init stalled at loading the certificate | "certificate loading failed" | "exit 4/NOPERMISSION, certificate loading failed" |
+| d3 MemoryMax=24M on the unit (local_system) | process killed | "killed by the OOM killer" | init stalled |
+| d4 CPU hog by another program (local_system) | fps below normal | fps below normal | fps below normal |
+| d5 camera daemon stopped (local_system) | killed by a signal | "killed by a signal **from the peer**" (no peer in the evidence) | "SEGV" (not in the evidence) |
+
+**Side.** Side was right in 0/5 for every arm. The candidates give the symptom categories
+(`app_degraded`, `app_init_stalled`, `app_crash`) only the side `local_app`. Only `other` allows
+another side, and no arm chose it.
+
+**Model-open's steps were spent on unrelated units in all five tasks.** The catalog offered the tool
+registry's whole allow-list (demo units, `systemd-networkd`, `nvfancontrol`), and the 1.5B model
+walked that list. It never chose `get_process_stats` (d4) or `probe_network` again.
+
+**The evidence lacks what the labels need:**
+
+- **d1.** The port's listener: `probe_network` says `listening: true` and "normal" while the app is not
+  running. The rule then rules out the network, which is misleading.
+- **d3.** The unit's resource limits: `get_service_status` does not show them.
+- **d5.** Units the app is only ordered `After=`: `get_service_dependencies` reads only
+  Requires/Requisite/BindsTo/Wants/PartOf.
+- **d4.** It is reachable only through `get_process_stats`.
+
+**Proposed changes before the freeze [owner: accept or reject each]:**
+
+1. **The open catalog's units.** Offer the app's unit and its dependency units, and no longer offer the
+   registry allow-list.
+2. **`get_service_dependencies`.** Also report `After=` services, as relation `after`. This means first
+   checking that the F08 dependency rule does not treat an ordering-only unit as a failed dependency.
+3. **`probe_network`.** Give the listener's uid from `/proc/net/tcp`. When the app is not active and
+   another uid holds its port, report a finding `port_held_by_other` instead of "normal".
+4. **`get_service_status`.** Add `MemoryMax`, `CPUQuotaPerSecUSec`, `TasksMax` and the drop-in paths.
+5. **Side semantics (the owner's decision).** Either keep side bound to the category, or let a
+   symptom category take any side (category = symptom, side = origin). The second needs grounding of
+   the side, otherwise it is a free guess.
+
+Changes 1–4 are generic diagnostic capabilities, not answers to d1–d5. Each one is still informed by
+the dev set, which is why the held-out set must be owner-written and sealed.
+
 ## Not in C2
 
 - A timed study with several engineers (time to root cause with and without the report). It is

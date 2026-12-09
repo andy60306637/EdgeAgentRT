@@ -424,7 +424,17 @@ def arm_reports(rep, replay, replay3b):
 def load_replay(path):
     if not path:
         return {}
-    return {j["id"]: j for j in (json.loads(l) for l in open(path) if l.strip()) if "id" in j}
+    # edgeagent-c1-replay writes task_id, not the plan's id: index by both.
+    out = {}
+    for j in (json.loads(l) for l in open(path) if l.strip()):
+        for k in ("id", "task_id"):
+            if j.get(k):
+                out[j[k]] = j
+    return out
+
+
+def replay_for(replay, rec):
+    return replay.get(rec["id"]) or replay.get(rec.get("report") or "")
 
 
 def cmd_sheet(a):
@@ -441,7 +451,7 @@ def cmd_sheet(a):
         if rec["kind"] != "fault" or not rep:
             continue
         texts = {}
-        for arm, (asg, obs) in arm_reports(rep, replay.get(rec["id"]), replay3b.get(rec["id"])).items():
+        for arm, (asg, obs) in arm_reports(rep, replay_for(replay, rec), replay_for(replay3b, rec)).items():
             if asg:
                 texts.setdefault(render(asg, obs), []).append(arm)
         order = list(texts.items())
@@ -479,6 +489,7 @@ def cmd_score(a):
     """Primary: mean rating per arm (and the derived hybrid). Secondary: score-0 counts, confidently
     wrong, rule abstention, side against the label, D and F."""
     recs = tasks_of(a.run)
+    replay, replay3b = load_replay(a.replay), load_replay(a.replay_3b)
     key = json.load(open(os.path.join(a.sheet, "key.json")))["key"]
     ratings = json.load(open(os.path.join(a.sheet, "ratings.json")))
     per = {arm: [] for arm in ARMS + ("hybrid",)}
@@ -499,7 +510,7 @@ def cmd_score(a):
             s = (ratings.get(rec["id"], {}).get(L) or {}).get("score")
             for arm in arms:
                 arm_score[arm] = s
-        arms_here = arm_reports(rep, None, None)
+        arms_here = arm_reports(rep, replay_for(replay, rec), replay_for(replay3b, rec))
         rd = rep.get("rd_report") or {}
         rule = rd.get("rule_assessment") or rd.get("assessment") or {}
         abstain += rule.get("category") == "unknown" or rule.get("confidence") == "low"
@@ -566,6 +577,8 @@ def main():
     s.add_argument("--run", required=True)
     s.add_argument("--sheet", required=True)
     s.add_argument("--faults", required=True)
+    s.add_argument("--replay", help="the model-fixed replay, as for sheet (its side and confidence)")
+    s.add_argument("--replay-3b")
     a = ap.parse_args()
     return {"seal": cmd_seal, "plan": cmd_plan, "run": cmd_run, "prepare": cmd_prepare, "sheet": cmd_sheet,
             "score": cmd_score}[a.cmd](a)

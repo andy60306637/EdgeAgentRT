@@ -10,7 +10,7 @@ facts (agentd's ExecStart and hash, kernel, uptime) next to its results.
 | E2 intelligence (rule vs fixed+LLM vs constrained ReAct) | `runner/e2_*.py` | done for P0 and F08–F11 (`docs/experiments/2026-12-0*-e2-*`) |
 | C1/C2 out-of-script anomalies | `tools/eval/c1_eval.py`, `tools/eval/c2_eval.py` | C1 done; C2 dev rehearsal |
 | E3 lifecycle (resident vs on-demand vs adaptive) | `runner/e3_*.py` | done (`docs/experiments/2026-12-0*-e3*`) |
-| E4 coexistence with the video workload | `runner/e4_coexistence.py` + `tools/e4/e4_workload.cpp` | runner ready |
+| E4 coexistence with the video workload | `runner/e4_coexistence.py` + `tools/e4/e4_workload.cpp` | pre-registered (`docs/experiments/2026-12-09-e4-coexistence.md`) |
 | E5 security and reliability (fault matrix, soak) | `runner/e5_soak.py` + `collectors/soak_sampler.sh` | runner ready |
 
 ## Before a run on the board
@@ -26,7 +26,8 @@ facts (agentd's ExecStart and hash, kernel, uptime) next to its results.
 
 ```
 python3 benchmarks/runner/e4_coexistence.py run --out benchmarks/results/e4-<date> \
-    --workload-bin <aarch64 edgeagent-e4-workload> [--source camera|test] [--seconds 300] [--rounds 3]
+    --workload-bin <aarch64 edgeagent-e4-workload> [--source camera|test] [--modes capture,process] \
+    [--seconds 300] [--rounds 3]
 ```
 
 **Conditions.** Four conditions, in a rotated order each round:
@@ -37,8 +38,16 @@ python3 benchmarks/runner/e4_coexistence.py run --out benchmarks/results/e4-<dat
 - `managed`: agentd is asked for an investigation every 60 s.
 
 **Workload and measurements.** `edgeagent-e4-workload` is a fixed GStreamer pipeline (camera 1080p30
-NV12 in NVMM, or a test pattern). It measures the interval between frames at the sink. tegrastats
-gives RAM, CPU, GPU, temperature and VDD_IN.
+NV12 in NVMM, or a test pattern). It runs in two modes:
+
+- `capture`: frames go to a fakesink, as `edgeagent-simapp` opens the camera. CPU and GPU stay
+  almost idle.
+- `process`: frames are copied to system memory as GRAY8 and a fixed CPU pass runs per frame (a
+  simple motion detector). A leaky queue drops the frames the pass cannot keep up with.
+
+It measures the interval between frames at the sink, or in `process` mode when the pass ends.
+tegrastats gives RAM, CPU, GPU, temperature and VDD_IN. Pre-registration and results:
+`docs/experiments/2026-12-09-e4-coexistence.md`.
 
 **KPI (plan §8.3).** Managed frame rate ≥ 95 % of `alone`. The p95 interval and late frames are
 reported alongside.

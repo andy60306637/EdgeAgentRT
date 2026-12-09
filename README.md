@@ -1,49 +1,115 @@
 # EdgeAgentRT
 
-**Event-driven AI agent runtime for resource-constrained embedded Linux.**
-Target: NVIDIA Jetson Orin Nano 4GB, fully offline, on a headless Yocto image.
+**An event-driven AI agent runtime for resource-constrained embedded Linux.**
+Target: NVIDIA Jetson Orin Nano 4GB, fully offline, on a headless Yocto image (L4T R36.4.4).
 
-> Status: **pre-alpha skeleton.** Nothing below is implemented or measured yet.
-> All performance targets are hypotheses until backed by data in `benchmarks/`.
+> **Status: engineering prototype (v0.x).**
+> - **Runs on the target board:** the daemon, the investigation of application anomalies, policy-gated
+>   recovery with operator approval, the on-demand model lifecycle and the task history.
+> - **Measured:** every number below comes from a write-up in [docs/experiments](docs/experiments).
+>   Held-out sets and decision rules were frozen before those runs.
+> - **Not yet done:** coexistence with a video workload (E4), the 72 h soak (E5), the comparison with
+>   a general-purpose agent runtime (E1), and the out-of-script anomaly evaluation (C2, in progress).
+>   This is not a release.
 
-EdgeAgentRT treats an LLM as a *managed, schedulable, bounded and recoverable* system
-service. A C++ control plane owns all decisions and state. A Python worker only proposes
-actions. A local llama.cpp server runs inference. Deterministic policy decides what may
-actually happen to the device. If the model is unavailable, the runtime degrades to
-rule-based monitoring.
+## What it does
+
+The device runs an application, for example a camera pipeline with a network service. When something
+goes wrong, EdgeAgentRT does the following:
+
+1. **Notices it.** It watches system resources, systemd units, the application's log against a learned
+   baseline, and the application's connections against captured packet headers.
+2. **Gathers evidence.** It runs read-only, typed tools: unit state and logs, busiest processes,
+   kernel log, clock, network, storage and camera probes.
+3. **Writes a report for R&D.** The report gives a category and side, the most likely cause tied to
+   evidence ids, what was ruled out, how to reproduce it, and what to check next.
+4. **Fixes mild faults, if the policy allows it.** It restarts a unit, verifies the result, and keeps
+   an audit record. The policy can require an operator's approval first.
+
+The local LLM works inside that frame:
+
+- **It never acts.** A deterministic policy decides what may happen to the device.
+- **Its claims are grounded.** Every claim must cite evidence the runtime collected, and
+  an answer that is ungrounded or contradicted falls back to the rule.
+- **It is optional.** With no model (missing, out of memory, crashed), the runtime still monitors,
+  diagnoses by rule and reports.
 
 ```
- Linux events ──► agentd (C++17 control plane) ──UDS──► ai-worker (Python) ──HTTP──► llama-server
-                  queue · scheduler · task FSM                                      (GGUF, CUDA)
-                  policy · resource · lifecycle
-                  health · evidence/audit
-                        │ authorized, typed actions only
-                        ▼
-                  action-helper (least privilege) ──► whitelisted test services
+ kernel / systemd / app log / pcap headers
+        │ events
+        ▼
+ agentd (C++17, unprivileged) ──UDS──► ai-worker (Python, stdlib) ──HTTP──► llama-server (GGUF, CUDA)
+   bounded priority queue · single scheduler · task state machine          started on demand,
+   typed read-only tools · grounding · policy · history (SQLite)           stopped on keep-alive
+   thread health → systemd watchdog                                         or memory pressure
+        │ typed, policy-checked, audited requests
+        ▼
+ edgeagent-helper (sandboxed) ──► restart / start / stop of allow-listed units only
+        ▲
+ edgeagent-ctl (root) ── approvals, operator-started investigations, history
 ```
 
-The first reference application is an **Embedded System Diagnostic Agent** (CPU runaway,
-memory pressure, service crash → evidence → diagnosis → policy-authorized recovery → verify).
+## Measured so far (Jetson Orin Nano 4GB)
+
+| What | Result | Write-up |
+|---|---|---|
+| agentd idle cost | 0.67 % of one core, 1.6 MiB RSS (5.7 MiB after 9 tasks); KPI ≤ 3 % and ≤ 64 MiB | [m2-daemon-on-device](docs/experiments/2026-12-01-m2-daemon-on-device.md) |
+| Event storms | queue never above capacity; drops and coalescing counted; critical events first | same |
+| Known faults (CPU, memory, crash), held-out | rule 28/30, model 11/30. The rule stays authoritative for these | [e2-p0-heldout](docs/experiments/2026-12-01-e2-p0-heldout.md) |
+| Harder faults (dependency, multi-fault, misleading logs, no rule), held-out | rule 44 %, model choosing tools 53 %, fixed workflow + model **69 %** | [m3-e2-f08-f11](docs/experiments/2026-12-01-m3-e2-f08-f11.md) |
+| Application anomaly reports (C1, 33 faults + 19 controls, held-out) | detected 33/33, 0/19 false events; category + side: rule 60/66, 1.5B model 54/66 → the rule writes category and side | [c1-anomaly-reports](docs/experiments/2026-12-03-c1-anomaly-reports.md) |
+| Model lifecycle | cold start 2–3 s; adaptive keep-alive did not beat a fixed 60 s on held-out traces, so the default is the fixed 60 s | [e3-lifecycle](docs/experiments/2026-12-01-e3-lifecycle-baselines.md), [e3b](docs/experiments/2026-12-02-e3b-adaptive-lifecycle.md) |
+| Recovery and approval | the sandboxes hold. Only root approves, every grant is single use and audited first, and the restart loop is capped | [m4-recovery](docs/experiments/2026-12-01-m4-recovery-on-device.md), [m4-approval](docs/experiments/2026-12-01-m4-approval.md) |
+
+**A negative result.** The small model (Qwen2.5-1.5B) is worse than the rules on fault families the rules
+were written for. Its value has to come from faults outside those families. C2 tests exactly that,
+with owner-written sealed faults and blind rating of the reports
+([design](docs/experiments/2026-12-05-c2-out-of-script-anomalies.md)).
+
+## Safety model (summary)
+
+| Layer | Mechanism |
+|---|---|
+| Who may decide | agentd only; the model proposes tool calls and assessments, never actions |
+| What may be called | a static typed tool registry, read-only. The arguments are validated against the catalog, and the model cannot name processes, paths or units outside it |
+| What may be claimed | grounding checks: cited evidence ids must exist and support the claim. Otherwise the rule's answer stands |
+| What may change the device | the recovery policy, deny by default (allow / approval / deny per unit), cooldowns, attempt caps, fresh re-checks |
+| Who executes | `edgeagent-helper`. Its socket is reachable by agentd only, it checks the peer's credentials and a nonce, and it runs in a systemd sandbox |
+| Record | an append-only audit log. With no audit record there is no action |
+| Approvals | the control socket is root only, and grants are single use |
+
+Threat model: [docs/security/threat-model.md](docs/security/threat-model.md). Decisions: [docs/adr](docs/adr/README.md).
+
+## Known limitations
+
+- **Kernel memory leak on L4T R36.4.4.** The Argus camera path leaks kernel memory, about 630 MB a day at
+  30 fps. This is a known NVIDIA issue, with a fix in later releases. Long runs on this board need a reboot
+  or the kernel patch. agentd reports the memory pressure but cannot fix it.
+- **The dev image is not hardened.** It has no root password and includes tcpdump. Release hardening is
+  listed in [docs/security/pre-release-review.md](docs/security/pre-release-review.md).
+- **Scope of the evaluation.** One board, one reference application, and small held-out sets (10–50
+  cases per experiment). The numbers describe this setup, not agents in general.
 
 ## Repository layout
 
 | Path | Content |
 | --- | --- |
-| `core/` | agentd and core modules: event, scheduler, state_machine, resource, lifecycle, policy, health, memory, ipc |
-| `platform/jetson/` | Jetson-specific collectors (tegrastats/sysfs/thermal/power) |
-| `tools/` | static typed tool registry and read-only system tools |
-| `actions/` | restricted action helper |
-| `ai_worker/` | Python reasoning worker (stdlib only) |
-| `applications/diagnostic_agent/` | reference application |
-| `schemas/` | event and IPC JSON schemas shared by C++ and Python |
-| `configs/` | example policy and runtime configuration |
-| `deploy/systemd/` | service units |
+| `core/` | agentd: event queue, scheduler, task runners (`scheduler/`), investigation (`investigate/`), policy and grounding, recovery, model lifecycle, health, history (SQLite), log baseline, connection capture parsing, IPC |
+| `actions/` | `edgeagent-helper`, the restricted action executor |
+| `ai_worker/` | Python reasoning worker (stdlib only): planners, prompts, JSON-schema-constrained output |
+| `tools/` | snapshot tool, packet-header capture (`edgeagent-capture`), `edgeagent-conntrace`, `edgeagent-logbase`, evaluation harnesses (`eval/`), E4 workload |
+| `applications/simapp/` | the reference application: camera pipeline, TLS service, log4cplus logs |
+| `configs/` | recovery policy, helper allow-list, application descriptions (`apps.d`) |
+| `deploy/systemd/` | service units with their sandboxes |
 | `yocto/` | `meta-edgeagentrt` layer and kas configuration for the headless image |
-| `tests/` | unit, integration, fixtures, fault injection |
-| `benchmarks/` | scenarios, runner, collectors (raw results are not committed) |
-| `docs/` | ADRs, architecture, security, platform inventory, experiment logs |
+| `tests/` | unit, integration (real agentd + worker), Python worker tests |
+| `benchmarks/` | experiment runners and collectors ([benchmarks/README.md](benchmarks/README.md)); raw results are not committed |
+| `docs/` | ADRs, architecture, design notes, security, platform inventory, experiment write-ups |
 
 ## Host build (development)
+
+Needs CMake ≥ 3.16, a C++17 compiler, SQLite 3 and Python 3. GStreamer, log4cplus, OpenSSL and libpcap are
+optional: without them the reference application and the capture daemon are skipped.
 
 ```bash
 cmake -S . -B build -DEDGEAGENT_SANITIZER=address   # or thread / undefined / empty
@@ -64,11 +130,11 @@ See [yocto/README.md](yocto/README.md):
 yocto/scripts/kas-build.sh dev
 ```
 
-## Design records
-
-Architecture decisions are tracked in [docs/adr](docs/adr/README.md).
+The model file is not part of the image. Install a GGUF as `/var/lib/edgeagent-llm/models/model.gguf`
+([model-lifecycle](docs/architecture/model-lifecycle.md)).
 
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Model weights, llama.cpp
-and NVIDIA components are not part of this repository and keep their own licenses.
+and NVIDIA components are not part of this repository and keep their own licenses. Built images
+contain NVIDIA proprietary components and are not distributed.

@@ -55,6 +55,10 @@ private:
 std::string unitExecutable(const std::string& systemctl, const std::string& unit, int64_t deadlineMs,
                            const ipc::CancelToken* cancel = nullptr);
 
+// The uid a unit's process runs as (its User=, resolved through the passwd database; root when
+// unset), or -1 if it cannot be found (DynamicUser, an unknown name, systemctl failed).
+long unitUid(const std::string& systemctl, const std::string& unit, int64_t deadlineMs, const ipc::CancelToken* cancel);
+
 // A baseline file: the logbase baseline plus the unit and the binary it was learned from.
 //   {"format": "edgeagent-logbase/1", ..., "unit": U, "binary": {"path": P, "sha256": H}, "learned_runs": [...]}
 struct BaselineFile {

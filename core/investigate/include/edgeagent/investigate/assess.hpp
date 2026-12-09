@@ -22,7 +22,10 @@ namespace edgeagent::investigate {
 
 const std::vector<std::string>& allCategories();
 const std::vector<std::string>& allSides();
-// The sides a category can be on; the first is the rule's default.
+// The sides a category can be on; the first is the rule's default. side is where the cause starts
+// (owner, 2026-12-09): a symptom category (app_*) or "other" may take any side, but checkAssessment
+// keeps local_system, peer or environment only if the cause cites evidence of that origin and
+// otherwise lowers the side to unknown (check "side_origin").
 std::vector<std::string> sidesFor(const std::string& category);
 
 // Areas (network, storage, video, memory, time) one logbase deviation is about.

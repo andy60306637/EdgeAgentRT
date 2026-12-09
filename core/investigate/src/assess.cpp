@@ -176,8 +176,17 @@ std::vector<std::string> sidesFor(const std::string& c) {
     if (c == "clock") return {"environment", "local_system"};
     if (c == "resource_pressure") return {"local_app", "local_system"};
     if (c == "unknown") return {"unknown"};
-    if (c == "other") return {"local_app", "local_system", "peer", "environment"};
-    return {"local_app"};
+    if (c == "misleading_log") return {"local_app"};
+    // A symptom category (app_*) and "other" can start on any side (owner, 2026-12-09: category =
+    // symptom, side = origin). A side other than local_app stands only if the cause cites evidence of
+    // that origin (originEvidence); else checkAssessment lowers it to unknown.
+    return {"local_app", "local_system", "peer", "environment", "unknown"};
+}
+
+static bool sideNeedsOrigin(const std::string& category, const std::string& side) {
+    const bool symptom = category == "app_init_stalled" || category == "app_crash" || category == "app_degraded" ||
+                         category == "app_hang" || category == "other";
+    return symptom && (side == "local_system" || side == "peer" || side == "environment");
 }
 
 std::vector<std::string> deviationAreas(const Json& d) {
@@ -512,6 +521,74 @@ std::string evidenceText(const Json& observations, const std::vector<std::string
 
 }  // namespace
 
+// The evidence that shows a cause starting on `side`, outside the application: for local_system an
+// abnormal probe, a unit with a drop-in or killed by its memory limit, another unit or a dependency
+// not active, a busy process that is not the application or this agent, low system memory; for
+// environment an abnormal network or time probe; for peer a connection finding about a peer.
+static std::set<std::string> originEvidence(const Json& observations, const std::string& side) {
+    std::set<std::string> ids;
+    // The application: its unit and the pid of the investigated run, from its log evidence.
+    std::string appUnit;
+    int64_t appPid = -1;
+    for (const Json* o : obsOf(observations, "get_app_log_deviation")) {
+        if (appUnit.empty()) appUnit = sval(dataOf(*o), "unit");
+        if (appPid < 0 && dataOf(*o).find("run_pid")) appPid = ival(dataOf(*o), "run_pid");
+    }
+    const std::string suffix = ".service";
+    std::string appComm = appUnit.size() > suffix.size() && appUnit.compare(appUnit.size() - suffix.size(), suffix.size(), suffix) == 0
+                              ? appUnit.substr(0, appUnit.size() - suffix.size())
+                              : appUnit;
+    if (appComm.size() > 15) appComm.resize(15);  // the kernel's comm length
+    auto otherBusy = [&](const Json* list) {
+        for (const Json& p : list && list->isArray() ? list->items() : std::vector<Json>{}) {
+            const std::string comm = sval(p, "comm");
+            if (comm.empty() || comm == appComm || ival(p, "pid") == appPid) continue;
+            if (comm == "agentd" || comm == "llama-server" || comm == "python3") continue;  // this agent's own
+            if (dval(p, "cpu_pct_core") >= 50) return true;
+        }
+        return false;
+    };
+    for (const Json& o : observations.items()) {
+        if (!ok(o)) continue;
+        const std::string t = toolOf(o);
+        const Json& d = dataOf(o);
+        bool yes = false;
+        if (side == "local_system") {
+            if (isProbe(o)) {
+                yes = probeStatus(o) == "abnormal";
+            } else if (t == "get_service_status") {
+                const std::string unit = sval(d, "service_id");
+                const Json* drop = d.find("drop_ins");
+                yes = sval(d, "result") == "oom-kill" || (drop && drop->isArray() && !drop->items().empty()) ||
+                      (!appUnit.empty() && unit != appUnit && sval(d, "active_state") != "active");
+            } else if (t == "get_service_dependencies") {
+                const Json* deps = d.find("dependencies");
+                for (const Json& x : deps && deps->isArray() ? deps->items() : std::vector<Json>{})
+                    yes = yes || (!sval(x, "active_state").empty() && sval(x, "active_state") != "active");
+            } else if (t == "get_process_stats") {
+                yes = otherBusy(d.find("processes"));
+            } else if (t == "get_system_snapshot") {
+                const Json* procs = d.find("processes");
+                yes = procs && otherBusy(procs->find("top"));
+                if (const Json* m = d.find("memory")) {
+                    const double total = dval(*m, "total_kb"), avail = dval(*m, "available_kb");
+                    yes = yes || (total > 0 && avail / total < 0.10);
+                }
+            }
+        } else if (side == "environment") {
+            yes = (probeArea(o) == "network" || probeArea(o) == "time") && probeStatus(o) == "abnormal";
+        } else if (side == "peer") {
+            if (t == "get_connection_timeline") {
+                const Json* fs = d.find("findings");
+                for (const Json& f : fs && fs->isArray() ? fs->items() : std::vector<Json>{})
+                    yes = yes || !sval(f, "peer").empty();
+            }
+        }
+        if (yes) ids.insert(idOf(o));
+    }
+    return ids;
+}
+
 AssessmentCheck checkAssessment(const Json& reply, const Json& candidates, const Json& observations) {
     AssessmentCheck r;
     auto fail = [&](const char* check, std::string detail) {
@@ -573,6 +650,12 @@ AssessmentCheck checkAssessment(const Json& reply, const Json& candidates, const
         for (const Json& x : s->items()) sideOk = sideOk || x.asString() == side;
     if (!sideOk) fail("side", "side '" + side + "' does not fit category '" + cat + "'");
     else pass("side");
+    // The side is where the cause starts; one other than the application needs evidence of it.
+    bool sideLowered = false;
+    if (sideOk && sideNeedsOrigin(cat, side)) {
+        const auto origin = originEvidence(observations, side);
+        sideLowered = std::none_of(causeIds.begin(), causeIds.end(), [&](const std::string& id) { return origin.count(id) > 0; });
+    }
 
     std::vector<std::string> allIds = causeIds;
     for (const auto& id : causeIds)
@@ -636,6 +719,13 @@ AssessmentCheck checkAssessment(const Json& reply, const Json& candidates, const
     if (!r.reason.empty()) return r;
     r.ok = true;
     Json a = Json::object();
+    if (sideLowered) {
+        r.checks.push(Json::object()
+                          .set("check", str("side_origin"))
+                          .set("result", str("lowered"))
+                          .set("detail", str("no cited evidence shows a " + side + " origin; side set to unknown")));
+        side = "unknown";
+    }
     a.set("category", str(cat)).set("side", str(side));
     Json ids = Json::array();
     for (const auto& id : causeIds) ids.push(str(id));
@@ -841,6 +931,19 @@ Json compactEvidence(const Json& observations) {
         } else if (t == "get_service_status") {
             for (const char* k : {"service_id", "active_state", "sub_state", "result", "exec_main_status", "restarts"})
                 if (const Json* v = d.find(k)) c.set(k, *v);
+            if (const Json* l = d.find("limits"); l && l->isObject() && !l->members().empty()) c.set("limits", *l);
+            if (const Json* dr = d.find("drop_ins"); dr && dr->isArray() && !dr->items().empty()) c.set("drop_ins", *dr);
+        } else if (t == "get_service_dependencies") {
+            c.set("service_id", d.find("service_id") ? *d.find("service_id") : Json());
+            Json deps = Json::array();
+            if (const Json* ds = d.find("dependencies"); ds && ds->isArray())
+                for (const Json& x : ds->items()) {
+                    Json y = Json::object();
+                    for (const char* k : {"unit", "relation", "active_state", "result"})
+                        if (const Json* v = x.find(k)) y.set(k, *v);
+                    deps.push(std::move(y));
+                }
+            c.set("dependencies", std::move(deps));
         } else if (t == "get_process_stats") {
             Json ps = Json::array();
             if (const Json* p = d.find("processes"))

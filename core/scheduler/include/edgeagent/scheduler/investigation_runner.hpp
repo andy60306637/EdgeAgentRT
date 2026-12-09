@@ -55,8 +55,8 @@ bool isInvestigationEvent(const Json& event);
 
 // Open mode: the tools the model may request, with the argument values agentd allows for this task:
 // [{tool, what, arguments: {name: {"enum": [...]} | {"type": "integer", "minimum", "maximum"}}}].
-// Service tools take the application's unit, the read-only allow-list and units a dependency
-// observation of this task lists; the probes' targets come from the application's configuration.
+// Service tools take the application's unit and the units a dependency observation of this task
+// lists (not the registry allow-list); the probes' targets come from the application's configuration.
 Json openToolCatalog(const InvestigatedApp* app, const Json& observations);
 
 // Checks one requested call against the catalog. On success `args` holds the arguments to run it

@@ -2,10 +2,11 @@
 
 Date: 2026-12-05. Follows C1 (`2026-12-03-c1-anomaly-reports.md`).
 
-**Status: DRAFT. Nothing here is frozen yet.** The owner decided four of the **[owner]** items on
-2026-12-09 (marked *decided*); the decision rule is still open and is confirmed at the freeze. The
-draft becomes a pre-registration in one commit, before any fault of the held-out set is run. The
-results section is added after the run, and nothing above it changes.
+**Status: DRAFT. Nothing here is frozen yet.** The owner decided the **[owner]** items on
+2026-12-09 (marked *decided*), including the decision rule and the five changes from the dev
+rehearsal. The draft becomes a pre-registration in one commit, before any fault of the held-out
+set is run; the owner writes and seals the held-out set later. The results section is added after
+the run, and nothing above it changes.
 
 ## Why C2
 
@@ -179,7 +180,10 @@ live; the others are computed from the same task's record.
 - *Rule abstention* (Q4): the rule answers `unknown` or confidence `low`.
 - *D* (Q5) and *F* (controls with an event).
 
-## Decision rule (proposal) **[owner: confirm or change]**
+## Decision rule (*decided*, 2026-12-09)
+
+The owner confirmed this rule as proposed for the first held-out run. Its thresholds may be tuned
+later from real use, but not after the held-out results are seen for this run.
 
 - **Model for events the rule cannot explain.** `hybrid` becomes the product's behaviour for
   `app_anomaly` and `peer_connection_anomaly` if all of these hold:
@@ -238,7 +242,8 @@ walked that list. It never chose `get_process_stats` (d4) or `probe_network` aga
   Requires/Requisite/BindsTo/Wants/PartOf.
 - **d4.** It is reachable only through `get_process_stats`.
 
-**Proposed changes before the freeze [owner: accept or reject each]:**
+**Changes before the freeze (*decided*, 2026-12-09: the owner accepted all five; side semantics is
+the second option):**
 
 1. **The open catalog's units.** Offer the app's unit and its dependency units, and no longer offer the
    registry allow-list.
@@ -253,6 +258,57 @@ walked that list. It never chose `get_process_stats` (d4) or `probe_network` aga
 
 Changes 1–4 are generic diagnostic capabilities, not answers to d1–d5. Each one is still informed by
 the dev set, which is why the held-out set must be owner-written and sealed.
+
+**How they were built:**
+
+1. `openToolCatalog` offers the application's unit and the units a dependency observation of the
+   task lists. The registry allow-list is no longer offered.
+2. `get_service_dependencies` also lists `After=` services, as relation `after`, after the declared
+   relations. The M3 rule (`dependencyDown`) ignores `after` entries, so F08 is unchanged.
+3. `probe_network` reports each port's `listener_uid`. agentd passes the application's uid (its
+   unit's `User=`, resolved through the passwd database). A port held by another uid is
+   `held_by_other`, a finding, and the probe is `abnormal`.
+4. `get_service_status` adds `limits` (`memory_max`, `memory_high`, `cpu_quota_per_sec`,
+   `tasks_max`; no limit is left out) and `drop_ins`. The model's evidence view shows them, and now
+   also shows the dependency list.
+5. **Side = where the cause starts.** A symptom category (`app_*`) or `other` may take any side,
+   including `unknown`. `local_system`, `peer` or `environment` stands only if
+   `most_likely_cause` cites evidence of that origin. Otherwise `checkAssessment` sets the side to
+   `unknown` and records the check `side_origin: lowered`. Evidence of origin:
+   - **local_system:** any of these:
+     - an abnormal probe;
+     - a unit with a drop-in, or killed by `oom-kill`;
+     - another unit, or a dependency, that is not active;
+     - a process at ≥ 50 % of a core that is neither the application nor this agent;
+     - system memory under 10 %.
+   - **environment:** an abnormal network or time probe.
+   - **peer:** a connection finding that names a peer.
+
+   The `rule` arm keeps its C1 side, since it is defined as the product as of C1.
+
+**Run 3** (2026-12-09, agentd `9aa44b53` with the five changes, same plan, open mode, N = 4). This
+run tests the changes on the board, on the same dev faults, so it is not evidence either.
+
+- **D and F:** D was 5/5 and F was 0/1. Every fault injected and undid cleanly.
+- **Per fault:**
+
+| Fault | What the evidence now shows | rule | model-open |
+|---|---|---|---|
+| d1 port held by another program | `probe_network`: port 8443 held by uid 65534, not the app's uid 992 (abnormal) | network_environment/local_system, cites it | same, cites it: **cause and side right** |
+| d2 key does not match the certificate | nothing new | init stalled at loading the certificate | "TLS credentials could not be loaded"; the side it gave (local_system) had no cited origin, so it was **lowered to unknown** |
+| d3 MemoryMax=24M | already in the fixed workflow: `limits.memory_max` 25165824 and the drop-in `c2-memory.conf` | process killed | "killed by the OOM killer", but side local_app: it does not use the limit |
+| d4 CPU hog | not reached: model-open did not call `get_process_stats` (the separate `cpu_runaway` task saw the `sh` loops) | fps below normal | "fps low ... underpowered", local_app |
+| d5 camera daemon stopped | `get_service_dependencies`: `nvargus-daemon.service` (after) inactive | killed by a signal | "killed, status SEGV" (true in the log), local_app: it does not use the dependency |
+
+- **Side:** right in 1/5 for both `rule` and `model-open`, against 0/5 in run 2.
+- **Steps:** model-open's steps went to the app's dependencies and their logs, not to unrelated
+  units. Only d1 needed no step.
+- **The gap left is the 1.5B model's reasoning.** In d3 and d5 the decisive fact is now in the
+  evidence, but the model does not connect it to the cause. d4 is the same, except the model never
+  fetches that fact. No further change is made on the dev set: tuning more against d1–d5 would fit
+  the test to the questions.
+- **Not run:** the model-fixed replay. The run → replay → sheet → score pipeline was verified on
+  run 2, and run 3 did not change it.
 
 ## Not in C2
 

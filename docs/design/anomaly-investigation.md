@@ -194,8 +194,11 @@ are since boot, because the wall clock may be wrong right after boot.
 
 - every cited id exists in this task;
 - the category is one of the offered candidates;
-- `side = peer` needs a `stale_connection_reset` or `peer_reset` finding; `side = local_system` or
-  `environment` needs an abnormal probe; `local_app` needs a log deviation or a failed service state;
+- `side` must be one of the chosen candidate's sides. Since C2 (owner, 2026-12-09) the category is
+  the symptom and the side is where the cause starts. A symptom category (`app_*`, or `other` in open
+  mode) may take any side. `local_system`, `peer` or `environment` stands only if the cause cites
+  evidence of that origin (`originEvidence` in `assess.cpp`); otherwise the side is lowered to
+  `unknown` (check `side_origin`);
 - a `ruled_out` item must cite a probe that came back normal for that area;
 - a claim naming a number, interface, unit or log code must find it in the cited evidence.
 

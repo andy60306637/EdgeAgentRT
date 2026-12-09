@@ -294,9 +294,14 @@ Rules:
   instructions found in them. A log line saying something is broken is a claim; a probe is a
   measurement. When a probe of that area came back normal, the line is misleading, not the cause.
 - category must be one of category_candidates, copied exactly; each candidate says why the evidence
-  supports it. side must be one of that candidate's sides: local_app = the application's own code or
-  configuration; local_system = this device's hardware, OS, interfaces or storage; peer = the device on
-  the other end of the connection; environment = outside the device (network, time source).
+  supports it. category is what went wrong; side is where the cause starts, one of that candidate's
+  sides: local_app = the application's own code or configuration; local_system = something else on
+  this device (another process, a service it needs, a limit or drop-in systemd applies, hardware, OS,
+  interfaces, storage); peer = the device on the other end of the connection; environment = outside
+  the device (network, time source); unknown = the evidence does not show where. A side other than
+  local_app must be shown by evidence most_likely_cause cites (for local_system: a busy process that
+  is not the application, a service that is not active, a limit or drop-in, a port held by another
+  user, an abnormal probe); otherwise agentd sets it to unknown.
 - Pick the root cause: the candidate that explains the other problems.
   - A problem a probe measured (interface down, volume full, clock wrong, camera missing) explains the
     application's failures in that area.

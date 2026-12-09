@@ -248,8 +248,10 @@ bool rssDiagnosis(const Observation& o, Json& hyps) {
     return true;
 }
 
-// A declared dependency that is down: failed, or stopped with a non-success result.
+// A declared dependency that is down: failed, or stopped with a non-success result. A unit the
+// service is only ordered after (relation "after") is not a declared dependency.
 bool dependencyDown(const Json& dep) {
+    if (const std::string* rel = dep.findString("relation"); rel && *rel == "after") return false;
     const std::string* active = dep.findString("active_state");
     const std::string* result = dep.findString("result");
     if (!active) return false;

@@ -65,9 +65,10 @@ Json openToolCatalog(const InvestigatedApp* app, const Json& observations) {
         if (!u.empty() && units.size() < kMaxOpenUnits && std::find(units.begin(), units.end(), u) == units.end())
             units.push_back(u);
     };
+    // The application's unit and the units its dependency evidence names, not the registry's
+    // allow-list: the 1.5B model spent its steps walking unrelated allow-listed units (C2 dev
+    // rehearsal, 2026-12-09).
     if (app) addUnit(app->config.unit);
-    if (const tools::ToolSpec* t = tools::findTool("get_service_status"))
-        for (const auto& u : t->args.front().values) addUnit(u);
     for (const Json& o : observations.items()) {
         const std::string* tool = o.findString("tool");
         const std::string* status = o.findString("status");
@@ -109,7 +110,7 @@ Json openToolCatalog(const InvestigatedApp* app, const Json& observations) {
     offer("get_service_status", "a unit's state, result, exit status and restarts", "service_id", units);
     offer("get_service_logs", "the last lines a unit logged in its current or last run", "service_id", units,
           Json::object().set("lines", intArg(1, 30)));
-    offer("get_service_dependencies", "the units a unit needs, with their state", "service_id", units);
+    offer("get_service_dependencies", "the units a unit needs or starts after, with their state", "service_id", units);
     offer("get_process_stats", "the busiest processes by CPU or memory", "sort_by", {"cpu", "rss"},
           Json::object().set("limit", intArg(1, 10)));
     if (!held.count("get_system_snapshot"))
@@ -252,7 +253,9 @@ tools::ToolResult InvestigationRunner::runTool(const std::string& tool, const Js
         std::vector<int> ports;
         if (const Json* p = args.find("ports"))
             for (const Json& x : p->items()) ports.push_back(static_cast<int>(x.asInt()));
-        return okResult(probeNetwork(config_.probe, args.find("interface")->asString(), ports));
+        // The application's user: a port held by another user is a finding (C2 dev rehearsal).
+        const long owner = app ? unitUid(config_.systemctl, app->config.unit, deadlineMs, cancel_) : -1;
+        return okResult(probeNetwork(config_.probe, args.find("interface")->asString(), ports, owner));
     }
     if (tool == "probe_storage") {
         std::vector<std::string> paths;

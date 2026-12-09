@@ -95,9 +95,10 @@ int defaultKernelClockSynced() {
     return (state == TIME_ERROR || (t.status & STA_UNSYNC)) ? 0 : 1;
 }
 
-// Listening TCP ports from /proc/net/tcp{,6} (state 0A).
-std::set<int> listeningPorts(const std::string& procRoot) {
-    std::set<int> out;
+// Listening TCP ports from /proc/net/tcp{,6} (state 0A), each with the listening socket's uid
+// (-1 if the line has none).
+std::map<int, long> listeningPorts(const std::string& procRoot) {
+    std::map<int, long> out;
     for (const char* f : {"/net/tcp", "/net/tcp6"}) {
         std::string s;
         if (!readFile(procRoot + f, s, 4 << 20)) continue;
@@ -106,12 +107,16 @@ std::set<int> listeningPorts(const std::string& procRoot) {
         std::getline(in, line);  // header
         while (std::getline(in, line)) {
             std::istringstream ls(line);
-            std::string sl, local, remote, state;
+            std::string sl, local, remote, state, queues, timer, retr, uid;
             if (!(ls >> sl >> local >> remote >> state)) continue;
             if (state != "0A") continue;
             const auto colon = local.rfind(':');
             if (colon == std::string::npos) continue;
-            out.insert(static_cast<int>(std::strtol(local.c_str() + colon + 1, nullptr, 16)));
+            long u = -1;
+            if ((ls >> queues >> timer >> retr >> uid) && !uid.empty() && std::all_of(uid.begin(), uid.end(), ::isdigit))
+                u = std::strtol(uid.c_str(), nullptr, 10);
+            const int port = static_cast<int>(std::strtol(local.c_str() + colon + 1, nullptr, 16));
+            if (!out.count(port) || out[port] < 0) out[port] = u;
         }
     }
     return out;
@@ -224,7 +229,7 @@ std::vector<std::string> areasOf(const std::string& text) {
     return out;
 }
 
-Json probeNetwork(const ProbeEnv& env, const std::string& iface, const std::vector<int>& ports) {
+Json probeNetwork(const ProbeEnv& env, const std::string& iface, const std::vector<int>& ports, long ownerUid) {
     Json out = Json::object();
     Json findings = Json::array();
     bool abnormal = false;
@@ -269,8 +274,18 @@ Json probeNetwork(const ProbeEnv& env, const std::string& iface, const std::vect
         const auto listening = listeningPorts(env.procRoot);
         Json p = Json::array();
         for (int port : ports) {
-            const bool l = listening.count(port) > 0;
-            p.push(Json::object().set("port", Json::integer(port)).set("listening", Json::boolean(l)));
+            const auto it = listening.find(port);
+            const bool l = it != listening.end();
+            Json e = Json::object().set("port", Json::integer(port)).set("listening", Json::boolean(l));
+            if (l && it->second >= 0) e.set("listener_uid", Json::integer(it->second));
+            // Another user holds the application's port: the application cannot bind it.
+            const bool other = l && ownerUid >= 0 && it->second >= 0 && it->second != ownerUid;
+            if (other) {
+                e.set("held_by_other", Json::boolean(true));
+                problem("TCP port " + std::to_string(port) + " is held by uid " + std::to_string(it->second) +
+                        ", not by the application's user (uid " + std::to_string(ownerUid) + ")");
+            }
+            p.push(std::move(e));
             // Not a network problem: whether the application listens is the application's state.
             if (!l) findings.push(str("nothing listens on TCP port " + std::to_string(port)));
         }

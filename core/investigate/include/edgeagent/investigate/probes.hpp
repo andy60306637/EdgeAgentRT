@@ -35,9 +35,11 @@ struct ProbeEnv {
 };
 
 // Link, carrier, addresses, error counters of `iface`; the default route; whether each of `ports`
-// is listening (TCP, IPv4 or IPv6). Abnormal: interface missing, down, no carrier or no address. A port
-// nobody listens on is reported as a finding but is the application's state, not a network problem.
-Json probeNetwork(const ProbeEnv& env, const std::string& iface, const std::vector<int>& ports);
+// is listening (TCP, IPv4 or IPv6) and the listener's uid. Abnormal: interface missing, down, no
+// carrier or no address, or a port held by a uid other than `ownerUid` (the application's user; -1:
+// not known, not checked), as `held_by_other`. A port nobody listens on is reported as a finding but
+// is the application's state, not a network problem.
+Json probeNetwork(const ProbeEnv& env, const std::string& iface, const std::vector<int>& ports, long ownerUid = -1);
 
 // Free space and inodes of each path (statvfs), read-only or not, its mount. Abnormal: a path
 // missing, read-only, under 5 % or 16 MiB free, or under 5 % inodes free.

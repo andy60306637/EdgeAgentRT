@@ -305,46 +305,58 @@ std::vector<UnitProps> parseSystemctlShow(const std::string& out) {
     return units;
 }
 
+// The limits systemd applies to a unit and the drop-ins that change it (C2 dev rehearsal: a
+// memory limit set by a drop-in was not visible). "infinity" and empty values mean no limit and
+// are left out; a number stays a number.
+static void addUnitLimits(const UnitProps& p, Json& j) {
+    static const std::pair<const char*, const char*> limits[] = {
+        {"MemoryMax", "memory_max"}, {"MemoryHigh", "memory_high"}, {"CPUQuotaPerSecUSec", "cpu_quota_per_sec"},
+        {"TasksMax", "tasks_max"}};
+    Json lim = Json::object();
+    for (const auto& n : limits) {
+        auto it = p.find(n.first);
+        if (it == p.end() || it->second.empty() || it->second == "infinity") continue;
+        const std::string& v = it->second;
+        const bool numeric = v.size() < 19 && std::all_of(v.begin(), v.end(), ::isdigit);
+        lim.set(n.second, numeric ? Json::integer(std::stoll(v)) : Json::string(v));
+    }
+    j.set("limits", std::move(lim));
+    Json drop = Json::array();
+    if (auto it = p.find("DropInPaths"); it != p.end()) {
+        std::istringstream in(it->second);
+        std::string path;
+        while (in >> path && drop.items().size() < 8) drop.push(Json::string(path));
+    }
+    j.set("drop_ins", std::move(drop));
+}
+
 ToolResult SystemctlQuery::query(const std::string& unit, int64_t deadlineMs) {
     ToolResult r;
-    const std::vector<std::string> argv = {systemctl_, "show", unit, "--no-pager",
-                                           "-p", "LoadState",  "-p", "ActiveState", "-p", "SubState",
-                                           "-p", "Result",     "-p", "ExecMainStatus", "-p", "NRestarts"};
+    std::vector<std::string> argv = {systemctl_, "show", unit, "--no-pager"};
+    for (const char* p : {"LoadState", "ActiveState", "SubState", "Result", "ExecMainStatus", "NRestarts", "MemoryMax",
+                          "MemoryHigh", "CPUQuotaPerSecUSec", "TasksMax", "DropInPaths"}) {
+        argv.push_back("-p");
+        argv.push_back(p);
+    }
     const CommandResult c = runCapture(argv, deadlineMs, cancel_, 8192);
     if (commandFailed(c, "systemctl", r)) return r;
-    const std::string& out = c.out;
+    const auto blocks = parseSystemctlShow(c.out);
+    const UnitProps props = blocks.empty() ? UnitProps{} : blocks.front();
     r.data = Json::object();
     r.data.set("service_id", Json::string(unit));
-    size_t start = 0;
-    while (start < out.size()) {
-        size_t end = out.find('\n', start);
-        if (end == std::string::npos) end = out.size();
-        const std::string line = out.substr(start, end - start);
-        start = end + 1;
-        const size_t eq = line.find('=');
-        if (eq == std::string::npos) continue;
-        const std::string key = line.substr(0, eq);
-        const std::string value = line.substr(eq + 1);
-        static const std::pair<const char*, const char*> names[] = {
-            {"LoadState", "load_state"}, {"ActiveState", "active_state"}, {"SubState", "sub_state"},
-            {"Result", "result"},        {"ExecMainStatus", "exec_main_status"}, {"NRestarts", "restarts"}};
-        for (const auto& n : names) {
-            if (key != n.first) continue;
-            const bool numeric = !value.empty() && std::all_of(value.begin(), value.end(), ::isdigit);
-            if (numeric && (key == "ExecMainStatus" || key == "NRestarts")) {
-                r.data.set(n.second, Json::integer(std::stoll(value)));
-            } else {
-                r.data.set(n.second, Json::string(value));
-            }
-        }
-    }
+    const Json state = unitStateJson(props);  // keep alive: members() refers into it
+    for (const auto& m : state.members()) r.data.set(m.first, m.second);
+    addUnitLimits(props, r.data);
     r.status = "ok";
     return r;
 }
 
 ToolResult SystemctlQuery::dependencies(const std::string& unit, int64_t deadlineMs) {
     ToolResult r;
-    static const char* kRelations[] = {"Requires", "Requisite", "BindsTo", "Wants", "PartOf"};
+    // "After" (ordering only) last: a unit the application is only ordered after may still be one it
+    // needs at run time (a camera daemon, C2 dev rehearsal). The deterministic M3 rule does not treat
+    // an ordering-only unit as a failed dependency (task_runner.cpp dependencyDown).
+    static const char* kRelations[] = {"Requires", "Requisite", "BindsTo", "Wants", "PartOf", "After"};
     std::vector<std::string> argv = {systemctl_, "show", unit, "--no-pager"};
     for (const char* rel : kRelations) {
         argv.push_back("-p");

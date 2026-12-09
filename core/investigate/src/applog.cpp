@@ -1,8 +1,10 @@
 #include "edgeagent/investigate/applog.hpp"
 
+#include <pwd.h>
 #include <sys/stat.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 
@@ -95,6 +97,26 @@ std::string unitExecutable(const std::string& systemctl, const std::string& unit
     if (p == std::string::npos) return {};
     const auto e = r.out.find_first_of(" ;}", p + 5);
     return r.out.substr(p + 5, e == std::string::npos ? std::string::npos : e - p - 5);
+}
+
+long unitUid(const std::string& systemctl, const std::string& unit, int64_t deadlineMs, const ipc::CancelToken* cancel) {
+    const auto r = tools::runCapture({systemctl, "show", unit, "--no-pager", "-p", "User", "-p", "DynamicUser"}, deadlineMs,
+                                     cancel, 4096);
+    if (!r.exited || r.exit_code != 0) return -1;
+    const auto props = tools::parseSystemctlShow(r.out);
+    if (props.empty()) return -1;
+    const auto dyn = props.front().find("DynamicUser");
+    if (dyn != props.front().end() && dyn->second == "yes") return -1;
+    const auto user = props.front().find("User");
+    if (user == props.front().end()) return -1;
+    if (user->second.empty()) return 0;  // no User=: root
+    const std::string& name = user->second;
+    if (std::all_of(name.begin(), name.end(), ::isdigit)) return std::strtol(name.c_str(), nullptr, 10);
+    struct passwd pw {};
+    struct passwd* res = nullptr;
+    std::vector<char> buf(4096);
+    if (getpwnam_r(name.c_str(), &pw, buf.data(), buf.size(), &res) != 0 || !res) return -1;
+    return static_cast<long>(pw.pw_uid);
 }
 
 BaselineFile loadBaselineFile(const std::string& path) {

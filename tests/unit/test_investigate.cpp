@@ -155,7 +155,8 @@ void testProbes() {
     put(env.sysRoot + "/class/net/eth9/operstate", "down\n");
     put(env.sysRoot + "/class/net/eth9/flags", "0x1002\n");
     put(env.procRoot + "/net/tcp",
-        "  sl  local_address rem_address   st\n   0: 00000000:20FB 00000000:0000 0A 0\n   1: 0100007F:1F90 0100007F:9C40 01 0\n");
+        "  sl  local_address rem_address   st\n   0: 00000000:20FB 00000000:0000 0A 00000000:00000000 00:00000000 00000000   997        0 1234\n"
+        "   1: 0100007F:1F90 0100007F:9C40 01 0\n");
     put(env.procRoot + "/net/route", "Iface\tDestination\tGateway\tFlags\neth0\t00000000\t0100A8C0\t0003\n");
     Json n = probeNetwork(env, "sim0", {8443});
     CHECK_EQ(*n.findString("status"), std::string("normal"));
@@ -163,6 +164,13 @@ void testProbes() {
     n = probeNetwork(env, "sim0", {8443, 8080});  // 8080 is only in an established connection
     CHECK_EQ(*n.findString("status"), std::string("normal"));  // the application's state, not the network's
     CHECK(n.dump().find("nothing listens on TCP port 8080") != std::string::npos);
+    // The listener's uid; a port held by another user than the application's is abnormal.
+    CHECK(n.dump().find("\"listener_uid\":997") != std::string::npos);
+    CHECK_EQ(sv(probeNetwork(env, "sim0", {8443}, 997), "status"), std::string("normal"));
+    n = probeNetwork(env, "sim0", {8443}, 1000);
+    CHECK_EQ(sv(n, "status"), std::string("abnormal"));
+    CHECK(n.dump().find("\"held_by_other\":true") != std::string::npos);
+    CHECK(n.dump().find("held by uid 997") != std::string::npos);
     CHECK_EQ(sv(probeNetwork(env, "eth9", {}), "status"), std::string("abnormal"));
     n = probeNetwork(env, "nope0", {});
     CHECK(n.dump().find("does not exist") != std::string::npos);
@@ -685,6 +693,8 @@ void testOpenCatalog() {
     const Json cat = scheduler::openToolCatalog(&app, arr({deps}));
     const std::string dump = cat.dump();
     CHECK(dump.find("dep-a.service") != std::string::npos);  // a unit a dependency observation lists
+    CHECK(dump.find("edgeagent-simapp.service") != std::string::npos);  // the application's unit
+    CHECK(dump.find("nvfancontrol.service") == std::string::npos);  // not the registry allow-list
     CHECK(dump.find("\"probe_video\"") == std::string::npos);  // the app has no video
     CHECK(dump.find("\"get_connection_timeline\"") != std::string::npos);
     Json args;
@@ -746,6 +756,56 @@ void testOpenCatalog() {
     CHECK(lowered);
 }
 
+// side = where the cause starts (owner, 2026-12-09): a symptom category may take any side, but one
+// other than local_app needs cited evidence of that origin, else it is lowered to unknown.
+void testSideOrigin() {
+    CHECK_EQ(sidesFor("app_degraded").size(), size_t{5});
+    CHECK_EQ(sidesFor("misleading_log").size(), size_t{1});
+    auto ob = [](const char* id, const char* tool, Json data) {
+        return Json::object().set("evidence_id", Json::string(id)).set("tool", Json::string(tool)).set("status", Json::string("ok")).set("data", std::move(data));
+    };
+    auto proc = [](int pid, const char* comm, double cpu) {
+        return Json::object().set("pid", Json::integer(pid)).set("comm", Json::string(comm)).set("cpu_pct_core", Json::number(cpu, 1));
+    };
+    const Json obs = arr({ob("t-ev1", "get_app_log_deviation", Json::object().set("unit", Json::string("edgeagent-simapp.service")).set("run_pid", Json::integer(42))),
+                          ob("t-ev2", "get_process_stats", Json::object().set("processes", arr({proc(500, "sh", 98.0), proc(42, "edgeagent-simap", 60.0)}))),
+                          ob("t-ev3", "get_process_stats", Json::object().set("processes", arr({proc(42, "edgeagent-simap", 99.0), proc(7, "llama-server", 90.0)}))),
+                          ob("t-ev4", "get_service_status", Json::object().set("service_id", Json::string("edgeagent-simapp.service")).set("active_state", Json::string("active"))
+                                                              .set("drop_ins", arr({Json::string("/run/systemd/system/x.d/limit.conf")}))),
+                          ob("t-ev5", "get_service_dependencies", Json::object().set("dependencies", arr({Json::object().set("unit", Json::string("cam.service")).set("relation", Json::string("after")).set("active_state", Json::string("inactive"))})))});
+    Json side = Json::array();
+    for (const auto& x : sidesFor("app_degraded")) side.push(Json::string(x));
+    const Json cands = arr({Json::object().set("category", Json::string("app_degraded")).set("sides", side).set("evidence_ids", arr({Json::string("t-ev1")}))});
+    auto reply = [](const char* s, std::vector<const char*> ids) {
+        Json e = Json::array();
+        for (const char* i : ids) e.push(Json::string(i));
+        return Json::object().set("category", Json::string("app_degraded")).set("side", Json::string(s))
+            .set("most_likely_cause", Json::object().set("text", Json::string("Another program keeps the CPUs busy.")).set("evidence_ids", std::move(e)))
+            .set("ruled_out", Json::array()).set("reproduce", Json::string("Run a busy loop beside it.")).set("next_checks", Json::array())
+            .set("confidence", Json::string("medium"));
+    };
+    auto sideOf = [&](const Json& r) {
+        const auto c = checkAssessment(r, cands, obs);
+        CHECK(c.ok);
+        return c.ok ? *c.assessment.findString("side") : std::string("?");
+    };
+    CHECK_EQ(sideOf(reply("local_system", {"t-ev1", "t-ev2"})), std::string("local_system"));  // another busy process
+    CHECK_EQ(sideOf(reply("local_system", {"t-ev1"})), std::string("unknown"));  // the app's log only
+    CHECK_EQ(sideOf(reply("local_system", {"t-ev1", "t-ev3"})), std::string("unknown"));  // the app itself and the agent
+    CHECK_EQ(sideOf(reply("local_system", {"t-ev1", "t-ev4"})), std::string("local_system"));  // a drop-in
+    CHECK_EQ(sideOf(reply("local_system", {"t-ev1", "t-ev5"})), std::string("local_system"));  // a unit it starts after, inactive
+    CHECK_EQ(sideOf(reply("peer", {"t-ev1", "t-ev2"})), std::string("unknown"));  // no connection evidence
+    CHECK_EQ(sideOf(reply("local_app", {"t-ev1"})), std::string("local_app"));
+    const auto c = checkAssessment(reply("environment", {"t-ev1"}), cands, obs);
+    bool lowered = false;
+    for (const Json& x : c.checks.items()) lowered = lowered || (*x.findString("check") == "side_origin" && *x.findString("result") == "lowered");
+    CHECK(lowered);
+    // The model sees the limits, drop-ins and dependencies.
+    const std::string ev = compactEvidence(obs).dump();
+    CHECK(ev.find("limit.conf") != std::string::npos);
+    CHECK(ev.find("\"relation\":\"after\"") != std::string::npos);
+}
+
 }  // namespace
 
 int main() {
@@ -755,6 +815,7 @@ int main() {
     testAppConfig();
     testCandidatesAndRule();
     testCheckAssessment();
+    testSideOrigin();
     testFacts();
     testAppLogAndDetector();
     testConnections();

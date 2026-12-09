@@ -272,6 +272,19 @@ static void ruleAuthoritative() {
         CHECK_EQ(h.find("evidence_ids")->items().size(), 2u);
         CHECK_EQ(field(*h.find("grounding"), "status"), std::string("consistent"));
     }
+    // A unit the service is only ordered after (relation "after") is not a declared dependency:
+    // the F08 rule does not name it, even when it is stopped with a failed result.
+    {
+        ScriptedChannel ch;
+        ch.script = {"TIMEOUT"};
+        FakeTools tools;
+        tools.dependencies = R"([{"unit":"nvargus-daemon.service","relation":"after",
+                                  "active_state":"inactive","sub_state":"dead","result":"exit-code","exec_main_status":1}])";
+        Json rep = runWith(&ch, tools, svc, nullptr, scheduler::TaskConfig{});
+        const Json* hs = rep.find("hypotheses");
+        for (const Json& h : hs && hs->isArray() ? hs->items() : std::vector<Json>{})
+            CHECK(field(h, "cause").find("its dependency") == std::string::npos);
+    }
     // A signal is self-explaining: final.
     {
         ScriptedChannel ch;

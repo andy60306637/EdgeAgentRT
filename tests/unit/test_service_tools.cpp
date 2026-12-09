@@ -42,7 +42,8 @@ static void dependencies() {
     writeFile("edgeagent-demo-worker.service",
               "Id=edgeagent-demo-worker.service\nRequires=system.slice sysinit.target\n"
               "Wants=edgeagent-demo-backend.service bad;name.service\n"
-              "BindsTo=\nPartOf=\nRequisite=\n");
+              "BindsTo=\nPartOf=\nRequisite=\n"
+              "After=edgeagent-demo-backend.service nvargus-daemon.service basic.target\n");
     writeFile("edgeagent-demo-backend.service",
               "Id=edgeagent-demo-backend.service\nLoadState=loaded\nActiveState=failed\nSubState=failed\n"
               "Result=signal\nExecMainStatus=9\nNRestarts=0\n");
@@ -50,8 +51,11 @@ static void dependencies() {
     tools::ToolResult r = q.dependencies("edgeagent-demo-worker.service", soon());
     CHECK_EQ(r.status, std::string("ok"));
     const Json* deps = r.data.find("dependencies");
-    CHECK(deps && deps->items().size() == 1u);  // targets, slices and unsafe names left out
-    if (!deps || deps->items().empty()) return;
+    // Targets, slices and unsafe names left out; a unit both wanted and ordered after is listed once.
+    CHECK(deps && deps->items().size() == 2u);
+    if (!deps || deps->items().size() < 2) return;
+    CHECK_EQ(*deps->items()[1].findString("unit"), std::string("nvargus-daemon.service"));
+    CHECK_EQ(*deps->items()[1].findString("relation"), std::string("after"));  // ordering only
     const Json& d = deps->items()[0];
     CHECK_EQ(*d.findString("unit"), std::string("edgeagent-demo-backend.service"));
     CHECK_EQ(*d.findString("relation"), std::string("wants"));
@@ -118,6 +122,31 @@ static void logs() {
     CHECK(r.data.findString("note") != nullptr);
 }
 
+// The limits systemd applies and the drop-ins (C2 dev rehearsal: a drop-in memory limit was not visible).
+static void statusLimits() {
+    writeFile("edgeagent-simapp.service",
+              "Id=edgeagent-simapp.service\nLoadState=loaded\nActiveState=activating\nSubState=auto-restart\n"
+              "Result=oom-kill\nExecMainStatus=9\nNRestarts=3\nMemoryMax=25165824\nMemoryHigh=infinity\n"
+              "CPUQuotaPerSecUSec=500ms\nTasksMax=4915\n"
+              "DropInPaths=/run/systemd/system/edgeagent-simapp.service.d/50-limit.conf /etc/systemd/system/edgeagent-simapp.service.d/x.conf\n");
+    auto q = query();
+    const tools::ToolResult r = q.query("edgeagent-simapp.service", soon());
+    CHECK_EQ(r.status, std::string("ok"));
+    CHECK_EQ(*r.data.findString("result"), std::string("oom-kill"));
+    CHECK_EQ(r.data.find("restarts")->asInt(), 3);
+    const Json* l = r.data.find("limits");
+    CHECK(l && l->find("memory_max") && l->find("memory_max")->asInt() == 25165824);
+    CHECK(l && !l->find("memory_high"));  // infinity: no limit
+    CHECK(l && *l->findString("cpu_quota_per_sec") == "500ms");
+    CHECK(l && l->find("tasks_max")->asInt() == 4915);
+    CHECK_EQ(r.data.find("drop_ins")->items().size(), size_t{2});
+    // A unit with neither: empty limits and drop-ins.
+    writeFile("nvfancontrol.service", "Id=nvfancontrol.service\nActiveState=active\nMemoryMax=infinity\nDropInPaths=\n");
+    const tools::ToolResult n = q.query("nvfancontrol.service", soon());
+    CHECK(n.data.find("limits")->members().empty());
+    CHECK(n.data.find("drop_ins")->items().empty());
+}
+
 static void executorDispatch() {
     auto q = query();
     tools::ToolExecutor ex("/proc", &q);
@@ -137,6 +166,7 @@ int main() {
     setenv("FAKE_JOURNAL_DIR", dir.c_str(), 1);
     parseBlocks();
     dependencies();
+    statusLimits();
     logs();
     executorDispatch();
     std::string cleanup = "rm -rf " + dir;

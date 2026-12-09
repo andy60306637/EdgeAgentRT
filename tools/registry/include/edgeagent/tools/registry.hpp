@@ -67,9 +67,11 @@ std::vector<UnitProps> parseSystemctlShow(const std::string& out);
 class ServiceQuery {
 public:
     virtual ~ServiceQuery() = default;
-    // {service_id, load_state, active_state, sub_state, result, exec_main_status, restarts}
+    // {service_id, load_state, active_state, sub_state, result, exec_main_status, restarts,
+    //  limits: {memory_max?, memory_high?, cpu_quota_per_sec?, tasks_max?}, drop_ins: [path]}
     virtual ToolResult query(const std::string& unit, int64_t deadlineMs) = 0;
-    // {service_id, dependencies: [{unit, relation, <state as in query>}], truncated?}
+    // {service_id, dependencies: [{unit, relation, <state as in query>}], truncated?}; relation is
+    // requires|requisite|bindsto|wants|partof, or after for a unit it is only ordered after.
     virtual ToolResult dependencies(const std::string& unit, int64_t deadlineMs) = 0;
     // {service_id, invocation_id, untrusted: true, lines: [...], mentioned_units: [...]} for the
     // current or last run; mentioned_units lists other allow-listed units the lines name.

@@ -643,6 +643,12 @@ AssessmentCheck checkAssessment(const Json& reply, const Json& candidates, const
     a.set("ruled_out", std::move(ruledOut));
     a.set("reproduce", str(reproduce));
     a.set("next_checks", std::move(nextChecks));
+    // "unknown" with high confidence says nothing a reader can use: it is lowered, as the rule's
+    // own unknown is low (C2 dev rehearsal, 2026-12-09). Not a failure: the rest stands.
+    if (cat == "unknown" && confidence != "low") {
+        confidence = "low";
+        r.checks.push(Json::object().set("check", str("confidence")).set("result", str("lowered")));
+    }
     a.set("confidence", str(confidence));
     r.assessment = std::move(a);
     return r;

@@ -134,8 +134,12 @@ class Runner(c1_eval.Runner):
         """Runs <fault>/<script> on the board as root with the app's environment; returns its exit
         status. The output goes to RUN/fault-io/, not to the console."""
         env = " ".join(f"{k}={shlex.quote(v)}" for k, v in APP_ENV.items())
+        # BusyBox has no timeout(1) (the 2026-12-09 dev rehearsal injected nothing because of it):
+        # a background sleeper kills the script instead.
         cmd = (f"cd {BOARD_FAULT_DIR}/{fault} && mkdir -p {BOARD_FAULT_DIR}/state/{fault} && "
-               f"env {env} FAULT_STATE={BOARD_FAULT_DIR}/state/{fault} timeout {timeout} sh ./{script}")
+               f"{{ env {env} FAULT_STATE={BOARD_FAULT_DIR}/state/{fault} sh ./{script} & P=$!; "
+               f"( sleep {timeout}; kill -TERM $P 2>/dev/null ) & W=$!; wait $P; RC=$?; "
+               f"kill $W 2>/dev/null; exit $RC; }}")
         if self.a.dry_run:
             print(f"  [board] {fault}/{script}")
             return 0
@@ -209,6 +213,9 @@ class Runner(c1_eval.Runner):
                     self.fetch_report(n)
             else:
                 rec["inject_exit"] = self.fault_script(t["fault"], "inject.sh", 90)
+                if rec["inject_exit"] != 0:
+                    # Nothing to score: a fault that was not applied is a harness error, not a miss.
+                    raise RuntimeError(f"inject.sh exited {rec['inject_exit']} (see fault-io/)")
                 t_inj = time.time()
                 inv = None
                 while time.time() - t_inj < EVENT_WINDOW_S and not self.a.dry_run:

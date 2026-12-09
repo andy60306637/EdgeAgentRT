@@ -48,7 +48,7 @@ Json ruleAssessment(const Json& event, const Json& candidates, const Json& obser
 struct AssessmentCheck {
     bool ok = false;
     std::string reason;
-    Json checks = Json::array();  // [{check, result: pass|fail, detail}]
+    Json checks = Json::array();  // [{check, result: pass|fail|lowered, detail}]
     Json assessment;
 };
 AssessmentCheck checkAssessment(const Json& reply, const Json& candidates, const Json& observations);

@@ -729,6 +729,21 @@ void testOpenCatalog() {
     CHECK(investigate::checkAssessment(other(arr({Json::string("t-ev1")})), withOther, obs).ok);
     CHECK(!investigate::checkAssessment(other(arr({Json::string("t-ev9")})), withOther, obs).ok);
     CHECK(!investigate::checkAssessment(other(arr({Json::string("t-ev1")})), cands, obs).ok);  // not offered
+    // "unknown" with high confidence is accepted with the confidence lowered.
+    Json unk = Json::object().set("category", Json::string("unknown")).set("side", Json::string("unknown"))
+                   .set("most_likely_cause", Json::object().set("text", Json::string("Nothing in the evidence explains it.")).set("evidence_ids", arr({Json::string("t-ev1")})))
+                   .set("ruled_out", Json::array()).set("reproduce", Json::string("Not known.")).set("next_checks", Json::array())
+                   .set("confidence", Json::string("high"));
+    const auto ru = investigate::checkAssessment(unk, withOther, obs);
+    CHECK(ru.ok);
+    if (!ru.ok) {
+        std::cerr << "unknown assessment: " << ru.reason << "\n";
+        return;
+    }
+    CHECK_EQ(*ru.assessment.findString("confidence"), std::string("low"));
+    bool lowered = false;
+    for (const Json& c : ru.checks.items()) lowered = lowered || (*c.findString("check") == "confidence" && *c.findString("result") == "lowered");
+    CHECK(lowered);
 }
 
 }  // namespace

@@ -38,6 +38,137 @@ bool isInvestigationEvent(const Json& event) {
     return t && (*t == "app_anomaly" || *t == "peer_connection_anomaly");
 }
 
+namespace {
+
+Json intArg(int64_t lo, int64_t hi) {
+    return Json::object().set("type", str("integer")).set("minimum", Json::integer(lo)).set("maximum", Json::integer(hi));
+}
+
+Json enumArg(const std::vector<std::string>& values) {
+    Json v = Json::array();
+    for (const auto& x : values) v.push(str(x));
+    return Json::object().set("enum", std::move(v));
+}
+
+Json catalogEntry(const char* tool, const char* what, Json args = Json::object()) {
+    return Json::object().set("tool", str(tool)).set("what", str(what)).set("arguments", std::move(args));
+}
+
+constexpr size_t kMaxOpenUnits = 16;
+
+}  // namespace
+
+Json openToolCatalog(const InvestigatedApp* app, const Json& observations) {
+    std::vector<std::string> units;
+    auto addUnit = [&](const std::string& u) {
+        if (!u.empty() && units.size() < kMaxOpenUnits && std::find(units.begin(), units.end(), u) == units.end())
+            units.push_back(u);
+    };
+    if (app) addUnit(app->config.unit);
+    if (const tools::ToolSpec* t = tools::findTool("get_service_status"))
+        for (const auto& u : t->args.front().values) addUnit(u);
+    for (const Json& o : observations.items()) {
+        const std::string* tool = o.findString("tool");
+        const std::string* status = o.findString("status");
+        if (!tool || *tool != "get_service_dependencies" || !status || *status != "ok") continue;
+        const Json* data = o.find("data");
+        const Json* deps = data ? data->find("dependencies") : nullptr;
+        for (const Json& d : deps && deps->isArray() ? deps->items() : std::vector<Json>{})
+            if (const std::string* u = d.findString("unit")) addUnit(*u);
+    }
+    Json c = Json::array();
+    c.push(catalogEntry("get_service_status", "a unit's state, result, exit status and restarts",
+                        Json::object().set("service_id", enumArg(units))));
+    c.push(catalogEntry("get_service_logs", "the last lines a unit logged in its current or last run",
+                        Json::object().set("service_id", enumArg(units)).set("lines", intArg(1, 30))));
+    c.push(catalogEntry("get_service_dependencies", "the units a unit needs, with their state",
+                        Json::object().set("service_id", enumArg(units))));
+    c.push(catalogEntry("get_process_stats", "the busiest processes by CPU or memory",
+                        Json::object().set("sort_by", enumArg({"cpu", "rss"})).set("limit", intArg(1, 10))));
+    c.push(catalogEntry("get_system_snapshot", "CPU, memory, load and pressure over a short sample",
+                        Json::object().set("sample_ms", intArg(100, 2000))));
+    c.push(catalogEntry("probe_kernel_log", "kernel messages of this boot about one area",
+                        Json::object().set("area", enumArg({"network", "storage", "video", "memory", "time", "any"}))));
+    c.push(catalogEntry("probe_time", "the system clock and its synchronisation"));
+    if (app && !app->config.interface.empty())
+        c.push(catalogEntry("probe_network", "the application's interface, address, route and listening ports"));
+    if (app) c.push(catalogEntry("probe_storage", "space, inodes and read-only state of the application's paths"));
+    if (app && app->config.video) c.push(catalogEntry("probe_video", "the camera's device nodes and sensor"));
+    if (app && !app->config.ports.empty()) {
+        Json pv = Json::array();
+        for (int p : app->config.ports) pv.push(Json::integer(p));
+        c.push(catalogEntry("get_connection_timeline", "the connections to a service port from the packet capture",
+                            Json::object().set("port", Json::object().set("enum", std::move(pv)))));
+    }
+    return c;
+}
+
+bool resolveOpenCall(const Json& catalog, const std::string& tool, const Json& arguments, const InvestigatedApp* app,
+                     int64_t sinceBootMs, Json& args, std::string& error) {
+    const Json* entry = nullptr;
+    for (const Json& e : catalog.items())
+        if (e.findString("tool") && *e.findString("tool") == tool) entry = &e;
+    if (!entry) {
+        error = "'" + tool + "' is not one of open_tools";
+        return false;
+    }
+    if (!arguments.isObject()) {
+        error = "arguments must be an object";
+        return false;
+    }
+    const Json& spec = *entry->find("arguments");
+    for (const auto& [name, value] : arguments.members()) {
+        (void)value;
+        if (!spec.find(name)) {
+            error = tool + " takes no argument '" + name + "'";
+            return false;
+        }
+    }
+    for (const auto& [name, rule] : spec.members()) {
+        const Json* v = arguments.find(name);
+        if (!v) {
+            error = tool + " needs the argument '" + name + "'";
+            return false;
+        }
+        if (const Json* values = rule.find("enum")) {
+            const bool ok = std::any_of(values->items().begin(), values->items().end(), [&](const Json& x) {
+                return x.dump() == v->dump();
+            });
+            if (!ok) {
+                error = tool + ": '" + name + "' must be one of " + values->dump();
+                return false;
+            }
+        } else if (!v->isInt() || v->asInt() < rule.find("minimum")->asInt() || v->asInt() > rule.find("maximum")->asInt()) {
+            error = tool + ": '" + name + "' must be an integer from " + rule.find("minimum")->dump() + " to " +
+                    rule.find("maximum")->dump();
+            return false;
+        }
+    }
+    // The probes' targets, in the form the fixed workflow uses.
+    if (tool == "probe_network" && app) {
+        Json ports = Json::array();
+        for (int x : app->config.ports) ports.push(Json::integer(x));
+        args = Json::object().set("interface", str(app->config.interface)).set("ports", std::move(ports));
+    } else if (tool == "probe_storage" && app) {
+        Json paths = Json::array();
+        for (const auto& p : app->config.storage) paths.push(str(p));
+        args = Json::object().set("paths", std::move(paths));
+    } else if (tool == "probe_video") {
+        args = Json::object().set("camera_i2c", str(app ? app->config.cameraI2c : ""));
+    } else if (tool == "probe_kernel_log") {
+        args = Json::object().set("area", *arguments.find("area")).set("since_boot_ms", Json::integer(sinceBootMs));
+    } else if (tool == "probe_time") {
+        args = Json::object();
+    } else {
+        args = Json::object();  // in the catalog's order, so a repeat of a fixed call is recognised
+        for (const auto& [name, rule] : spec.members()) {
+            (void)rule;
+            args.set(name, *arguments.find(name));
+        }
+    }
+    return true;
+}
+
 const InvestigatedApp* InvestigationRunner::appFor(const Json& event) const {
     const std::string* unit = event.findString("resource_id");
     int port = 0;
@@ -224,17 +355,18 @@ Json InvestigationRunner::run(const Json& event, const std::string& taskId) {
     const InvestigatedApp* app = appFor(event);
     std::vector<Json> obs;
     std::vector<std::string> done;
-    auto execute = [&](const std::string& tool, Json args) {
+    auto execute = [&](const std::string& tool, Json args, const char* origin = "rule") {
         const std::string key = tool + args.dump();
-        if (obs.size() >= kMaxTools || isCancelled() || ipc::monotonicMs() >= deadline ||
-            std::find(done.begin(), done.end(), key) != done.end())
+        const size_t cap = kMaxTools + static_cast<size_t>(std::max(0, config_.openSteps));
+        if (obs.size() >= cap || (std::string(origin) == "rule" && obs.size() >= kMaxTools) || isCancelled() ||
+            ipc::monotonicMs() >= deadline || std::find(done.begin(), done.end(), key) != done.end())
             return;
         done.push_back(key);
         const int64_t start = ipc::monotonicMs();
         tools::ToolResult r = runTool(tool, args, app, std::min(deadline, start + config_.toolTimeoutMs));
         Json o = Json::object();
         o.set("evidence_id", str(taskId + "-ev" + std::to_string(obs.size() + 1)));
-        o.set("tool", str(tool)).set("arguments", args).set("origin", str("rule")).set("status", str(r.status));
+        o.set("tool", str(tool)).set("arguments", args).set("origin", str(origin)).set("status", str(r.status));
         if (r.status == "ok") o.set("data", std::move(r.data));
         else o.set("error", str(r.error));
         Json t = o;
@@ -322,12 +454,130 @@ Json InvestigationRunner::run(const Json& event, const std::string& taskId) {
         execute("probe_kernel_log", Json::object().set("area", str("any")).set("since_boot_ms", Json::integer(sinceMs)));
     }
 
-    Json observations = Json::array();
-    for (const auto& o : obs) observations.push(o);
+    auto asArray = [&] {
+        Json a = Json::array();
+        for (const auto& o : obs) a.push(o);
+        return a;
+    };
+    // The rule assesses the fixed workflow's evidence only, also in open mode (C2's rule arm).
+    const Json fixedObservations = asArray();
+    const Json fixedCandidates = investigate::categoryCandidates(event, fixedObservations);
+    const Json rule = investigate::ruleAssessment(event, fixedCandidates, fixedObservations);
+
+    // Open mode (C2): the model may ask for more evidence before it assesses.
+    const bool open = config_.openSteps > 0 && config_.modelAssesses && channel_ != nullptr;
+    int openSteps = 0;
+    uint32_t openExchanges = 0;
+    std::string openEnd;
+    if (open) {
+        // Keep one exchange's time for the assessment.
+        const int64_t reserve = std::min<int64_t>(config_.stepTimeoutMs, 60000);
+        Json lastRejection;
+        while (openSteps < config_.openSteps) {
+            if (isCancelled()) {
+                openEnd = "cancelled";
+                break;
+            }
+            const int64_t now = ipc::monotonicMs();
+            if (now + reserve >= deadline) {
+                openEnd = "deadline";
+                break;
+            }
+            const Json current = asArray();
+            const Json catalog = openToolCatalog(app, current);
+            const Json facts = investigate::rdFacts(event, current);
+            Json context = Json::object();
+            context.set("event", event);
+            context.set("phase", str("investigate"));
+            context.set("summary", facts.find("summary") ? *facts.find("summary") : Json());
+            context.set("evidence", investigate::compactEvidence(current));
+            context.set("category_candidates", investigate::categoryCandidates(event, current));
+            context.set("open_tools", catalog);
+            if (!lastRejection.isNull()) context.set("last_rejection", lastRejection);
+            ++openSteps;
+            Json req = Json::object();
+            req.set("version", Json::integer(kIpcProtocolVersion));
+            req.set("type", str("reasoning_request"));
+            req.set("task_id", str(taskId));
+            req.set("step", Json::integer(openSteps));
+            req.set("budget", Json::object()
+                                  .set("remaining_tool_calls", Json::integer(config_.openSteps - openSteps + 1))
+                                  .set("deadline_ms", Json::integer(deadline - reserve - now)));
+            req.set("context", context);
+            const size_t bytes = req.dump().size();
+            if (bytes > kRequestBudgetBytes) {
+                openEnd = "request_too_large";
+                break;
+            }
+            trace("request", Json::object().set("step", Json::integer(openSteps)).set("phase", str("investigate"))
+                                 .set("bytes", Json::integer(static_cast<int64_t>(bytes))));
+            const int64_t exStart = ipc::monotonicMs();
+            ipc::ExchangeResult ex = channel_->exchange(req, std::min(deadline - reserve, now + config_.stepTimeoutMs));
+            ++openExchanges;
+            Json t = Json::object();
+            t.set("step", Json::integer(openSteps)).set("phase", str("investigate"))
+                .set("status", str(ipc::ioStatusName(ex.status)))
+                .set("duration_ms", Json::integer(ipc::monotonicMs() - exStart));
+            if (ex.status == ipc::IoStatus::kOk) t.set("reply", ex.reply);
+            else t.set("error", str(ex.error));
+            trace("reply", std::move(t));
+            if (ex.status != ipc::IoStatus::kOk) {
+                openEnd = ex.model_unavailable ? "model_unavailable" : ex.status == ipc::IoStatus::kTimeout ? "timeout" : "worker_failed";
+                break;
+            }
+            const std::string* rtype = ex.reply.findString("type");
+            if (rtype && *rtype == "worker_error") {
+                const std::string* code = ex.reply.findString("code");
+                const std::string* msg = ex.reply.findString("message");
+                // A malformed reply is the model's mistake: say so and let it try again within the steps.
+                if (code && *code == "invalid_model_output") {
+                    lastRejection = Json::object().set("reason", str("invalid_model_output")).set("detail", str(msg ? *msg : ""));
+                    continue;
+                }
+                openEnd = "worker_error";
+                break;
+            }
+            const std::string* tool = ex.reply.findString("tool");
+            const Json* arguments = ex.reply.find("arguments");
+            if (!rtype || *rtype != "action_proposal" || !tool) {
+                lastRejection = Json::object().set("reason", str("unexpected_reply")).set("detail", str("expected a tool call"));
+                continue;
+            }
+            if (*tool == "no_tool") {
+                openEnd = "model_done";
+                break;
+            }
+            Json args;
+            std::string error;
+            if (!resolveOpenCall(catalog, *tool, arguments ? *arguments : Json(), app, sinceMs, args, error)) {
+                trace("policy", Json::object().set("rule", str("open_tool")).set("ok", Json::boolean(false)).set("detail", str(error)));
+                lastRejection = Json::object().set("reason", str("invalid_call")).set("detail", str(error));
+                continue;
+            }
+            const std::string key = *tool + args.dump();
+            if (std::find(done.begin(), done.end(), key) != done.end()) {
+                std::string held;
+                for (const auto& o : obs)
+                    if (*o.findString("tool") + o.find("arguments")->dump() == key) held = *o.findString("evidence_id");
+                lastRejection = Json::object().set("reason", str("duplicate"))
+                                    .set("detail", str("already in the evidence as " + held + "; ask for something else or no_tool"));
+                continue;
+            }
+            lastRejection = Json();
+            execute(*tool, args, "model");
+        }
+        if (openEnd.empty()) openEnd = "steps_used";
+        trace("open_done", Json::object().set("steps", Json::integer(openSteps)).set("end", str(openEnd))
+                               .set("model_tools", Json::integer(static_cast<int64_t>(obs.size() - fixedObservations.items().size()))));
+    }
+
+    const Json observations = asArray();
     Json facts = investigate::rdFacts(event, observations);
-    const Json candidates = investigate::categoryCandidates(event, observations);
-    trace("candidates", Json::object().set("categories", candidates));
-    const Json rule = investigate::ruleAssessment(event, candidates, observations);
+    const Json candidates = open ? investigate::withOtherCategory(investigate::categoryCandidates(event, observations))
+                                 : fixedCandidates;
+    Json tc = Json::object().set("categories", candidates);
+    if (open) tc.set("fixed_categories", fixedCandidates);
+    trace("candidates", std::move(tc));
 
     AssessmentStep step;
     step.channel = channel_;
@@ -339,7 +589,7 @@ Json InvestigationRunner::run(const Json& event, const std::string& taskId) {
     Json& assessment = outcome.assessment;
     const std::string& source = outcome.source;
     const std::string& fallback = outcome.fallback;
-    const uint32_t exchanges = outcome.exchanges;
+    const uint32_t exchanges = outcome.exchanges + openExchanges;
 
     Json rd = Json::object();
     rd.set("version", Json::integer(1));
@@ -347,7 +597,7 @@ Json InvestigationRunner::run(const Json& event, const std::string& taskId) {
         if (const Json* v = facts.find(k)) rd.set(k, *v);
     rd.set("category_candidates", candidates);
     rd.set("assessment", assessment);
-    if (source == "model") rd.set("rule_assessment", rule);
+    if (source == "model" || open) rd.set("rule_assessment", rule);
 
     Json report = Json::object();
     report.set("version", Json::integer(1));
@@ -358,6 +608,7 @@ Json InvestigationRunner::run(const Json& event, const std::string& taskId) {
     report.set("event_type", str(type));
     if (!unit.empty()) report.set("resource_id", str(unit));
     report.set("outcome", str(isCancelled() ? "cancelled" : "assessed"));
+    report.set("investigation_mode", str(open ? "open" : "fixed"));
     report.set("diagnosis_source", str(source));
     if (source != "model" && !fallback.empty()) report.set("fallback_reason", str(fallback));
     report.set("hypotheses", Json::array());
@@ -366,6 +617,11 @@ Json InvestigationRunner::run(const Json& event, const std::string& taskId) {
     Json counters = Json::object();
     counters.set("tool_calls", Json::integer(static_cast<int64_t>(observations.items().size())));
     counters.set("worker_exchanges", Json::integer(exchanges));
+    if (open) {
+        counters.set("open_steps", Json::integer(openSteps));
+        counters.set("open_end", str(openEnd));
+        counters.set("fixed_tool_calls", Json::integer(static_cast<int64_t>(fixedObservations.items().size())));
+    }
     report.set("counters", std::move(counters));
     report.set("duration_ms", Json::integer(ipc::monotonicMs() - t0));
     trace("task_finished", Json::object().set("outcome", *report.find("outcome")).set("diagnosis_source", str(source))

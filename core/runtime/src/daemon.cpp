@@ -467,6 +467,35 @@ int openControlSocket(const std::string& path, std::string& error) {
     return fd;
 }
 
+// An investigation an operator asks for (edgeagent-ctl investigate; C2: also when no monitor raised
+// one). Root only, like approvals; only for an application agentd investigates. It is queued as an
+// app_anomaly event with source "operator" and goes through the same workflow as a detected one.
+Json operatorInvestigation(Shared& s, const Json& req, int64_t peerUid) {
+    auto reply = [](const char* status, const char* code, const std::string& detail) {
+        return Json::object().set("status", Json::string(status)).set("code", Json::string(code)).set("detail", Json::string(detail));
+    };
+    if (peerUid != 0) return reply("denied", "peer_not_allowed", "only root may start an investigation");
+    const std::string* unit = req.findString("unit");
+    const auto& inv = s.config.agent.investigation;
+    bool known = false;
+    if (inv && unit)
+        for (const auto& a : inv->apps) known = known || a.config.unit == *unit;
+    if (!known) return reply("denied", "unknown_unit", "not an application agentd investigates (apps.d)");
+    const std::string* note = req.findString("note");
+    const std::string id = "op-" + std::to_string(monotonicMs()) + "-" + std::to_string(s.eventSeq.load() + 1);
+    Json data = Json::object().set("operator_request", Json::boolean(true));
+    if (note && !note->empty()) data.set("note", Json::string(note->substr(0, 200)));
+    Json ev = Json::object()
+                  .set("type", Json::string("app_anomaly"))
+                  .set("source", Json::string("operator"))
+                  .set("severity", Json::string("warning"))
+                  .set("resource_id", Json::string(*unit))
+                  .set("event_id", Json::string(id))
+                  .set("data", std::move(data));
+    s.submit(std::move(ev), "operator");
+    return reply("ok", "queued", "investigation queued as " + id).set("event_id", Json::string(id));
+}
+
 void controlThread(Shared& s, int lfd) {
     constexpr int64_t kRequestDeadlineMs = 2000;
     for (;;) {
@@ -498,7 +527,9 @@ void controlThread(Shared& s, int lfd) {
         }
         JsonParseResult req = parseJson(payload);
         const int64_t peerUid = haveCred ? static_cast<int64_t>(cred.uid) : -1;
-        const Json reply = s.approvals->handle(req.ok ? req.value : Json(), peerUid, monotonicMs());
+        const std::string* reqType = req.ok && req.value.isObject() ? req.value.findString("type") : nullptr;
+        const Json reply = reqType && *reqType == "investigate" ? operatorInvestigation(s, req.value, peerUid)
+                                                                 : s.approvals->handle(req.ok ? req.value : Json(), peerUid, monotonicMs());
         ipc::writeFrame(cfd, reply.dump(), monotonicMs() + kRequestDeadlineMs, &s.stop);
         close(cfd);
         if (req.ok && req.value.isObject()) {

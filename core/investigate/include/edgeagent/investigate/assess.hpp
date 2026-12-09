@@ -34,6 +34,11 @@ std::vector<std::string> areasToProbe(const Json* check);
 // [{category, sides: [...], why, evidence_ids: [...]}]; "unknown" is always last.
 Json categoryCandidates(const Json& event, const Json& observations);
 
+// C2 open mode: the candidates plus "other" (any side but unknown, no evidence of its own), placed
+// before "unknown". The model may then state a cause outside the known families; checkAssessment
+// still requires its text to cite this task's evidence and to name only what that evidence shows.
+Json withOtherCategory(const Json& candidates);
+
 // The rule assessment: the first candidate in a fixed priority order, its default side (or the
 // side the evidence shows), template texts, citing the candidate's evidence.
 Json ruleAssessment(const Json& event, const Json& candidates, const Json& observations);

@@ -9,6 +9,11 @@
 // candidates, and asks the model only for the assessment. The assessment must pass
 // investigate::checkAssessment; a rejected one gets one retry with the reason, then the rule
 // assessment is used. Without a worker, or with modelAssesses = false, the rule writes it.
+//
+// Open mode (C2, openSteps > 0; docs/experiments/2026-12-05-c2-out-of-script-anomalies.md): after the
+// fixed workflow, and after the rule has assessed its evidence, the model may request up to openSteps
+// more read-only tools from a catalog agentd builds for the task (openToolCatalog). Then it assesses
+// all of the evidence, with "other" among the candidates. The rule's assessment stays in the report.
 
 #include <cstdint>
 #include <functional>
@@ -43,9 +48,22 @@ struct InvestigationConfig {
     int64_t taskDeadlineMs = 120000;
     int64_t stepTimeoutMs = 60000;
     int64_t toolTimeoutMs = 10000;
+    int openSteps = 0;               // C2 open mode: tool steps the model may request (0: the C1 workflow)
 };
 
 bool isInvestigationEvent(const Json& event);
+
+// Open mode: the tools the model may request, with the argument values agentd allows for this task:
+// [{tool, what, arguments: {name: {"enum": [...]} | {"type": "integer", "minimum", "maximum"}}}].
+// Service tools take the application's unit, the read-only allow-list and units a dependency
+// observation of this task lists; the probes' targets come from the application's configuration.
+Json openToolCatalog(const InvestigatedApp* app, const Json& observations);
+
+// Checks one requested call against the catalog. On success `args` holds the arguments to run it
+// with (probe targets filled in, in the fixed workflow's form, so a repeat is recognised); else
+// `error` says what was wrong, for the model's retry.
+bool resolveOpenCall(const Json& catalog, const std::string& tool, const Json& arguments, const InvestigatedApp* app,
+                     int64_t sinceBootMs, Json& args, std::string& error);
 
 // The assessment step on its own: the model's answer (checked by grounding, one retry with the
 // reason) or the rule's. InvestigationRunner::run calls it after gathering the evidence; the C1

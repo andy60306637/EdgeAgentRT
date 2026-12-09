@@ -1,5 +1,6 @@
 #include "edgeagent/runtime/agent.hpp"
 
+#include <algorithm>
 #include <time.h>
 
 #include <fstream>
@@ -136,7 +137,10 @@ Agent::Agent(AgentConfig config, Tracer& tracer, const ipc::CancelToken* cancel)
 }
 
 int64_t Agent::taskBudgetMs() const {
-    return config_.task.task_deadline_ms + (recovery_ ? recovery_->budgetMs() : 0) +
+    // An investigation may have its own, longer deadline (C2 open mode).
+    const int64_t deadline = std::max(config_.task.task_deadline_ms,
+                                      config_.investigation ? config_.investigation->taskDeadlineMs : int64_t{0});
+    return deadline + (recovery_ ? recovery_->budgetMs() : 0) +
            (model_ ? model_->acquireBudgetMs() : 0);
 }
 

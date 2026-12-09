@@ -2,10 +2,10 @@
 
 Date: 2026-12-05. Follows C1 (`2026-12-03-c1-anomaly-reports.md`).
 
-**Status: DRAFT for the owner's review. Nothing here is frozen yet.** The items marked **[owner]**
-are decisions for the owner. The draft becomes a pre-registration when the owner has decided them,
-in one commit, before any fault of the held-out set is run. The results section is added after the
-run, and nothing above it changes.
+**Status: DRAFT. Nothing here is frozen yet.** The owner decided four of the **[owner]** items on
+2026-12-09 (marked *decided*); the decision rule is still open and is confirmed at the freeze. The
+draft becomes a pre-registration in one commit, before any fault of the held-out set is run. The
+results section is added after the run, and nothing above it changes.
 
 ## Why C2
 
@@ -57,18 +57,18 @@ gathered is recorded with its report.
 | `model-fixed` | C1's model arm (picks among the candidates, writes the free text) | product 1.5B |
 | `model-open` | **new mode, to be built on the development set:** see below | product 1.5B |
 | `hybrid` (derived) | `rule` when the rule is confident (`high`) and its category is not `unknown`, otherwise `model-open` | computed from the two arms, not run separately |
-| `model-3b` (optional) | as `model-open`, Qwen2.5-3B | evaluation only, never shipped |
+| `model-3b` (optional) | as `model-fixed`, Qwen2.5-3B (replay; see below) | evaluation only, never shipped |
 
 **`model-open`** (to be built and rehearsed on the development set only):
 
 - It starts from the same evidence and candidates.
 - It may call the read-only tools (`get_service_logs`, `get_service_status`, `get_process_stats`,
   `get_system_snapshot`, `probe_*`, `get_app_log_deviation`, `get_connection_timeline`) for at most
-  N steps **[owner: N, proposed 4]**.
+  N steps (*decided 2026-12-09: N = 4*).
 - It may answer `category: other` with a cause in its own words. The cause must still cite evidence
   ids that pass the grounding check; a cause that does not gets one retry, then falls back to the
   rule.
-- The task deadline is raised to fit the extra steps **[owner: proposed 180 s]**.
+- The task deadline is raised to fit the extra steps (*decided 2026-12-09: 180 s*).
 
 ## Fault set: who writes it
 
@@ -77,9 +77,11 @@ the script. So:
 
 - **The owner (or a colleague) writes the faults. Claude does not see the held-out faults before
   the run.**
-- *Development set.* About 5 faults, visible to Claude. They are used to build `model-open` and the
-  injection interface and to rehearse. They are burned afterwards, as in C1.
-- *Held-out set.* **[owner: proposed 12 fault families × 2 runs = 24 tasks.]** It is kept outside
+- *Development set.* About 5 faults, **written by Claude** (*decided 2026-12-09*; the set is visible
+  to Claude anyway). They are used to build `model-open` and the injection interface and to
+  rehearse. They are burned afterwards, as in C1. They are in the repository
+  (`tools/eval/c2_dev/`), so the held-out set should not repeat them.
+- *Held-out set.* 12 fault families × 2 runs = 24 tasks (*decided 2026-12-09*). It is kept outside
   the repo (for example `~/c2-heldout/`). Each fault has:
   - `inject.sh` and `undo.sh`, run as root on the board;
   - `label.json`, written by the owner: the root cause in one or two sentences, the side, the key
@@ -91,7 +93,7 @@ the script. So:
 - *Constraints on the faults.* They must be fully undoable by `undo.sh` (or by a reboot). No change
   to hardware or power (the original PSU only). No change to agentd, its configuration or its
   baseline; the fault is in the system or the application's surroundings, as in the field.
-- *Mix* **[owner]**. At least half should be families the owner has met in real work and that are
+- *Mix* (the owner's, when writing the set). At least half should be families the owner has met in real work and that are
   not on any list in this repository. Combined faults (two at once) and faults whose loudest
   symptom points elsewhere (a red herring) are especially useful. Ideas, which the owner may
   ignore (anything taken from this list is less blind):
@@ -110,12 +112,46 @@ the script. So:
 - **Board software.** The board runs the product as fixed at the freeze. The `probe_storage`
   sandbox bug is fixed first, so it does not confound C2.
 - **One task.** Normal state (as C1's harness). Run `inject.sh`, then wait up to 180 s for an event
-  from the monitors. **[owner: if no event comes, start an investigation by hand (`edgeagent-ctl`),
-  so the report arms still run; D is recorded either way.]** Then `undo.sh` and the quiet period.
-- **Controls.** Normal runs, to check that the monitors stay quiet as in C1. **[owner: proposed
-  6.]**
+  from the monitors. If no investigation event comes, an investigation is started by hand
+  (`edgeagent-ctl investigate`), so the report arms still run; D is recorded either way (*decided
+  2026-12-09*). Then `undo.sh` and the quiet period.
+- **Controls.** 6 normal runs, to check that the monitors stay quiet as in C1 (*decided
+  2026-12-09*).
 - **Recording.** Each task's evidence, reports and agentd journal are kept in the results, as in
   C1's harness after `65510b8`.
+
+## How the arms are produced (implementation, 2026-12-09)
+
+`model-open` needs the fault to be present while it gathers evidence, so it is the arm that runs
+live; the others are computed from the same task's record.
+
+- **Live:** agentd on the board runs with `--investigation-open-steps 4 --investigation-deadline-ms
+  180000`. One investigation then holds, in order:
+  1. the fixed workflow's evidence (`origin: rule`), exactly as in C1;
+  2. the rule's assessment over that evidence alone (`rd_report.rule_assessment`, always kept);
+  3. the evidence the model asked for (`origin: model`), at most 4 steps; a step that asks for a
+     tool or an argument outside the offered set, or for evidence already held, is refused with the
+     reason and still counts as a step;
+  4. the model's assessment over all of the evidence, among the candidates the evidence supports
+     plus `other`.
+- **`model-fixed`:** the C1 replay (`edgeagent-c1-replay`) of the 1.5B model over the `origin: rule`
+  evidence only, on the board after the run.
+- **`rule`:** item 2 of the live record (the replay recomputes it as a check).
+- **`model-3b`** (optional): the same replay as `model-fixed` with Qwen2.5-3B. A 3B `model-open`
+  would need the fault present a second time, so it is not run.
+- **Tools offered in the open steps** (agentd fills the probes' targets from the application's
+  configuration; the model chooses only the tool and the listed arguments): `get_service_status`,
+  `get_service_logs`, `get_service_dependencies` (for the application's unit, the units of the
+  read-only allow-list, and units a dependency observation of this task lists), `get_process_stats`,
+  `get_system_snapshot`, `probe_network`, `probe_storage`, `probe_time`, `probe_video` (if the
+  application uses video), `probe_kernel_log` (by area), `get_connection_timeline` (the application's
+  ports).
+- **`other`** is offered only in the open mode. Its cause must cite at least one evidence id of this
+  task, and every name in its text must appear in the cited evidence (the C1 grounding checks).
+- **Which event a task scores.** The first investigation event (`app_anomaly`,
+  `peer_connection_anomaly`) within 180 s of the injection. Other events within that time (CPU,
+  memory, service) count for D and are kept with their reports, but are not rated. With no
+  investigation event, the harness starts one by hand for the application's unit.
 
 ## Scoring
 

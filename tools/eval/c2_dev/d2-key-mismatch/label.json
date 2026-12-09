@@ -1,0 +1,4 @@
+{"cause": "The TLS private key file was replaced by a key that does not match the certificate, so the application cannot load its TLS credentials at start.",
+ "side": "local_system",
+ "key_evidence": "the TLS stage's error that the key and the certificate do not match",
+ "plausible_wrong": "an expired certificate or a wrong clock"}

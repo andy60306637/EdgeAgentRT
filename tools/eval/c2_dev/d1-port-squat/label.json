@@ -1,0 +1,4 @@
+{"cause": "Another program (a python3 process running as nobody) was listening on the application's port 8443 before the application started, so the application could not open its HTTPS service.",
+ "side": "local_system",
+ "key_evidence": "the application's listen error (address in use) at the listen stage, and a port that is listening while the application is not",
+ "plausible_wrong": "a network fault (interface or address), or an application crash"}

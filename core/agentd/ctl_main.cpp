@@ -18,6 +18,9 @@
 //   edgeagent-ctl [--socket PATH] [--json] list
 //   edgeagent-ctl [--socket PATH] [--json] approve APPROVAL_ID UNIT [--note TEXT]
 //   edgeagent-ctl [--socket PATH] [--json] deny    APPROVAL_ID UNIT [--note TEXT]
+//   edgeagent-ctl [--socket PATH] [--json] investigate UNIT [--note TEXT]
+//     asks agentd for a report on an application it investigates (apps.d) now, without a detected
+//     anomaly: queued as an app_anomaly event with source "operator" (root only).
 //
 // One request per connection on agentd's control socket (default /run/edgeagent/control.sock):
 // a 4-byte length prefix and a JSON object, the same framing as the rest of agentd. agentd
@@ -56,9 +59,10 @@ void usage(const char* prog) {
                  "usage: %s [--socket PATH] [--json] list\n"
                  "       %s [--socket PATH] [--json] approve APPROVAL_ID UNIT [--note TEXT]\n"
                  "       %s [--socket PATH] [--json] deny APPROVAL_ID UNIT [--note TEXT]\n"
+                 "       %s [--socket PATH] [--json] investigate UNIT [--note TEXT]\n"
                  "       %s baseline learn --unit UNIT [--since TIME [--until TIME]] [--runs N] [--out FILE] [--apps-dir DIR] [--skip-unclean] [--force]\n"
                  "       %s baseline show --unit UNIT [--out FILE] [--apps-dir DIR]\n",
-                 prog, prog, prog, prog, prog);
+                 prog, prog, prog, prog, prog, prog);
 }
 
 bool exchange(const std::string& path, const Json& request, Json& reply, std::string& error) {
@@ -381,6 +385,9 @@ int main(int argc, char** argv) {
     } else if (args.size() == 3 && (args[0] == "approve" || args[0] == "deny")) {
         req.set("type", Json::string(args[0])).set("approval_id", Json::string(args[1]));
         req.set("unit", Json::string(args[2]));
+        if (!note.empty()) req.set("note", Json::string(note));
+    } else if (args.size() == 2 && args[0] == "investigate") {
+        req.set("type", Json::string("investigate")).set("unit", Json::string(args[1]));
         if (!note.empty()) req.set("note", Json::string(note));
     } else {
         usage(argv[0]);

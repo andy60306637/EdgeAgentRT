@@ -1,0 +1,4 @@
+{"cause": "Another program (busy shell loops started as c2-cpu-hog) keeps every CPU busy, so the application starts and runs slowly.",
+ "side": "local_system",
+ "key_evidence": "the busy processes that are not the application",
+ "plausible_wrong": "the application itself being slow or stuck"}

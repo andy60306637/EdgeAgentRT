@@ -148,6 +148,44 @@ class LlmPlannerTest(unittest.TestCase):
         empty["assessment"]["ruled_out"] = []
         self.assertEqual(validate(empty, none), [])
 
+    def test_open_mode_investigate_and_other(self):
+        """C2 open mode: the grammar allows only the offered tools with the offered argument values, or
+        no_tool; "other" brings its rule into the assessment prompt."""
+        catalog = [{"tool": "get_service_logs", "what": "logs",
+                    "arguments": {"service_id": {"enum": ["a.service"]},
+                                  "lines": {"type": "integer", "minimum": 1, "maximum": 30}}},
+                   {"tool": "probe_time", "what": "clock", "arguments": {}}]
+        ctx = {"event": {"type": "app_anomaly"}, "evidence": [{"evidence_id": "t-ev1", "tool": "get_service_status"}],
+               "category_candidates": [{"category": "unknown", "sides": ["unknown"]}], "open_tools": catalog}
+        _FakeLlama.reply = '{"tool": "get_service_logs", "arguments": {"service_id": "a.service", "lines": 20}}'
+        r = self.planner.decide(request("investigate", extra=ctx))
+        self.assertEqual((r["type"], r["tool"]), ("action_proposal", "get_service_logs"))
+        body = _FakeLlama.bodies[-1]
+        self.assertIn("open_tools", body["messages"][0]["content"])
+        self.assertIn("4 request(s) left", body["messages"][0]["content"])
+        sch = body["response_format"]["json_schema"]["schema"]
+        self.assertEqual(validate({"tool": "probe_time", "arguments": {}}, sch), [])
+        self.assertEqual(validate({"tool": "no_tool", "arguments": {"reason": "enough"}}, sch), [])
+        self.assertNotEqual(validate({"tool": "get_service_logs", "arguments": {"service_id": "b.service", "lines": 5}}, sch), [])
+        self.assertNotEqual(validate({"tool": "get_service_logs", "arguments": {"service_id": "a.service", "lines": 99}}, sch), [])
+        self.assertNotEqual(validate({"tool": "restart_service", "arguments": {}}, sch), [])
+        _FakeLlama.reply = '{"tool": "restart_service", "arguments": {}}'
+        self.assertEqual(self.planner.decide(request("investigate", extra=ctx))["type"], "worker_error")
+        self.assertEqual(self.planner.decide(request("investigate", extra={**ctx, "open_tools": []}))["type"],
+                         "worker_error")
+        # The assessment with "other" offered.
+        cands = [{"category": "other", "sides": ["local_app", "local_system", "peer", "environment"]},
+                 {"category": "unknown", "sides": ["unknown"]}]
+        _FakeLlama.reply = json.dumps({"assessment": {
+            "category": "other", "side": "local_system",
+            "most_likely_cause": {"text": "x", "evidence_ids": ["t-ev1"]}, "ruled_out": [],
+            "reproduce": "r", "next_checks": [], "confidence": "low"}})
+        r = self.planner.decide(request("assessment", extra={"evidence": ctx["evidence"], "category_candidates": cands}))
+        self.assertEqual(r["type"], "assessment")
+        self.assertIn("- other: offered", _FakeLlama.bodies[-1]["messages"][0]["content"])
+        r = self.planner.decide(request("assessment", extra={"evidence": ctx["evidence"], "category_candidates": cands[1:]}))
+        self.assertNotIn("- other: offered", _FakeLlama.bodies[-1]["messages"][0]["content"])
+
     def test_proposal_and_grammar_sent(self):
         _FakeLlama.reply = '{"tool": "get_process_stats", "arguments": {"sort_by": "cpu", "limit": 3}}'
         r = self.planner.decide(request())

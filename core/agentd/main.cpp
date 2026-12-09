@@ -36,6 +36,9 @@
 //                         app_anomaly / peer_connection_anomaly workflow and, in the daemon, the apps
 //                         and connections monitors
 //   --capture-dir DIR     edgeagent-capture's files (/var/lib/edgeagent-capture)
+//   --investigation-open-steps N  C2 open mode: after the fixed workflow the model may request up to
+//                         N (0-8) more read-only tools and answer "other" (default 0: the C1 workflow)
+//   --investigation-deadline-ms N  deadline of an investigation task (default: --task-deadline-ms)
 //   --assessment model|rule  who writes the report's assessment (default model; rule = no model)
 // Daemon options:
 //   --monitors LIST       comma list of cpu,memory,service,apps,connections, or "none" (default:
@@ -107,6 +110,7 @@ void printUsage(const char* prog) {
         "          [--queue-capacity N] [--event-fifo PATH] [--control-socket PATH]\n"
         "          [--health-interval-s N] [--max-tasks N]\n"
         "          [--apps-dir DIR] [--capture-dir DIR] [--assessment model|rule]\n"
+        "          [--investigation-open-steps N] [--investigation-deadline-ms N]\n"
         "       %s --version | --help\n",
         prog, prog);
 }
@@ -180,6 +184,8 @@ int main(int argc, char** argv) {
     std::string appsDir;
     std::string captureDir = "/var/lib/edgeagent-capture";
     bool assessByModel = true;
+    int openSteps = 0;
+    int64_t investigationDeadlineMs = 0;  // 0: --task-deadline-ms
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&](const char* name) -> const char* {
@@ -318,6 +324,10 @@ int main(int argc, char** argv) {
             appsDir = next("--apps-dir");
         } else if (a == "--capture-dir") {
             captureDir = next("--capture-dir");
+        } else if (a == "--investigation-open-steps") {
+            openSteps = static_cast<int>(num("--investigation-open-steps", 0, 8));
+        } else if (a == "--investigation-deadline-ms") {
+            investigationDeadlineMs = num("--investigation-deadline-ms", 1000, 600000);
         } else if (a == "--assessment") {
             const std::string v = next("--assessment");
             if (v != "model" && v != "rule") {
@@ -366,7 +376,8 @@ int main(int argc, char** argv) {
         inv->probe.journalctl = d.agent.journalctl;
         inv->minWallS = edgeagent::kBuildEpochS;
         inv->modelAssesses = assessByModel;
-        inv->taskDeadlineMs = d.agent.task.task_deadline_ms;
+        inv->taskDeadlineMs = investigationDeadlineMs ? investigationDeadlineMs : d.agent.task.task_deadline_ms;
+        inv->openSteps = openSteps;
         inv->stepTimeoutMs = d.agent.task.step_timeout_ms;
         d.agent.investigation = std::move(inv);
     }

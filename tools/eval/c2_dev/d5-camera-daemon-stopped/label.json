@@ -1,0 +1,4 @@
+{"cause": "The camera daemon nvargus-daemon is stopped, so the application cannot open the camera and falls back to a test pattern.",
+ "side": "local_system",
+ "key_evidence": "the application's video fallback naming the Argus/nvargus connection, and nvargus-daemon inactive",
+ "plausible_wrong": "a camera hardware fault (sensor missing)"}

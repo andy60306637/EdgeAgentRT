@@ -6,7 +6,7 @@
 Scenarios:
   pending   backend at "approval": a failed backend gets an approval request (audited, nothing
             restarted). The control socket is mode 0600, and agentd's own user (this test's user;
-            on the device also the AI worker's) is refused by edgeagent-ctl, for list and approve.
+            on the device also the AI worker's) is refused by edgeagent-ctl, for list, approve and investigate.
   startup   the control socket path: a stale socket of ours is replaced; a regular file is refused;
             --control-socket without --recovery-policy is refused.
 
@@ -126,7 +126,7 @@ def main() -> int:
                 kinds = [json.loads(line)["kind"] for line in open(audit)] if os.path.exists(audit) else []
                 expect(kinds == ["approval_requested"], f"audit records {kinds}")
                 # agentd's own user cannot list or approve (on the device the AI worker runs as it).
-                for args in (["list"], ["approve", approval_id or "0" * 32, BACKEND]):
+                for args in (["list"], ["approve", approval_id or "0" * 32, BACKEND], ["investigate", BACKEND]):
                     p = subprocess.run([ctl, "--socket", control, "--json"] + args, capture_output=True, text=True,
                                        timeout=10)
                     reply = json.loads(p.stdout) if p.stdout.strip() else {}
@@ -153,7 +153,7 @@ def main() -> int:
                 proc.wait(timeout=10)
             trace = [json.loads(line) for line in open(os.path.join(tmp, "trace.jsonl")) if line.strip()]
             ctl_recs = [t for t in trace if t.get("kind") == "control_request"]
-            expect(len(ctl_recs) == 3 and all(t.get("code") == "peer_not_allowed" for t in ctl_recs),
+            expect(len(ctl_recs) == 4 and all(t.get("code") == "peer_not_allowed" for t in ctl_recs),
                    f"control requests traced ({ctl_recs})")
             expect(any(t.get("kind") == "control_bad_frame" for t in trace), "bad frame traced")
         else:

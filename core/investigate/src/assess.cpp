@@ -176,6 +176,7 @@ std::vector<std::string> sidesFor(const std::string& c) {
     if (c == "clock") return {"environment", "local_system"};
     if (c == "resource_pressure") return {"local_app", "local_system"};
     if (c == "unknown") return {"unknown"};
+    if (c == "other") return {"local_app", "local_system", "peer", "environment"};
     return {"local_app"};
 }
 
@@ -358,6 +359,29 @@ Json categoryCandidates(const Json& event, const Json& observations) {
     }
     c.add("unknown", "nothing in the evidence explains the event", {});
     return c.json();
+}
+
+Json withOtherCategory(const Json& candidates) {
+    Json out = Json::array();
+    Json other = Json::object();
+    other.set("category", str("other"));
+    Json sides = Json::array();
+    for (const auto& s : sidesFor("other")) sides.push(str(s));
+    other.set("sides", std::move(sides));
+    other.set("why", str("none of the other candidates explains the evidence: state the cause in your own words, "
+                         "citing the evidence that shows it"));
+    other.set("evidence_ids", Json::array());
+    bool added = false;
+    for (const Json& c : candidates.items()) {
+        if (sval(c, "category") == "other") continue;
+        if (!added && sval(c, "category") == "unknown") {
+            out.push(other);
+            added = true;
+        }
+        out.push(c);
+    }
+    if (!added) out.push(std::move(other));
+    return out;
 }
 
 Json ruleAssessment(const Json& event, const Json& candidates, const Json& observations) {
@@ -553,11 +577,14 @@ AssessmentCheck checkAssessment(const Json& reply, const Json& candidates, const
     std::vector<std::string> allIds = causeIds;
     for (const auto& id : causeIds)
         if (!known.count(id)) fail("evidence_exists", "evidence id '" + id + "' does not exist in this task");
-    bool citesSupport = cat == "unknown";
+    // "other" (C2 open mode) has no evidence of its own: the cause must cite some of this task's.
+    bool citesSupport = cat == "unknown" || (cat == "other" && !causeIds.empty());
     if (const Json* ids = candidate->find("evidence_ids"))
         for (const Json& x : ids->items())
             citesSupport = citesSupport || std::find(causeIds.begin(), causeIds.end(), x.asString()) != causeIds.end();
-    if (!citesSupport) fail("cause_cites_support", "most_likely_cause must cite the evidence that supports '" + cat + "'");
+    if (!citesSupport)
+        fail("cause_cites_support", cat == "other" ? std::string("most_likely_cause must cite the evidence that shows the cause")
+                                                   : "most_likely_cause must cite the evidence that supports '" + cat + "'");
     else pass("cause_cites_support");
 
     Json ruledOut = Json::array();

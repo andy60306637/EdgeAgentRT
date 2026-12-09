@@ -620,7 +620,102 @@ void testRunnerPeer() {
     const Json* ctx = ch.requests[0].find("context");
     CHECK(ctx->find("category_candidates") != nullptr && ctx->find("evidence") != nullptr);
     CHECK(ctx->dump().find("\"connections\"") == std::string::npos);
+
+    // Open mode (C2): a call outside the catalog and a repeat of fixed evidence are refused with the
+    // reason and count as steps; an accepted call runs with origin "model"; "other" is offered and
+    // accepted when its cause cites this task's evidence; the rule's assessment of the fixed
+    // evidence stays in the report.
+    auto call = [](const std::string& tool, Json args) {
+        return Json::object().set("type", Json::string("action_proposal")).set("tool", Json::string(tool)).set("arguments", std::move(args));
+    };
+    scheduler::InvestigationConfig ocfg = cfg;
+    ocfg.openSteps = 3;
+    ScriptedChannel och;
+    och.replies = {call("restart_service", Json::object().set("service_id", Json::string("edgeagent-simapp.service"))),
+                   call("probe_network", Json::object()),
+                   call("get_process_stats", Json::object().set("limit", Json::integer(3)).set("sort_by", Json::string("cpu"))),
+                   [&] {
+                       Json r = answer("other", "peer", "t3-ev1");
+                       Json asg = *r.find("assessment");
+                       asg.set("ruled_out", arr({Json::object().set("cause", Json::string("a network problem")).set("evidence_ids", arr({Json::string("t3-ev2")}))}));
+                       return r.set("assessment", std::move(asg));
+                   }()};
+    scheduler::InvestigationRunner openRunner(ocfg, &och, tools, sink);
+    rep = openRunner.run(ev, "t3");
+    CHECK_EQ(*rep.findString("investigation_mode"), std::string("open"));
+    CHECK_EQ(*rep.findString("diagnosis_source"), std::string("model"));
+    CHECK_EQ(rep.find("counters")->find("open_steps")->asInt(), int64_t{3});
+    CHECK_EQ(*rep.find("counters")->findString("open_end"), std::string("steps_used"));
+    CHECK_EQ(rep.find("counters")->find("worker_exchanges")->asInt(), int64_t{4});
+    CHECK(och.requests.size() == 4);
+    if (och.requests.size() == 4) {
+        const Json* c0 = och.requests[0].find("context");
+        CHECK_EQ(*c0->findString("phase"), std::string("investigate"));
+        CHECK(c0->find("open_tools") != nullptr && c0->find("open_tools")->dump().find("edgeagent-simapp.service") != std::string::npos);
+        CHECK_EQ(*och.requests[1].find("context")->find("last_rejection")->findString("reason"), std::string("invalid_call"));
+        CHECK_EQ(*och.requests[2].find("context")->find("last_rejection")->findString("reason"), std::string("duplicate"));
+        CHECK(och.requests[3].find("context")->find("category_candidates")->dump().find("\"other\"") != std::string::npos);
+    }
+    const Json& last = rep.find("observations")->items().back();
+    CHECK_EQ(*last.findString("tool"), std::string("get_process_stats"));
+    CHECK_EQ(*last.findString("origin"), std::string("model"));
+    CHECK_EQ(last.find("arguments")->dump(), std::string("{\"sort_by\":\"cpu\",\"limit\":3}"));  // the catalog's order
+    CHECK_EQ(*rep.find("rd_report")->find("assessment")->findString("category"), std::string("other"));
+    CHECK_EQ(*rep.find("rd_report")->find("rule_assessment")->findString("category"), std::string("peer_behaviour"));
+
+    // The rule alone in open mode (no worker): the C1 workflow, nothing asked.
+    scheduler::InvestigationRunner openNoWorker(ocfg, nullptr, tools, sink);
+    rep = openNoWorker.run(ev, "t4");
+    CHECK_EQ(*rep.findString("investigation_mode"), std::string("fixed"));
+    CHECK_EQ(*rep.find("rd_report")->find("assessment")->findString("category"), std::string("peer_behaviour"));
     std::system(("rm -rf " + d).c_str());
+}
+
+// The open mode's tool catalog and call checks (C2).
+void testOpenCatalog() {
+    scheduler::InvestigatedApp app;
+    std::string err;
+    CHECK(parseAppConfig("unit = edgeagent-simapp.service\ninterface = sim0\nports = 8443\nstorage = /var/lib/x\n", app.config, err));
+    Json deps = Json::object()
+                    .set("evidence_id", Json::string("t-ev3"))
+                    .set("tool", Json::string("get_service_dependencies"))
+                    .set("status", Json::string("ok"))
+                    .set("data", Json::object().set("dependencies", arr({Json::object().set("unit", Json::string("dep-a.service"))})));
+    const Json cat = scheduler::openToolCatalog(&app, arr({deps}));
+    const std::string dump = cat.dump();
+    CHECK(dump.find("dep-a.service") != std::string::npos);  // a unit a dependency observation lists
+    CHECK(dump.find("\"probe_video\"") == std::string::npos);  // the app has no video
+    CHECK(dump.find("\"get_connection_timeline\"") != std::string::npos);
+    Json args;
+    CHECK(!scheduler::resolveOpenCall(cat, "get_service_logs", Json::object().set("service_id", Json::string("sshd.service")).set("lines", Json::integer(10)), &app, 0, args, err));
+    CHECK(err.find("must be one of") != std::string::npos);
+    CHECK(!scheduler::resolveOpenCall(cat, "get_service_logs", Json::object().set("service_id", Json::string("dep-a.service")).set("lines", Json::integer(99)), &app, 0, args, err));
+    CHECK(!scheduler::resolveOpenCall(cat, "probe_time", Json::object().set("x", Json::integer(1)), &app, 0, args, err));
+    CHECK(!scheduler::resolveOpenCall(cat, "get_process_stats", Json::object().set("sort_by", Json::string("cpu")), &app, 0, args, err));
+    CHECK(scheduler::resolveOpenCall(cat, "get_service_logs", Json::object().set("lines", Json::integer(20)).set("service_id", Json::string("dep-a.service")), &app, 0, args, err));
+    CHECK_EQ(args.dump(), std::string("{\"service_id\":\"dep-a.service\",\"lines\":20}"));
+    CHECK(scheduler::resolveOpenCall(cat, "probe_storage", Json::object(), &app, 0, args, err));
+    CHECK_EQ(args.dump(), std::string("{\"paths\":[\"/\",\"/var/lib/x\"]}"));
+    CHECK(scheduler::resolveOpenCall(cat, "probe_kernel_log", Json::object().set("area", Json::string("storage")), &app, 1234, args, err));
+    CHECK_EQ(args.dump(), std::string("{\"area\":\"storage\",\"since_boot_ms\":1234}"));
+    CHECK(!scheduler::resolveOpenCall(cat, "get_connection_timeline", Json::object().set("port", Json::integer(22)), &app, 0, args, err));
+
+    // "other": offered before "unknown"; its cause must cite evidence.
+    Json cands = arr({Json::object().set("category", Json::string("app_crash")).set("sides", arr({Json::string("local_app")})).set("evidence_ids", arr({Json::string("t-ev1")})),
+                      Json::object().set("category", Json::string("unknown")).set("sides", arr({Json::string("unknown")})).set("evidence_ids", Json::array())});
+    const Json withOther = investigate::withOtherCategory(cands);
+    CHECK_EQ(withOther.items().size(), size_t{3});
+    CHECK_EQ(*withOther.items()[1].findString("category"), std::string("other"));
+    Json obs = arr({Json::object().set("evidence_id", Json::string("t-ev1")).set("tool", Json::string("get_service_status")).set("status", Json::string("ok")).set("data", Json::object())});
+    auto other = [&](Json ids) {
+        return Json::object().set("category", Json::string("other")).set("side", Json::string("local_system"))
+            .set("most_likely_cause", Json::object().set("text", Json::string("Something outside the known families.")).set("evidence_ids", std::move(ids)))
+            .set("ruled_out", Json::array()).set("reproduce", Json::string("Repeat it.")).set("next_checks", Json::array())
+            .set("confidence", Json::string("low"));
+    };
+    CHECK(investigate::checkAssessment(other(arr({Json::string("t-ev1")})), withOther, obs).ok);
+    CHECK(!investigate::checkAssessment(other(arr({Json::string("t-ev9")})), withOther, obs).ok);
+    CHECK(!investigate::checkAssessment(other(arr({Json::string("t-ev1")})), cands, obs).ok);  // not offered
 }
 
 }  // namespace
@@ -636,5 +731,6 @@ int main() {
     testAppLogAndDetector();
     testConnections();
     testRunnerPeer();
+    testOpenCatalog();
     return edgeagent::test::finish();
 }

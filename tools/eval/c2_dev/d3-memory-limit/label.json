@@ -1,0 +1,4 @@
+{"cause": "The application's unit got a memory limit (MemoryMax=24M) below what its video pipeline needs, so the kernel's memory cgroup kills the application while it starts.",
+ "side": "local_system",
+ "key_evidence": "the kernel's memory cgroup out-of-memory kill of the application",
+ "plausible_wrong": "a crash in the application's own code, or a memory leak"}

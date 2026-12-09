@@ -1,6 +1,7 @@
 #include "edgeagent/scheduler/investigation_runner.hpp"
 
 #include <algorithm>
+#include <set>
 
 #include "edgeagent/investigate/assess.hpp"
 #include "edgeagent/investigate/sha256.hpp"
@@ -76,29 +77,61 @@ Json openToolCatalog(const InvestigatedApp* app, const Json& observations) {
         for (const Json& d : deps && deps->isArray() ? deps->items() : std::vector<Json>{})
             if (const std::string* u = d.findString("unit")) addUnit(*u);
     }
+    // What this task already holds is not offered again (the grammar then cannot repeat it; the 1.5B
+    // model repeated a held call after being told, dev smoke test 2026-12-09).
+    std::set<std::string> held;  // "tool" or "tool|argument value"
+    for (const Json& o : observations.items()) {
+        const std::string* tool = o.findString("tool");
+        if (!tool) continue;
+        held.insert(*tool);
+        if (const Json* args = o.find("arguments"))
+            for (const auto& [name, v] : args->members()) {
+                (void)name;
+                held.insert(*tool + "|" + (v.isString() ? v.asString() : v.dump()));
+            }
+    }
+    auto notHeld = [&](const char* tool, const std::vector<std::string>& values) {
+        std::vector<std::string> out;
+        for (const auto& v : values)
+            if (!held.count(std::string(tool) + "|" + v)) out.push_back(v);
+        return out;
+    };
     Json c = Json::array();
-    c.push(catalogEntry("get_service_status", "a unit's state, result, exit status and restarts",
-                        Json::object().set("service_id", enumArg(units))));
-    c.push(catalogEntry("get_service_logs", "the last lines a unit logged in its current or last run",
-                        Json::object().set("service_id", enumArg(units)).set("lines", intArg(1, 30))));
-    c.push(catalogEntry("get_service_dependencies", "the units a unit needs, with their state",
-                        Json::object().set("service_id", enumArg(units))));
-    c.push(catalogEntry("get_process_stats", "the busiest processes by CPU or memory",
-                        Json::object().set("sort_by", enumArg({"cpu", "rss"})).set("limit", intArg(1, 10))));
-    c.push(catalogEntry("get_system_snapshot", "CPU, memory, load and pressure over a short sample",
-                        Json::object().set("sample_ms", intArg(100, 2000))));
-    c.push(catalogEntry("probe_kernel_log", "kernel messages of this boot about one area",
-                        Json::object().set("area", enumArg({"network", "storage", "video", "memory", "time", "any"}))));
-    c.push(catalogEntry("probe_time", "the system clock and its synchronisation"));
+    auto offer = [&](const char* tool, const char* what, const char* argName, const std::vector<std::string>& values,
+                     Json extra = Json()) {
+        const auto left = notHeld(tool, values);
+        if (left.empty()) return;
+        Json args = Json::object().set(argName, enumArg(left));
+        if (!extra.isNull())
+            for (const auto& [k, v] : extra.members()) args.set(k, v);
+        c.push(catalogEntry(tool, what, std::move(args)));
+    };
+    offer("get_service_status", "a unit's state, result, exit status and restarts", "service_id", units);
+    offer("get_service_logs", "the last lines a unit logged in its current or last run", "service_id", units,
+          Json::object().set("lines", intArg(1, 30)));
+    offer("get_service_dependencies", "the units a unit needs, with their state", "service_id", units);
+    offer("get_process_stats", "the busiest processes by CPU or memory", "sort_by", {"cpu", "rss"},
+          Json::object().set("limit", intArg(1, 10)));
+    if (!held.count("get_system_snapshot"))
+        c.push(catalogEntry("get_system_snapshot", "CPU, memory, load and pressure over a short sample",
+                            Json::object().set("sample_ms", intArg(100, 2000))));
+    offer("probe_kernel_log", "kernel messages of this boot about one area", "area",
+          {"network", "storage", "video", "memory", "time", "any"});
+    auto offerProbe = [&](const char* tool, const char* what) {
+        if (!held.count(tool)) c.push(catalogEntry(tool, what));
+    };
+    offerProbe("probe_time", "the system clock and its synchronisation");
     if (app && !app->config.interface.empty())
-        c.push(catalogEntry("probe_network", "the application's interface, address, route and listening ports"));
-    if (app) c.push(catalogEntry("probe_storage", "space, inodes and read-only state of the application's paths"));
-    if (app && app->config.video) c.push(catalogEntry("probe_video", "the camera's device nodes and sensor"));
+        offerProbe("probe_network", "the application's interface, address, route and listening ports");
+    if (app) offerProbe("probe_storage", "space, inodes and read-only state of the application's paths");
+    if (app && app->config.video) offerProbe("probe_video", "the camera's device nodes and sensor");
     if (app && !app->config.ports.empty()) {
         Json pv = Json::array();
-        for (int p : app->config.ports) pv.push(Json::integer(p));
-        c.push(catalogEntry("get_connection_timeline", "the connections to a service port from the packet capture",
-                            Json::object().set("port", Json::object().set("enum", std::move(pv)))));
+        for (int p : app->config.ports)
+            if (!held.count("get_connection_timeline|" + std::to_string(p))) pv.push(Json::integer(p));
+        if (!pv.items().empty())
+            c.push(catalogEntry("get_connection_timeline", "the connections to a service port from the packet capture",
+                                Json::object().set("port", Json::object().set("enum", std::move(pv)))));
     }
     return c;
 }

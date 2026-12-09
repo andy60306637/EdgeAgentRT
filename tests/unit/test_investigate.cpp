@@ -621,8 +621,8 @@ void testRunnerPeer() {
     CHECK(ctx->find("category_candidates") != nullptr && ctx->find("evidence") != nullptr);
     CHECK(ctx->dump().find("\"connections\"") == std::string::npos);
 
-    // Open mode (C2): a call outside the catalog and a repeat of fixed evidence are refused with the
-    // reason and count as steps; an accepted call runs with origin "model"; "other" is offered and
+    // Open mode (C2): a call outside the catalog and a repeat of fixed evidence (no longer offered)
+    // are refused with the reason and count as steps; an accepted call runs with origin "model"; "other" is offered and
     // accepted when its cause cites this task's evidence; the rule's assessment of the fixed
     // evidence stays in the report.
     auto call = [](const std::string& tool, Json args) {
@@ -653,7 +653,8 @@ void testRunnerPeer() {
         CHECK_EQ(*c0->findString("phase"), std::string("investigate"));
         CHECK(c0->find("open_tools") != nullptr && c0->find("open_tools")->dump().find("edgeagent-simapp.service") != std::string::npos);
         CHECK_EQ(*och.requests[1].find("context")->find("last_rejection")->findString("reason"), std::string("invalid_call"));
-        CHECK_EQ(*och.requests[2].find("context")->find("last_rejection")->findString("reason"), std::string("duplicate"));
+        CHECK_EQ(*och.requests[2].find("context")->find("last_rejection")->findString("reason"), std::string("invalid_call"));
+        CHECK(och.requests[1].find("context")->find("open_tools")->dump().find("\"probe_network\"") == std::string::npos);
         CHECK(och.requests[3].find("context")->find("category_candidates")->dump().find("\"other\"") != std::string::npos);
     }
     const Json& last = rep.find("observations")->items().back();
@@ -699,6 +700,18 @@ void testOpenCatalog() {
     CHECK(scheduler::resolveOpenCall(cat, "probe_kernel_log", Json::object().set("area", Json::string("storage")), &app, 1234, args, err));
     CHECK_EQ(args.dump(), std::string("{\"area\":\"storage\",\"since_boot_ms\":1234}"));
     CHECK(!scheduler::resolveOpenCall(cat, "get_connection_timeline", Json::object().set("port", Json::integer(22)), &app, 0, args, err));
+    // What the task holds is not offered again: the unit's status, a held probe, a held sort order.
+    auto held = [](const char* tool, Json a) {
+        return Json::object().set("evidence_id", Json::string("t-evx")).set("tool", Json::string(tool)).set("arguments", std::move(a)).set("status", Json::string("ok"));
+    };
+    const Json cat2 = scheduler::openToolCatalog(&app, arr({held("get_service_status", Json::object().set("service_id", Json::string("edgeagent-simapp.service"))),
+                                                           held("probe_storage", Json::object().set("paths", arr({Json::string("/")}))),
+                                                           held("get_process_stats", Json::object().set("sort_by", Json::string("cpu")).set("limit", Json::integer(5)))}));
+    CHECK(!scheduler::resolveOpenCall(cat2, "get_service_status", Json::object().set("service_id", Json::string("edgeagent-simapp.service")), &app, 0, args, err));
+    CHECK(scheduler::resolveOpenCall(cat2, "get_service_logs", Json::object().set("service_id", Json::string("edgeagent-simapp.service")).set("lines", Json::integer(5)), &app, 0, args, err));
+    CHECK(!scheduler::resolveOpenCall(cat2, "probe_storage", Json::object(), &app, 0, args, err));
+    CHECK(!scheduler::resolveOpenCall(cat2, "get_process_stats", Json::object().set("sort_by", Json::string("cpu")).set("limit", Json::integer(3)), &app, 0, args, err));
+    CHECK(scheduler::resolveOpenCall(cat2, "get_process_stats", Json::object().set("sort_by", Json::string("rss")).set("limit", Json::integer(3)), &app, 0, args, err));
 
     // "other": offered before "unknown"; its cause must cite evidence.
     Json cands = arr({Json::object().set("category", Json::string("app_crash")).set("sides", arr({Json::string("local_app")})).set("evidence_ids", arr({Json::string("t-ev1")})),

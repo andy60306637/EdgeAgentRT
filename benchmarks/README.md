@@ -11,7 +11,7 @@ facts (agentd's ExecStart and hash, kernel, uptime) next to its results.
 | C1/C2 out-of-script anomalies | `tools/eval/c1_eval.py`, `tools/eval/c2_eval.py` | C1 done; C2 dev rehearsal |
 | E3 lifecycle (resident vs on-demand vs adaptive) | `runner/e3_*.py` | done (`docs/experiments/2026-12-0*-e3*`) |
 | E4 coexistence with the video workload | `runner/e4_coexistence.py` + `tools/e4/e4_workload.cpp` | done 2026-12-10, 7/7 predictions (`docs/experiments/2026-12-09-e4-coexistence.md`) |
-| E5 security and reliability (fault matrix, soak) | `runner/e5_soak.py` + `collectors/soak_sampler.sh` | runner ready |
+| E5 security and reliability (fault matrix, soak) | `runner/e5_soak.py` + `collectors/soak_sampler.sh` | pre-registered, running |
 
 ## Before a run on the board
 
@@ -57,17 +57,33 @@ reported alongside.
 ## E5
 
 ```
-python3 benchmarks/runner/e5_soak.py start  --out DIR        # sampler on the board
-python3 benchmarks/runner/e5_soak.py faults --out DIR --hours 48 --every-min 30
-python3 benchmarks/runner/e5_soak.py stop   --out DIR        # and fetch
-python3 benchmarks/runner/e5_soak.py analyse DIR
+python3 benchmarks/runner/e5_soak.py start    --out DIR [--interval-s 60]   # sampler on the board
+python3 benchmarks/runner/e5_soak.py schedule --out DIR [--smoke-h 24 --fault-h 48 --every-min 30 \
+    --probe-every-min 120 --seed 1]                                          # events, on the board
+python3 benchmarks/runner/e5_soak.py stop     --out DIR                      # stop both, fetch
+python3 benchmarks/runner/e5_soak.py analyse  DIR
 ```
 
-**Phases.** 24 h smoke (no faults), then 48 h repeated faults, then the 72 h final soak.
+**Phases.** One boot, one 72 h run: 24 h smoke (no faults), then 48 h with a fault every 30 min.
+An operator investigation (a probe) runs every 2 h for the whole run, so the worker, the model
+and the history are used, not only idle.
+
+**On the board.** The sampler and the schedule both run as transient units and write to
+`/var/lib/e5-soak`; the host is needed only to start and to fetch. The schedule takes its times
+from `/proc/uptime` and appends the agentd and kernel journal after each event.
+
+**Faults.** The eight of plan §8.2 that can be injected from outside: worker and model killed
+mid-task, agentd stalled (watchdog), an event storm, four forged control requests, the app killed,
+memory pressure with a task in it, the helper killed. The runner's docstring has the details.
 
 **Recorded.**
 
 - Injected and unexpected restarts are counted separately.
-- agentd's RSS, FD and thread trends per hour.
-- Event drops, and audit records by kind.
-- Forged control requests, which must all be refused.
+- Recovery time per fault, and the watchdog's time for a stall.
+- RSS, FD and thread trends per unit and for the worker, over the smoke phase and the run.
+- MemAvailable, SUnreclaim and kmalloc-256 trends (the camera path's kernel leak).
+- Each investigation's outcome, matched by event id.
+- Forged control requests, which must all be refused; audit records by kind; event drops;
+  history write errors; kernel OOM kills.
+
+Pre-registration and results: `docs/experiments/2026-12-11-e5-soak.md`.

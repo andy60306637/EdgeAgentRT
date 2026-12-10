@@ -7,7 +7,8 @@
 #
 # Per sample: uptime, MemAvailable, unreclaimable slab, kmalloc-256 objects (the camera path's
 # known per-frame leak), the hottest thermal zone, the size of agentd's state directory, and per
-# unit: state, restarts, main PID, RSS, threads, open file descriptors.
+# unit: state, restarts, main PID, RSS, threads, open file descriptors; the same for agentd's
+# Python worker while it runs.
 
 OUT=${1:?usage: soak_sampler.sh OUT_FILE [INTERVAL_S]}
 INTERVAL=${2:-60}
@@ -31,6 +32,20 @@ unit_json() {
         "$u" "${state:-unknown}" "${restarts:-0}" "${pid:-0}" "${rss:-0}" "${thr:-0}" "${fds:-0}"
 }
 
+# agentd's Python worker is a child process started on demand, not a unit.
+worker_json() {
+    pid=$(pgrep -f '^python3 -m ai_worker serve' | head -n 1)
+    rss=0; thr=0; fds=0; state=absent
+    if [ -n "$pid" ] && [ -d "/proc/$pid" ]; then
+        state=running
+        rss=$(awk '/^VmRSS:/ { print $2 }' "/proc/$pid/status")
+        thr=$(awk '/^Threads:/ { print $2 }' "/proc/$pid/status")
+        fds=$(ls "/proc/$pid/fd" 2>/dev/null | wc -l)
+    fi
+    printf '"ai_worker":{"state":"%s","restarts":0,"pid":%s,"rss_kib":%s,"threads":%s,"fds":%s}' \
+        "$state" "${pid:-0}" "${rss:-0}" "${thr:-0}" "${fds:-0}"
+}
+
 while :; do
     up=$(cut -d' ' -f1 /proc/uptime)
     slab=$(awk '$1 == "kmalloc-256" { print $2 }' /proc/slabinfo 2>/dev/null)
@@ -41,6 +56,7 @@ while :; do
         [ -n "$units" ] && units="$units,"
         units="$units$(unit_json "$u")"
     done
+    units="$units,$(worker_json)"
     printf '{"uptime_s":%s,"wall_s":%s,"mem_available_kib":%s,"sunreclaim_kib":%s,"kmalloc256":%s,"temp_mc":%s,"state_dir_kib":%s,"units":{%s}}\n' \
         "$up" "$(date +%s)" "$(meminfo MemAvailable)" "$(meminfo SUnreclaim)" "${slab:-0}" "${temp:-0}" \
         "${state_kib:-0}" "$units" >> "$OUT"

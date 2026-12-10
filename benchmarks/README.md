@@ -16,9 +16,11 @@ facts (agentd's ExecStart and hash, kernel, uptime) next to its results.
 ## Before a run on the board
 
 - **Power supply.** Use the original power supply (`docs/experiments/2026-11-30-cpu-hang-bisection.md`).
-- **Reboot first.** On L4T R36.4.4 the Argus camera path leaks one kmalloc-256 object per frame in
-  the kernel, about 630 MB a day at 30 fps. Long runs show it as a falling MemAvailable that is
-  not agentd's. The E5 sampler records kmalloc-256 so the two can be told apart.
+- **Kernel leak.** On stock L4T R36.4.4 the Argus camera path leaks one kmalloc-256 object per frame
+  in the kernel, about 630 MB a day at 30 fps. Long runs then show a falling MemAvailable that is
+  not agentd's. The board has the backported fix since 2026-12-10
+  (`docs/experiments/2026-12-10-host1x-fence-leak-fix.md`). Without it, reboot first. The E5
+  sampler records kmalloc-256 either way.
 - **The agentd under test.** Write down its configuration. An evaluation drop-in (for example C2's
   open mode) changes what is measured.
 

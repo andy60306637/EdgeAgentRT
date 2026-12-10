@@ -1,0 +1,28 @@
+From 03dd3ecc10632a788c21cf7faa14aedf2ea44dcd Mon Sep 17 00:00:00 2001
+From: Mikko Perttunen <mperttunen@nvidia.com>
+Date: Wed, 4 Dec 2024 02:45:32 +0000
+Subject: [PATCH] gpu: host1x-fence: Fix fence leak in fence_extract
+
+The fence_extract IOCTL handler was only putting the fence object
+on the error path. Add a put to the success path as well.
+
+Bug 4799184
+
+Upstream-Status: Backport [linux-nv-oot 03dd3ecc, in jetson_36.5; not in 36.4.4 or 36.4.7]
+Signed-off-by: Mikko Perttunen <mperttunen@nvidia.com>
+---
+ nvidia-oot/drivers/gpu/host1x-fence/dev.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/nvidia-oot/drivers/gpu/host1x-fence/dev.c b/nvidia-oot/drivers/gpu/host1x-fence/dev.c
+--- a/nvidia-oot/drivers/gpu/host1x-fence/dev.c
++++ b/nvidia-oot/drivers/gpu/host1x-fence/dev.c
+@@ -172,6 +172,8 @@ static int dev_file_ioctl_fence_extract(struct host1x *host1x, void __user *data
+ 		goto put_fence;
+ 	}
+ 
++	dma_fence_put(fence);
++
+ 	return 0;
+ 
+ put_fence:

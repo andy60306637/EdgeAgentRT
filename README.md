@@ -83,9 +83,11 @@ Threat model: [docs/security/threat-model.md](docs/security/threat-model.md). De
 
 ## Known limitations
 
-- **Kernel memory leak on L4T R36.4.4.** The Argus camera path leaks kernel memory, about 630 MB a day at
-  30 fps. This is a known NVIDIA issue, with a fix in later releases. Long runs on this board need a reboot
-  or the kernel patch. agentd reports the memory pressure but cannot fix it.
+- **Kernel memory leak on L4T R36.4.4 (fixed here by a backport).** The stock Argus camera path leaks
+  kernel memory, about 630 MB a day at 30 fps. NVIDIA's fix (linux-nv-oot `03dd3ecc`, in R36.5) is
+  backported in `meta-edgeagentrt`
+  ([write-up](docs/experiments/2026-12-10-host1x-fence-leak-fix.md)). An image without it needs a reboot
+  before long runs.
 - **The dev image is not hardened.** It has no root password and includes tcpdump. Release hardening is
   listed in [docs/security/pre-release-review.md](docs/security/pre-release-review.md).
 - **Scope of the evaluation.** One board, one reference application, and small held-out sets (10–50

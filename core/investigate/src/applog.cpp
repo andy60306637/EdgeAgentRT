@@ -34,22 +34,98 @@ void AppLog::ingest(const std::string& jsonLines) {
     }
     std::lock_guard<std::mutex> lk(mu_);
     if (!cursor.empty()) cursor_ = cursor;
-    entries_.insert(entries_.end(), std::make_move_iterator(fresh.begin()), std::make_move_iterator(fresh.end()));
+    for (auto& e : fresh) addLocked(std::move(e));
     trimLocked();
 }
 
-void AppLog::trimLocked() {
-    if (entries_.size() <= kMaxRuns * kMaxRunEntries / 2) return;
-    auto runs = logbase::runsFromEntries(entries_);
-    if (runs.size() > kMaxRuns) runs.erase(runs.begin(), runs.end() - static_cast<long>(kMaxRuns));
-    std::vector<logbase::Entry> kept;
-    for (auto& r : runs) {
-        auto& e = r.entries;
-        if (e.size() > kMaxRunEntries)
-            e.erase(e.begin() + static_cast<long>(kRunHead), e.end() - static_cast<long>(kMaxRunEntries - kRunHead));
-        kept.insert(kept.end(), e.begin(), e.end());
+namespace {
+
+bool opensRun(const std::string& m) { return m.rfind("Starting ", 0) == 0 || m.rfind("Started ", 0) == 0; }
+
+// Into a run kept in time order: after the entries of the same or an earlier time, which is where
+// runsFromEntries' stable sort puts it.
+void insertSorted(std::vector<logbase::Entry>& v, logbase::Entry e) {
+    if (v.empty() || v.back().tMs <= e.tMs) {
+        v.push_back(std::move(e));
+        return;
     }
-    entries_ = std::move(kept);
+    const auto at = std::upper_bound(v.begin(), v.end(), e.tMs,
+                                     [](int64_t t, const logbase::Entry& x) { return t < x.tMs; });
+    v.insert(at, std::move(e));
+}
+
+// runsFromEntries' handling of service-manager lines that no application line has followed yet.
+void placeTrailing(std::vector<logbase::Run>& runs, const std::vector<logbase::Entry>& held) {
+    for (const auto& h : held) {
+        const bool starting = h.message.rfind("Starting ", 0) == 0;
+        if (runs.empty() || (starting && runs.back().pid != 0)) runs.push_back(logbase::Run{0, h.tMs, {}});
+        insertSorted(runs.back().entries, h);
+    }
+}
+
+}  // namespace
+
+// One step of logbase::runsFromEntries: service-manager lines (PID 1) wait for the next application
+// line; "Starting"/"Started" go with a new run, the rest with the run that ended.
+void AppLog::addLocked(logbase::Entry e) {
+    ++count_;
+    if (e.supervisor) {
+        held_.push_back(std::move(e));
+        return;
+    }
+    if (!runs_.empty() && runs_.back().pid == e.pid) {
+        for (auto& h : held_) insertSorted(runs_.back().entries, std::move(h));
+    } else {
+        std::vector<logbase::Entry> next;
+        int64_t start = e.tMs;  // runsFromEntries: the first line that opened the run, in journal order
+        for (auto& h : held_) {
+            if (opensRun(h.message) || runs_.empty()) {
+                if (next.empty()) start = h.tMs;
+                insertSorted(next, std::move(h));
+            } else {
+                insertSorted(runs_.back().entries, std::move(h));
+            }
+        }
+        runs_.push_back(logbase::Run{e.pid, start, std::move(next)});
+    }
+    held_.clear();
+    insertSorted(runs_.back().entries, std::move(e));
+}
+
+void AppLog::trimLocked() {
+    if (count_ <= kMaxRuns * kMaxRunEntries / 2) return;
+    if (runs_.size() > kMaxRuns) runs_.erase(runs_.begin(), runs_.end() - static_cast<long>(kMaxRuns));
+    count_ = held_.size();
+    for (auto& r : runs_) {
+        auto& e = r.entries;
+        if (e.size() > kMaxRunEntries) {
+            e.erase(e.begin() + static_cast<long>(kRunHead), e.end() - static_cast<long>(kMaxRunEntries - kRunHead));
+            e.shrink_to_fit();
+        }
+        count_ += e.size();
+    }
+}
+
+void AppLog::visitRuns(const std::function<void(const std::vector<logbase::Run>&)>& f) const {
+    std::lock_guard<std::mutex> lk(mu_);
+    if (held_.empty()) {
+        f(runs_);
+        return;
+    }
+    std::vector<logbase::Run> runs = runs_;
+    placeTrailing(runs, held_);
+    f(runs);
+}
+
+std::vector<logbase::Run> AppLog::runs() const {
+    std::vector<logbase::Run> out;
+    visitRuns([&](const std::vector<logbase::Run>& r) { out = r; });
+    return out;
+}
+
+size_t AppLog::entryCount() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return count_;
 }
 
 bool AppLog::poll(int64_t deadlineMs, std::string& error) {
@@ -76,11 +152,6 @@ bool AppLog::poll(int64_t deadlineMs, std::string& error) {
     std::lock_guard<std::mutex> lk(mu_);
     polled_ = true;
     return true;
-}
-
-std::vector<logbase::Run> AppLog::runs() const {
-    std::lock_guard<std::mutex> lk(mu_);
-    return logbase::runsFromEntries(entries_);
 }
 
 bool AppLog::polled() const {

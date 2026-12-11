@@ -5,11 +5,20 @@
 // AppLog keeps the current boot's journal entries of one unit and reads only what is new on each
 // poll (journal cursor). It is bounded: at most the newest kMaxRuns runs, and in a run longer than
 // kMaxRunEntries the first kRunHead entries (init) plus the newest ones, so a run of days keeps its
-// init sequence and its recent behaviour.
+// init sequence and its recent behaviour (2000 lines: 5.5 h of a 10 s heartbeat). Each poll's
+// logbase::check works on a copy of every kept line of the run (normalized), so the cap also bounds
+// that work and the heap it leaves behind: about 1 KiB a line. It was 10000 lines until E5
+// (2026-12-11), where agentd's RSS grew by about 0.7 MiB an hour towards that cap.
 //
-// Thread use: one thread polls (the monitor); any thread may read runs().
+// The runs are kept as runs, built as entries arrive (the same result as logbase::runsFromEntries
+// over all entries), so reading them copies nothing: visitRuns() hands them over under the lock.
+// (E5, 2026-12-11: rebuilding and copying every run on each 5 s poll made agentd's heap grow with
+// the log, about 1 KiB per kept line, up to the cap.)
+//
+// Thread use: one thread polls (the monitor); any thread may read (visitRuns, runs).
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <set>
@@ -26,7 +35,7 @@ namespace edgeagent::investigate {
 class AppLog {
 public:
     static constexpr size_t kMaxRuns = 3;
-    static constexpr size_t kMaxRunEntries = 10000;
+    static constexpr size_t kMaxRunEntries = 3000;
     static constexpr size_t kRunHead = 1000;
 
     AppLog(std::string unit, std::string journalctl = "journalctl", const ipc::CancelToken* cancel = nullptr)
@@ -35,11 +44,19 @@ public:
     bool poll(int64_t deadlineMs, std::string& error);
     // Adds journal JSON lines directly (tests, and poll itself).
     void ingest(const std::string& jsonLines);
+    // Calls f with the runs, under the lock (f must not call back into this AppLog). No copy unless
+    // service-manager lines are still waiting for the next application line (rare: between a stop and
+    // the next start).
+    void visitRuns(const std::function<void(const std::vector<logbase::Run>&)>& f) const;
+    // A copy of the runs.
     std::vector<logbase::Run> runs() const;
+    // Entries kept, over all runs and waiting lines.
+    size_t entryCount() const;
     bool polled() const;
     const std::string& unit() const { return unit_; }
 
 private:
+    void addLocked(logbase::Entry e);
     void trimLocked();
 
     std::string unit_;
@@ -47,7 +64,9 @@ private:
     const ipc::CancelToken* cancel_;
     mutable std::mutex mu_;
     std::string cursor_;
-    std::vector<logbase::Entry> entries_;
+    std::vector<logbase::Run> runs_;     // as of the last application line
+    std::vector<logbase::Entry> held_;   // service-manager lines since then
+    size_t count_ = 0;                   // entries in runs_ and held_
     bool polled_ = false;
 };
 

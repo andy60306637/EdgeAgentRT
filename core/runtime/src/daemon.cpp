@@ -255,24 +255,28 @@ void appsThread(Shared& s) {
             }
             a.lastError.clear();
             setState(a, "watching", "");
-            const auto runs = a.app->log->runs();
             // The newest two runs: the current one and the one that just ended. Runs that ended before
-            // agentd started were already reported (or predate it).
-            for (size_t i = runs.size() > 2 ? runs.size() - 2 : 0; i < runs.size(); ++i) {
-                const auto& run = runs[i];
-                if (run.pid <= 0) continue;  // only the service manager's "Starting": the app has not written yet
-                struct stat ps {};
-                const bool alive = run.pid > 0 && stat((s.config.agent.procRoot + "/" + std::to_string(run.pid)).c_str(), &ps) == 0;
-                const bool finished = i + 1 < runs.size() || !alive;
-                if (finished && (run.entries.empty() || run.entries.back().tMs < started - 5000)) continue;
-                logbase::CheckOptions o;
-                o.nowMs = finished ? 0 : monotonicMs();
-                const Json check = logbase::check(a.baseline.baseline, run, o);
-                Json ev = a.detector.feed(cfg.unit, run, finished, check);
-                if (!ev.isNull()) {
-                    ++s.appEvents;
-                    s.submit(std::move(ev), "app_monitor");
+            // agentd started were already reported (or predate it). Read in place (no copy of the
+            // log, E5); events are submitted after the log's lock is released.
+            std::vector<Json> events;
+            a.app->log->visitRuns([&](const std::vector<logbase::Run>& runs) {
+                for (size_t i = runs.size() > 2 ? runs.size() - 2 : 0; i < runs.size(); ++i) {
+                    const auto& run = runs[i];
+                    if (run.pid <= 0) continue;  // only the service manager's "Starting": the app has not written yet
+                    struct stat ps {};
+                    const bool alive = run.pid > 0 && stat((s.config.agent.procRoot + "/" + std::to_string(run.pid)).c_str(), &ps) == 0;
+                    const bool finished = i + 1 < runs.size() || !alive;
+                    if (finished && (run.entries.empty() || run.entries.back().tMs < started - 5000)) continue;
+                    logbase::CheckOptions o;
+                    o.nowMs = finished ? 0 : monotonicMs();
+                    const Json check = logbase::check(a.baseline.baseline, run, o);
+                    Json ev = a.detector.feed(cfg.unit, run, finished, check);
+                    if (!ev.isNull()) events.push_back(std::move(ev));
                 }
+            });
+            for (auto& ev : events) {
+                ++s.appEvents;
+                s.submit(std::move(ev), "app_monitor");
             }
         }
     }

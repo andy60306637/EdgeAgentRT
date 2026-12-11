@@ -222,18 +222,20 @@ tools::ToolResult InvestigationRunner::runTool(const std::string& tool, const Js
         if (!app) return errResult("no application configured for this event");
         const BaselineFile b = loadBaselineFile(app->config.baseline);
         if (!b.ok) return errResult(b.error);
-        std::vector<logbase::Run> runs;
+        const Json* pid = args.find("run_pid");
+        Json d;
+        auto deviation = [&](const std::vector<logbase::Run>& runs) {
+            d = appLogDeviation(runs, b.baseline, pid && pid->isInt() ? static_cast<int>(pid->asInt()) : 0,
+                                ipc::monotonicMs(), config_.probe.procRoot);
+        };
         if (app->log && app->log->polled()) {
-            runs = app->log->runs();
+            app->log->visitRuns(deviation);  // in place: no copy of the monitor's log
         } else {
             AppLog once(app->config.unit, config_.probe.journalctl, cancel_);
             std::string err;
             if (!once.poll(deadlineMs, err)) return errResult(err);
-            runs = once.runs();
+            once.visitRuns(deviation);
         }
-        const Json* pid = args.find("run_pid");
-        Json d = appLogDeviation(runs, b.baseline, pid && pid->isInt() ? static_cast<int>(pid->asInt()) : 0,
-                                 ipc::monotonicMs(), config_.probe.procRoot);
         if (const Json* e = d.find("error")) return errResult(e->asString());
         d.set("unit", str(app->config.unit));
         const std::string exe = unitExecutable(config_.systemctl, app->config.unit, deadlineMs, cancel_);

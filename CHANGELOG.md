@@ -277,6 +277,10 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
     runs: baseline learning, six faults, rejected model answers, the daemon detecting a crash).
     Clean under ASan, UBSan and TSan.
 ### Fixed
+- agentd's RSS grew with the app's journal (about 1 KiB a line, up to about 26 MB), found in E5. The app
+  monitor's `AppLog` now builds its runs as lines arrive and lends them out without copying. `logbase::check`
+  no longer copies each raw line. A long run keeps 3,000 lines instead of 10,000
+  (`docs/experiments/2026-12-11-e5-agentd-rss-growth.md`).
 - `unitStateText` (the report sentence for a service) kept a pointer into a temporary copy of the dependency
   list (use after free, found by ASan in E2 v5).
 - `JsonWriter` no longer escapes valid UTF-8 byte by byte (it corrupted non-ASCII text).

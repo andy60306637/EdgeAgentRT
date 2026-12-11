@@ -488,6 +488,80 @@ void testAppLogAndDetector() {
     CHECK(det.feed("x.service", runs[0], true, logbase::check(learned.baseline, runs[0])).isNull());  // normal run
 }
 
+// AppLog builds its runs as lines arrive (E5): the same runs as logbase::runsFromEntries over all
+// the entries, for any split of the lines into polls, with service-manager lines anywhere (also
+// out of time order and trailing), and without copying on read.
+void testAppLogIncremental() {
+    unsigned seed = 12345;
+    auto rnd = [&](unsigned n) {
+        seed = seed * 1103515245u + 12345u;
+        return (seed >> 16) % n;
+    };
+    const char* sup[] = {"Starting edgeagent-simapp.service...", "Started edgeagent-simapp.service.",
+                         "edgeagent-simapp.service: Main process exited, code=killed, status=9/KILL",
+                         "edgeagent-simapp.service: Scheduled restart job, restart counter is at 1.",
+                         "Stopping edgeagent-simapp.service..."};
+    for (int round = 0; round < 200; ++round) {
+        std::vector<std::string> lines;
+        int pid = 100, n = 0;
+        int64_t t = 1000;
+        const int count = 1 + static_cast<int>(rnd(60));
+        for (int i = 0; i < count; ++i) {
+            t += rnd(50);
+            const unsigned k = rnd(10);
+            if (k < 3) {
+                // a service-manager line, sometimes stamped a little earlier than the line before it
+                lines.push_back(journalLine(1, t - (rnd(4) == 0 ? 20 : 0), sup[rnd(5)], ++n));
+            } else {
+                if (k == 3) ++pid;  // a new run
+                lines.push_back(journalLine(pid, t, "INFO code=H100 - heartbeat n=" + std::to_string(i), ++n));
+            }
+        }
+        std::string all;
+        for (const auto& l : lines) all += l;
+        const auto expected = logbase::runsFromJournal(all);
+        AppLog log("edgeagent-simapp.service");
+        size_t i = 0;
+        while (i < lines.size()) {  // in polls of 1..5 lines, reading after each
+            std::string chunk;
+            for (size_t m = 1 + rnd(5); m > 0 && i < lines.size(); --m) chunk += lines[i++];
+            log.ingest(chunk);
+            (void)log.runs();
+        }
+        const auto got = log.runs();
+        bool same = got.size() == expected.size();
+        for (size_t r = 0; same && r < got.size(); ++r) {
+            same = got[r].pid == expected[r].pid && got[r].startMs == expected[r].startMs &&
+                   got[r].entries.size() == expected[r].entries.size();
+            for (size_t e = 0; same && e < got[r].entries.size(); ++e)
+                same = got[r].entries[e].tMs == expected[r].entries[e].tMs &&
+                       got[r].entries[e].message == expected[r].entries[e].message &&
+                       got[r].entries[e].pid == expected[r].entries[e].pid;
+        }
+        if (!same) std::cerr << "  round " << round << ": " << got.size() << " vs " << expected.size() << " runs\n";
+        CHECK(same);
+        CHECK_EQ(log.entryCount(), lines.size());
+    }
+    // visitRuns hands over the kept runs themselves when nothing is waiting.
+    AppLog log("x.service");
+    log.ingest(journalLine(1, 10, "Starting x.service...", 1) + journalLine(7, 20, "INFO code=I010 - a", 2));
+    const logbase::Run* first = nullptr;
+    log.visitRuns([&](const std::vector<logbase::Run>& r) { first = r.data(); });
+    const logbase::Run* again = nullptr;
+    log.visitRuns([&](const std::vector<logbase::Run>& r) { again = r.data(); });
+    CHECK(first != nullptr && first == again);
+    // Bounded: a run longer than kMaxRunEntries keeps its head and its newest lines.
+    AppLog big("y.service");
+    std::string text;
+    for (int k = 0; k < 20000; ++k) text += journalLine(9, 100 + k, "INFO code=H100 - heartbeat n=" + std::to_string(k), k + 1);
+    big.ingest(text);
+    const auto br = big.runs();
+    CHECK_EQ(br.size(), size_t{1});
+    CHECK(big.entryCount() <= AppLog::kMaxRuns * AppLog::kMaxRunEntries / 2);
+    CHECK_EQ(br[0].entries.front().message, std::string("INFO code=H100 - heartbeat n=0"));
+    CHECK_EQ(br[0].entries.back().message, std::string("INFO code=H100 - heartbeat n=19999"));
+}
+
 void testConnections() {
     const std::string snmp =
         "Ip: Forwarding DefaultTTL\nIp: 1 64\nTcp: RtoAlgorithm RtoMin ActiveOpens OutRsts InCsumErrors\nTcp: 1 200 5 17 0\n";
@@ -818,6 +892,7 @@ int main() {
     testSideOrigin();
     testFacts();
     testAppLogAndDetector();
+    testAppLogIncremental();
     testConnections();
     testRunnerPeer();
     testOpenCatalog();

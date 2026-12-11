@@ -172,17 +172,18 @@ Stat stats(std::vector<double> v) {
 struct Seen {
     std::string tmpl;
     int64_t tMs;  // since run start
-    std::string raw;
+    const std::string* raw;  // the entry's message (the run outlives the sequence); not copied (E5)
     bool supervisor;
     std::vector<std::pair<std::string, double>> values;
 };
 
 std::vector<Seen> templatesOf(const Run& run) {
     std::vector<Seen> out;
+    out.reserve(run.entries.size());
     for (const Entry& e : run.entries) {
         Normalized n = normalize(e.message);
         if (e.supervisor) n.tmpl = "[supervisor] " + n.tmpl;
-        out.push_back({n.tmpl, e.tMs - run.startMs, e.message, e.supervisor, std::move(n.values)});
+        out.push_back({std::move(n.tmpl), e.tMs - run.startMs, &e.message, e.supervisor, std::move(n.values)});
     }
     return out;
 }
@@ -767,7 +768,7 @@ Json check(const Json& baseline, const Run& run, const CheckOptions& o) {
         Json after = Json::array();
         for (size_t i = lastReachedIdx + 1; i < seq.size() && after.items().size() < 5; ++i) {
             if (vocab.count(seq[i].tmpl) && levelOf(seq[i].tmpl, seq[i].supervisor) == "info") continue;
-            after.push(Json::string(seq[i].raw.substr(0, 200)));
+            after.push(Json::string(seq[i].raw->substr(0, 200)));
         }
         if (reached < total) spineOut.set("then", std::move(after));
     }
@@ -787,7 +788,7 @@ Json check(const Json& baseline, const Run& run, const CheckOptions& o) {
         for (const Seen& s : seq)
             if (s.tmpl == t) {
                 sup = s.supervisor;
-                raw = s.raw;
+                raw = *s.raw;
                 break;
             }
         const std::string lvl = levelOf(t, sup);

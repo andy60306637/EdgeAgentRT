@@ -225,7 +225,12 @@ def schedule(a):
              f"every_min={a.every_min} probe_every_min={a.probe_every_min} seed={a.seed}",
              f"D={BOARD_DIR}", "T0=$(cut -d. -f1 /proc/uptime)", BOARD_FUNCS.strip(), "journal"]
     lines += [f"ev {t} {n} {kind} {name}" for n, (t, kind, name) in enumerate(ev, 1)]
-    lines += ["journal", "echo \"$(cut -d' ' -f1 /proc/uptime) done\" >> $D/events.log", ""]
+    lines += ["journal", "echo \"$(cut -d' ' -f1 /proc/uptime) done\" >> $D/events.log"]
+    # Since the E5 confirmation run (2026-12-14): wait for the planned end, then stop the sampler,
+    # so a late `stop` cannot add samples past it (E5 ran 17 h over).
+    total = int((a.smoke_h + a.fault_h) * 3600)
+    lines += [f"w=$(( T0 + {total} - $(up) )); [ $w -gt 0 ] && sleep $w",
+              "echo \"$(cut -d' ' -f1 /proc/uptime) end\" >> $D/events.log", "systemctl stop e5-sampler", ""]
     script = "\n".join(lines)
     os.makedirs(a.out, exist_ok=True)
     path = os.path.join(a.out, "e5-schedule.sh")
@@ -317,7 +322,7 @@ def unit_trends(samples, u, lo, hi):
     }
 
 
-def analyse(d):
+def analyse(d, late_from_h=None):
     samples = [json.loads(x) for x in open(os.path.join(d, "samples.jsonl")) if x.strip().startswith("{")]
     if not samples:
         raise SystemExit("no samples")
@@ -352,6 +357,8 @@ def analyse(d):
             "smoke": unit_trends(samples, u, t0 + 3600, t_fault),
             "run": unit_trends(samples, u, t0 + 3600, t_end + 1),
         }
+        if late_from_h is not None:
+            units[u]["late"] = unit_trends(samples, u, t0 + late_from_h * 3600, t_end + 1)
     out["units"] = units
 
     def sys_trend(lo, hi):
@@ -368,8 +375,14 @@ def analyse(d):
             "sunreclaim_kib_last": ss[-1]["sunreclaim_kib"] if ss else None,
             "temp_c_max": max((s["temp_mc"] for s in ss), default=0) / 1000,
             "state_dir_kib_last": ss[-1]["state_dir_kib"] if ss else None,
+            # Recorded since the E5 confirmation run (2026-12-14); absent in E5's samples.
+            **{f"{k}_per_h": slope_per_hour([(s["uptime_s"], s[k]) for s in ss])
+               for k in ("anon_pages_kib", "cached_kib", "nvmap_kib") if ss and k in ss[0]},
         }
     out["system"] = {"smoke": sys_trend(t0 + 3600, t_fault), "run": sys_trend(t0, t_end + 1)}
+    if late_from_h is not None:
+        out["late_from_h"] = late_from_h
+        out["system"]["late"] = sys_trend(t0 + late_from_h * 3600, t_end + 1)
 
     # Per event: recovery time and the injector's own result line.
     events = []
@@ -531,9 +544,11 @@ def main():
             p.add_argument("--seed", type=int, default=1)
     p = sub.add_parser("analyse")
     p.add_argument("dir")
+    p.add_argument("--late-from-h", type=float, default=None,
+                   help="also report trends from this hour to the end (E5 confirmation run: 13)")
     a = ap.parse_args()
     if a.cmd == "analyse":
-        analyse(a.dir)
+        analyse(a.dir, a.late_from_h)
     else:
         {"start": start, "schedule": schedule, "faults": faults, "fetch": fetch, "stop": stop}[a.cmd](a)
     return 0

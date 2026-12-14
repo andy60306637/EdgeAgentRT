@@ -1,0 +1,413 @@
+[    7.805739] p3768-0000-p3767-0004 kernel: nvvrs-pseq-rtc nvvrs-pseq-rtc: registered as rtc0
+[    7.806851] p3768-0000-p3767-0004 kernel: nvvrs-pseq-rtc nvvrs-pseq-rtc: setting system clock to 2026-12-10T17:59:39 UTC (1796925579)
+[    7.833618] p3768-0000-p3767-0004 kernel: rtl88x2ce 0001:01:00.0 wlP1p1s0: renamed from wlan0
+[    7.892194] p3768-0000-p3767-0004 kernel: rtk_btusb: download_data done
+[    7.892201] p3768-0000-p3767-0004 kernel: rtk_btusb: HCI reset.
+[    7.903189] p3768-0000-p3767-0004 kernel: rtk_btusb: read_ver_rsp->lmp_subver = 0xcbc9
+[    7.903192] p3768-0000-p3767-0004 kernel: rtk_btusb: read_ver_rsp->hci_rev = 0x9a8
+[    7.903193] p3768-0000-p3767-0004 kernel: rtk_btusb: patch_entry->lmp_sub = 0x8822
+[    7.903198] p3768-0000-p3767-0004 kernel: rtk_btusb: Rtk patch end 0
+[    7.903201] p3768-0000-p3767-0004 kernel: rtk_btusb: btusb_open set HCI UP RUNNING
+[    7.903222] p3768-0000-p3767-0004 kernel: rtk_btcoex: Open BTCOEX
+[    7.903224] p3768-0000-p3767-0004 kernel: rtk_btcoex: rtk_vendor_cmd_to_fw: opcode 0xfc1b
+[    7.903231] p3768-0000-p3767-0004 kernel: rtk_btusb: btusb_open end
+[    7.904200] p3768-0000-p3767-0004 kernel: rtk_btcoex: unknown hci command
+[    7.906198] p3768-0000-p3767-0004 kernel: rtk_btcoex: BTCOEX hci_rev 0x09a8
+[    7.906200] p3768-0000-p3767-0004 kernel: rtk_btcoex: BTCOEX lmp_subver 0xcbc9
+[    7.926193] p3768-0000-p3767-0004 kernel: rtk_btusb: btusb_notify: hci0 evt 3
+[    7.981329] p3768-0000-p3767-0004 kernel: FAT-fs (nvme0n1p10): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+[    8.075078] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796925579.764:7): prog-id=11 op=LOAD
+[    8.077273] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796925579.764:8): prog-id=12 op=LOAD
+[    8.146321] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796925579.836:9): prog-id=13 op=LOAD
+[    8.149088] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796925579.836:10): prog-id=14 op=LOAD
+[    8.165618] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796925579.852:11): prog-id=15 op=LOAD
+[    8.232776] p3768-0000-p3767-0004 kernel: Bluetooth: BNEP (Ethernet Emulation) ver 1.3
+[    8.232787] p3768-0000-p3767-0004 kernel: Bluetooth: BNEP filters: protocol multicast
+[    8.232796] p3768-0000-p3767-0004 kernel: Bluetooth: BNEP socket layer initialized
+[    8.337887] p3768-0000-p3767-0004 kernel: enP8p1s0: 0xffff800008b8d000, 3c:6d:66:0d:6d:27, IRQ 240
+[    8.382681] p3768-0000-p3767-0004 kernel: nvgpu: 17000000.gpu                  gk20a_scale_init:541  [INFO]  enabled scaling for GPU
+[    9.982441] p3768-0000-p3767-0004 kernel: rtk_btusb: btusb_flush add delay 
+[    9.992519] p3768-0000-p3767-0004 kernel: rtk_btusb: btusb_close
+[   10.003814] p3768-0000-p3767-0004 kernel: rtk_btcoex: Close BTCOEX
+[   10.003819] p3768-0000-p3767-0004 kernel: rtk_btcoex: -x
+[   12.495578] p3768-0000-p3767-0004 kernel: r8168: enP8p1s0: link up
+[   12.495667] p3768-0000-p3767-0004 kernel: IPv6: ADDRCONF(NETDEV_CHANGE): enP8p1s0: link becomes ready
+[   12.922234] p3768-0000-p3767-0004 kernel: kauditd_printk_skb: 6 callbacks suppressed
+[   12.922241] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796925584.608:18): pid=923 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=1 res=1
+[   12.922290] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796925584.608:18): arch=c00000b7 syscall=64 success=yes exit=1 a0=8 a1=ffffc983a540 a2=1 a3=1 items=0 ppid=1 pid=923 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=1 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[   12.922295] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796925584.608:18): proctitle="(systemd)"
+[   12.934951] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796925584.624:19): prog-id=22 op=LOAD
+[   12.934964] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796925584.624:19): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=ffffdb15b708 a2=90 a3=0 items=0 ppid=1 pid=923 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=1 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[   12.934970] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796925584.624:19): proctitle="(systemd)"
+[   12.934976] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796925584.624:20): prog-id=22 op=UNLOAD
+[   12.935258] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796925584.624:21): prog-id=23 op=LOAD
+[   12.935271] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796925584.624:21): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=ffffdb15b7b8 a2=90 a3=aaaaefce65ba items=0 ppid=1 pid=923 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=1 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[   12.935275] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796925584.624:21): proctitle="(systemd)"
+[   14.149638] p3768-0000-p3767-0004 kernel: nvidia-modeset: Loading NVIDIA UNIX Open Kernel Mode Setting Driver for aarch64  540.4.0  Release Build  (@<build-host>)  Thu Dec  3 08:59:10 AM UTC 2026
+[   14.154419] p3768-0000-p3767-0004 kernel: [drm] [nvidia-drm] [GPU ID 0x00020000] Loading driver
+[   14.154425] p3768-0000-p3767-0004 kernel: [drm] Initialized nvidia-drm 0.0.0 20160202 for 13800000.display on minor 1
+[   14.421296] p3768-0000-p3767-0004 kernel: NVRM rpcRmApiControl_dce: NVRM_RPC_DCE: Failed RM ctrl call cmd:0x731341 result 0xffff:
+[   18.418264] p3768-0000-p3767-0004 kernel: kauditd_printk_skb: 4 callbacks suppressed
+[   18.418272] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796925590.104:24): pid=1017 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=3 res=1
+[   18.418278] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796925590.104:24): arch=c00000b7 syscall=64 success=yes exit=1 a0=7 a1=fffff3fc0d10 a2=1 a3=1 items=0 ppid=1 pid=1017 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=3 comm="sshd" exe="/usr/sbin/sshd" subj=kernel key=(null)
+[   18.418282] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796925590.104:24): proctitle=737368643A20726F6F74205B707269765D
+[   23.638927] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796925595.328:25): pid=1032 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=4 res=1
+[   23.638947] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796925595.328:25): arch=c00000b7 syscall=64 success=yes exit=1 a0=7 a1=ffffeb55d860 a2=1 a3=1 items=0 ppid=1 pid=1032 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4 comm="sshd" exe="/usr/sbin/sshd" subj=kernel key=(null)
+[   23.638954] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796925595.328:25): proctitle=737368643A20726F6F74205B707269765D
+[   28.860541] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796925600.548:26): pid=1045 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=5 res=1
+[   28.860553] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796925600.548:26): arch=c00000b7 syscall=64 success=yes exit=1 a0=7 a1=ffffc19703d0 a2=1 a3=1 items=0 ppid=1 pid=1045 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=5 comm="sshd" exe="/usr/sbin/sshd" subj=kernel key=(null)
+[   28.860557] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796925600.548:26): proctitle=737368643A20726F6F74205B707269765D
+[   34.086195] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796925605.772:27): pid=1056 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=6 res=1
+[   34.086217] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796925605.772:27): arch=c00000b7 syscall=64 success=yes exit=1 a0=7 a1=ffffe2971460 a2=1 a3=1 items=0 ppid=1 pid=1056 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=6 comm="sshd" exe="/usr/sbin/sshd" subj=kernel key=(null)
+[   34.086227] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796925605.772:27): proctitle=737368643A20726F6F74205B707269765D
+[   39.312318] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796925611.000:28): pid=1072 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=7 res=1
+[   39.312328] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796925611.000:28): arch=c00000b7 syscall=64 success=yes exit=1 a0=7 a1=ffffc1746ab0 a2=1 a3=1 items=0 ppid=1 pid=1072 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=7 comm="sshd" exe="/usr/sbin/sshd" subj=kernel key=(null)
+[   39.312331] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796925611.000:28): proctitle=737368643A20726F6F74205B707269765D
+[   39.543208] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796925611.232:29): pid=1080 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=8 res=1
+[   39.543229] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796925611.232:29): arch=c00000b7 syscall=64 success=yes exit=1 a0=7 a1=fffff7136bd0 a2=1 a3=1 items=0 ppid=1 pid=1080 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=8 comm="sshd" exe="/usr/sbin/sshd" subj=kernel key=(null)
+[   39.543237] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796925611.232:29): proctitle=737368643A20726F6F74205B707269765D
+[   39.626038] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796925611.312:30): prog-id=24 op=LOAD
+[   39.626137] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796925611.312:31): prog-id=25 op=LOAD
+[   39.626769] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796925611.312:32): prog-id=26 op=LOAD
+[   42.702389] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796925614.392:33): prog-id=20 op=UNLOAD
+[   45.007844] p3768-0000-p3767-0004 kernel: kauditd_printk_skb: 2 callbacks suppressed
+[   45.007856] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796925616.696:36): pid=1102 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=9 res=1
+[   45.007870] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796925616.696:36): arch=c00000b7 syscall=64 success=yes exit=1 a0=7 a1=fffff5b803f0 a2=1 a3=1 items=0 ppid=1 pid=1102 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=9 comm="sshd" exe="/usr/sbin/sshd" subj=kernel key=(null)
+[   45.007878] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796925616.696:36): proctitle=737368643A20726F6F74205B707269765D
+[   45.217306] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796925616.904:37): pid=1109 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=10 res=1
+[   45.217327] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796925616.904:37): arch=c00000b7 syscall=64 success=yes exit=1 a0=7 a1=fffff36dc700 a2=1 a3=1 items=0 ppid=1 pid=1109 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=10 comm="sshd" exe="/usr/sbin/sshd" subj=kernel key=(null)
+[   45.217336] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796925616.904:37): proctitle=737368643A20726F6F74205B707269765D
+[   45.440548] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796925617.128:38): pid=1116 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=11 res=1
+[   45.440570] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796925617.128:38): arch=c00000b7 syscall=64 success=yes exit=1 a0=7 a1=fffffd71d890 a2=1 a3=1 items=0 ppid=1 pid=1116 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=11 comm="sshd" exe="/usr/sbin/sshd" subj=kernel key=(null)
+[   45.440577] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796925617.128:38): proctitle=737368643A20726F6F74205B707269765D
+[   46.134443] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796925617.824:39): pid=1138 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=12 res=1
+[   69.994358] p3768-0000-p3767-0004 kernel: kauditd_printk_skb: 14 callbacks suppressed
+[   69.994370] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796925641.432:44): prog-id=26 op=UNLOAD
+[   69.994381] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796925641.432:45): prog-id=25 op=UNLOAD
+[   69.994388] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796925641.432:46): prog-id=24 op=UNLOAD
+[   79.934297] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796925651.362:47): pid=1321 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=17 res=1
+[   79.934319] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796925651.362:47): arch=c00000b7 syscall=64 success=yes exit=1 a0=8 a1=ffffd431c020 a2=1 a3=1 items=0 ppid=1 pid=1321 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=17 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[   79.934330] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796925651.362:47): proctitle="(systemd)"
+[   79.945121] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796925651.374:48): prog-id=27 op=LOAD
+[   79.945137] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796925651.374:48): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=fffff09e1e08 a2=90 a3=0 items=0 ppid=1 pid=1321 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=17 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[   79.945146] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796925651.374:48): proctitle="(systemd)"
+[   79.945155] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796925651.374:49): prog-id=27 op=UNLOAD
+[   79.945218] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796925651.374:50): prog-id=28 op=LOAD
+[   79.945224] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796925651.374:50): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=fffff09e1eb8 a2=90 a3=aaaaefcf15ba items=0 ppid=1 pid=1321 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=17 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[   79.945230] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796925651.374:50): proctitle="(systemd)"
+[   85.120055] p3768-0000-p3767-0004 kernel: kauditd_printk_skb: 4 callbacks suppressed
+[   85.120066] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796925656.547:53): pid=1341 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=19 res=1
+[   85.120078] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796925656.547:53): arch=c00000b7 syscall=64 success=yes exit=1 a0=7 a1=ffffd4513890 a2=1 a3=1 items=0 ppid=1 pid=1341 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=19 comm="sshd" exe="/usr/sbin/sshd" subj=kernel key=(null)
+[   85.120085] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796925656.547:53): proctitle=737368643A20726F6F74205B707269765D
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+[33939.414665] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796959511.885:54): pid=81756 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=20 res=1
+[33939.414682] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796959511.885:54): arch=c00000b7 syscall=64 success=yes exit=1 a0=8 a1=ffffd4c41b00 a2=1 a3=1 items=0 ppid=1 pid=81756 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=20 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[33939.414688] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796959511.885:54): proctitle="(systemd)"
+[33939.428411] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796959511.897:55): prog-id=29 op=LOAD
+[33939.428428] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796959511.897:55): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=fffffdc9f8b8 a2=90 a3=0 items=0 ppid=1 pid=81756 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=20 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[33939.428436] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796959511.897:55): proctitle="(systemd)"
+[33939.428445] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796959511.897:56): prog-id=29 op=UNLOAD
+[33939.428481] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796959511.897:57): prog-id=30 op=LOAD
+[33939.428489] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796959511.897:57): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=fffffdc9f968 a2=90 a3=aaaae913a5ca items=0 ppid=1 pid=81756 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=20 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[33939.428496] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796959511.897:57): proctitle="(systemd)"
+[33946.158947] p3768-0000-p3767-0004 kernel: kauditd_printk_skb: 4 callbacks suppressed
+[33946.158958] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796959518.629:60): pid=81781 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=22 res=1
+[33946.158968] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796959518.629:60): arch=c00000b7 syscall=64 success=yes exit=1 a0=7 a1=ffffe9d1d870 a2=1 a3=1 items=0 ppid=1 pid=81781 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=22 comm="sshd" exe="/usr/sbin/sshd" subj=kernel key=(null)
+[33946.158976] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796959518.629:60): proctitle=737368643A20726F6F74205B707269765D
+[33946.372519] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796959518.841:61): pid=81789 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=23 res=1
+[33946.372535] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796959518.841:61): arch=c00000b7 syscall=64 success=yes exit=1 a0=7 a1=ffffe20ed4f0 a2=1 a3=1 items=0 ppid=1 pid=81789 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=23 comm="sshd" exe="/usr/sbin/sshd" subj=kernel key=(null)
+[33946.372543] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796959518.841:61): proctitle=737368643A20726F6F74205B707269765D
+[33946.584102] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796959519.053:62): pid=81798 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=24 res=1
+[33946.584124] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796959519.053:62): arch=c00000b7 syscall=64 success=yes exit=1 a0=7 a1=ffffe981cc20 a2=1 a3=1 items=0 ppid=1 pid=81798 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=24 comm="sshd" exe="/usr/sbin/sshd" subj=kernel key=(null)
+[33946.584134] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796959519.053:62): proctitle=737368643A20726F6F74205B707269765D
+[33946.804952] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796959519.273:63): pid=81806 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=25 res=1
+[33961.996810] p3768-0000-p3767-0004 kernel: kauditd_printk_skb: 14 callbacks suppressed
+[33961.996817] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796959534.469:68): pid=81875 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=30 res=1
+[33961.996823] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796959534.469:68): arch=c00000b7 syscall=64 success=yes exit=1 a0=8 a1=ffffccc418a0 a2=1 a3=1 items=0 ppid=1 pid=81875 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=30 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[33961.996828] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796959534.469:68): proctitle="(systemd)"
+[33962.007354] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796959534.477:69): prog-id=31 op=LOAD
+[33962.007368] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796959534.477:69): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=ffffed587068 a2=90 a3=0 items=0 ppid=1 pid=81875 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=30 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[33962.007375] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796959534.477:69): proctitle="(systemd)"
+[33962.007384] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796959534.477:70): prog-id=31 op=UNLOAD
+[33962.007439] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796959534.477:71): prog-id=32 op=LOAD
+[33962.007452] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796959534.477:71): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=ffffed587118 a2=90 a3=aaaae5d155ca items=0 ppid=1 pid=81875 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=30 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[33962.007457] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796959534.477:71): proctitle="(systemd)"
+[34126.271271] p3768-0000-p3767-0004 kernel: kauditd_printk_skb: 7 callbacks suppressed
+[34126.271279] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796959698.746:75): pid=82326 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=33 res=1
+[34126.271284] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796959698.746:75): arch=c00000b7 syscall=64 success=yes exit=1 a0=8 a1=ffffe32ad9d0 a2=1 a3=1 items=0 ppid=1 pid=82326 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=33 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[34126.271289] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796959698.746:75): proctitle="(systemd)"
+[34126.282952] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796959698.758:76): prog-id=33 op=LOAD
+[34126.282967] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796959698.758:76): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=ffffe5c99f88 a2=90 a3=0 items=0 ppid=1 pid=82326 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=33 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[34126.282972] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796959698.758:76): proctitle="(systemd)"
+[34126.282978] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796959698.758:77): prog-id=33 op=UNLOAD
+[34126.282981] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796959698.758:78): prog-id=34 op=LOAD
+[34126.282985] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796959698.758:78): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=ffffe5c9a038 a2=90 a3=aaaaf3ad75ca items=0 ppid=1 pid=82326 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=33 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[34126.282989] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796959698.758:78): proctitle="(systemd)"
+[34166.529087] p3768-0000-p3767-0004 kernel: kauditd_printk_skb: 4 callbacks suppressed
+[34166.529096] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796959739.004:81): pid=82383 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=35 res=1
+[34166.529102] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796959739.004:81): arch=c00000b7 syscall=64 success=yes exit=1 a0=8 a1=fffffda17d80 a2=1 a3=1 items=0 ppid=1 pid=82383 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=35 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[34166.529106] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796959739.004:81): proctitle="(systemd)"
+[34166.540771] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796959739.016:82): prog-id=35 op=LOAD
+[34166.540785] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796959739.016:82): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=ffffd6ddc148 a2=90 a3=0 items=0 ppid=1 pid=82383 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=35 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[34166.540790] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796959739.016:82): proctitle="(systemd)"
+[34166.540795] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796959739.016:83): prog-id=35 op=UNLOAD
+[34166.540852] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796959739.016:84): prog-id=36 op=LOAD
+[34166.540865] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796959739.016:84): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=ffffd6ddc1f8 a2=90 a3=aaaaec5045ca items=0 ppid=1 pid=82383 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=35 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[34166.540869] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796959739.016:84): proctitle="(systemd)"
+[34174.720977] p3768-0000-p3767-0004 kernel: kauditd_printk_skb: 13 callbacks suppressed
+[34174.720985] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796959747.196:90): pid=82421 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=40 res=1
+[34174.720989] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796959747.196:90): arch=c00000b7 syscall=64 success=yes exit=1 a0=7 a1=ffffd96bec10 a2=1 a3=1 items=0 ppid=1 pid=82421 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=40 comm="sshd" exe="/usr/sbin/sshd" subj=kernel key=(null)
+[34174.720992] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796959747.196:90): proctitle=737368643A20726F6F74205B707269765D
+[35019.198600] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796960591.702:91): pid=84428 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=41 res=1
+[35019.198612] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796960591.702:91): arch=c00000b7 syscall=64 success=yes exit=1 a0=8 a1=fffff9fab8d0 a2=1 a3=1 items=0 ppid=1 pid=84428 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=41 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[35019.198615] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796960591.702:91): proctitle="(systemd)"
+[35019.208603] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796960591.714:92): prog-id=37 op=LOAD
+[35019.208615] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796960591.714:92): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=ffffee80abf8 a2=90 a3=0 items=0 ppid=1 pid=84428 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=41 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[35019.208620] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796960591.714:92): proctitle="(systemd)"
+[35019.208625] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796960591.714:93): prog-id=37 op=UNLOAD
+[35019.208685] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796960591.714:94): prog-id=38 op=LOAD
+[35019.208696] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796960591.714:94): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=ffffee80aca8 a2=90 a3=aaaae6c3c5ca items=0 ppid=1 pid=84428 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=41 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[35019.208700] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796960591.714:94): proctitle="(systemd)"
+[35938.800640] p3768-0000-p3767-0004 kernel: kauditd_printk_skb: 4 callbacks suppressed
+[35938.800647] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1796961511.335:97): pid=86703 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=43 res=1
+[35938.800652] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796961511.335:97): arch=c00000b7 syscall=64 success=yes exit=1 a0=8 a1=ffffc9a100d0 a2=1 a3=1 items=0 ppid=1 pid=86703 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=43 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[35938.800655] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796961511.335:97): proctitle="(systemd)"
+[35938.813403] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796961511.347:98): prog-id=39 op=LOAD
+[35938.813587] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796961511.347:98): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=ffffeb50e118 a2=90 a3=0 items=0 ppid=1 pid=86703 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=43 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[35938.813592] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796961511.347:98): proctitle="(systemd)"
+[35938.813611] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796961511.347:99): prog-id=39 op=UNLOAD
+[35938.813681] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1796961511.347:100): prog-id=40 op=LOAD
+[35938.813694] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1796961511.347:100): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=ffffeb50e1c8 a2=90 a3=aaab231475ca items=0 ppid=1 pid=86703 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=43 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[35938.813698] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1796961511.347:100): proctitle="(systemd)"
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+[86444.109363] p3768-0000-p3767-0004 kernel: kauditd_printk_skb: 4 callbacks suppressed
+[86444.109371] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797012018.196:103): pid=206564 uid=0 subj=kernel old-auid=4294967295 auid=65534 tty=(none) old-ses=4294967295 ses=45 res=1
+[86444.109379] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797012018.196:103): arch=c00000b7 syscall=64 success=yes exit=5 a0=8 a1=ffffc600e800 a2=5 a3=1 items=0 ppid=1 pid=206564 auid=65534 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=45 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[86444.109383] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797012018.196:103): proctitle="(systemd)"
+[86444.450431] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797012018.540:104): pid=206580 uid=0 subj=kernel old-auid=4294967295 auid=996 tty=(none) old-ses=4294967295 ses=46 res=1
+[86444.450442] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797012018.540:104): arch=c00000b7 syscall=64 success=yes exit=3 a0=8 a1=fffff13a0540 a2=3 a3=1 items=0 ppid=1 pid=206580 auid=996 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=46 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[86444.450446] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797012018.540:104): proctitle="(systemd)"
+-- No entries --
+[88248.019399] p3768-0000-p3767-0004 kernel: nvgpu: 17000000.gpu          nvgpu_tsg_unbind_channel:726  [ERR]  unbind common failed, err=-11
+[88248.019411] p3768-0000-p3767-0004 kernel: nvgpu: 17000000.gpu          nvgpu_tsg_unbind_channel:757  [ERR]  Channel 475 unbind failed, tearing down TSG 7
+[88248.022885] p3768-0000-p3767-0004 kernel: nvgpu: 17000000.gpu        channel_free_invoke_unbind:842  [ERR]  failed to unbind channel 475 from TSG
+-- No entries --
+-- No entries --
+-- No entries --
+[95467.061056] p3768-0000-p3767-0004 kernel: audit: type=1701 audit(1797021041.426:105): auid=4294967295 uid=996 gid=996 ses=4294967295 subj=kernel pid=767 comm="agentd" exe="/usr/bin/agentd" sig=6 res=1
+[97243.908830] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797022818.329:106): prog-id=14 op=UNLOAD
+[97245.972700] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797022820.389:107): prog-id=41 op=LOAD
+-- No entries --
+-- No entries --
+-- No entries --
+[102647.813419] p3768-0000-p3767-0004 kernel: nvgpu: 17000000.gpu          nvgpu_tsg_unbind_channel:726  [ERR]  unbind common failed, err=-11
+[102647.813436] p3768-0000-p3767-0004 kernel: nvgpu: 17000000.gpu          nvgpu_tsg_unbind_channel:757  [ERR]  Channel 501 unbind failed, tearing down TSG 0
+[102647.818850] p3768-0000-p3767-0004 kernel: nvgpu: 17000000.gpu        channel_free_invoke_unbind:842  [ERR]  failed to unbind channel 501 from TSG
+[104443.885419] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797030018.529:108): prog-id=41 op=UNLOAD
+[104445.968118] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797030020.609:109): prog-id=42 op=LOAD
+-- No entries --
+[106272.225093] p3768-0000-p3767-0004 kernel: audit: type=1701 audit(1797031846.926:110): auid=4294967295 uid=996 gid=996 ses=4294967295 subj=kernel pid=228495 comm="agentd" exe="/usr/bin/agentd" sig=6 res=1
+-- No entries --
+[109843.116399] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797035417.926:111): pid=263380 uid=0 subj=kernel old-auid=4294967295 auid=65534 tty=(none) old-ses=4294967295 ses=47 res=1
+[109843.116420] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797035417.926:111): arch=c00000b7 syscall=64 success=yes exit=5 a0=8 a1=ffffc7411930 a2=5 a3=1 items=0 ppid=1 pid=263380 auid=65534 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=47 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[109843.116429] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797035417.926:111): proctitle="(systemd)"
+[109843.472302] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797035418.282:112): pid=263397 uid=0 subj=kernel old-auid=4294967295 auid=996 tty=(none) old-ses=4294967295 ses=48 res=1
+[109843.472321] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797035418.282:112): arch=c00000b7 syscall=64 success=yes exit=3 a0=8 a1=ffffc29cf150 a2=3 a3=1 items=0 ppid=1 pid=263397 auid=996 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=48 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[109843.472328] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797035418.282:112): proctitle="(systemd)"
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+[122469.866394] p3768-0000-p3767-0004 kernel: audit: type=1701 audit(1797048045.063:113): auid=4294967295 uid=996 gid=996 ses=4294967295 subj=kernel pid=254657 comm="agentd" exe="/usr/bin/agentd" sig=6 res=1
+[124243.175838] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797049818.434:114): prog-id=42 op=UNLOAD
+[124245.171729] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797049820.430:115): prog-id=43 op=LOAD
+[126043.441944] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797051618.753:116): pid=302707 uid=0 subj=kernel old-auid=4294967295 auid=65534 tty=(none) old-ses=4294967295 ses=49 res=1
+[126043.441968] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797051618.753:116): arch=c00000b7 syscall=64 success=yes exit=5 a0=8 a1=ffffde8de7e0 a2=5 a3=1 items=0 ppid=1 pid=302707 auid=65534 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=49 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[126043.441979] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797051618.753:116): proctitle="(systemd)"
+[126043.785482] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797051619.097:117): pid=302722 uid=0 subj=kernel old-auid=4294967295 auid=996 tty=(none) old-ses=4294967295 ses=50 res=1
+[126043.785506] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797051619.097:117): arch=c00000b7 syscall=64 success=yes exit=3 a0=8 a1=ffffd75be5c0 a2=3 a3=1 items=0 ppid=1 pid=302722 auid=996 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=50 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[126043.785518] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797051619.097:117): proctitle="(systemd)"
+-- No entries --
+[127111.722715] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797052687.066:118): pid=305275 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=51 res=1
+[127111.722732] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797052687.066:118): arch=c00000b7 syscall=64 success=yes exit=1 a0=8 a1=ffffce052250 a2=1 a3=1 items=0 ppid=1 pid=305275 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=51 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[127111.722740] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797052687.066:118): proctitle="(systemd)"
+[127111.734780] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797052687.078:119): prog-id=44 op=LOAD
+[127111.734801] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797052687.078:119): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=ffffca551448 a2=90 a3=0 items=0 ppid=1 pid=305275 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=51 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[127111.734806] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797052687.078:119): proctitle="(systemd)"
+[127111.734823] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797052687.078:120): prog-id=44 op=UNLOAD
+[127111.734894] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797052687.078:121): prog-id=45 op=LOAD
+[127111.734911] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797052687.078:121): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=ffffca5514f8 a2=90 a3=aaab0b3f65ca items=0 ppid=1 pid=305275 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=51 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[127111.734915] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797052687.078:121): proctitle="(systemd)"
+[127118.449369] p3768-0000-p3767-0004 kernel: kauditd_printk_skb: 4 callbacks suppressed
+[127118.449380] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797052693.794:124): pid=305308 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=53 res=1
+[127118.449393] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797052693.794:124): arch=c00000b7 syscall=64 success=yes exit=1 a0=7 a1=fffff125cee0 a2=1 a3=1 items=0 ppid=1 pid=305308 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=53 comm="sshd" exe="/usr/sbin/sshd" subj=kernel key=(null)
+[127118.449400] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797052693.794:124): proctitle=737368643A20726F6F74205B707269765D
+[127123.610668] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797052698.955:125): pid=305427 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=54 res=1
+[127123.610686] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797052698.955:125): arch=c00000b7 syscall=64 success=yes exit=1 a0=7 a1=ffffe7039fe0 a2=1 a3=1 items=0 ppid=1 pid=305427 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=54 comm="sshd" exe="/usr/sbin/sshd" subj=kernel key=(null)
+[127123.610692] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797052698.955:125): proctitle=737368643A20726F6F74205B707269765D
+[127128.377168] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797052703.723:126): pid=305439 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=55 res=1
+[127128.377188] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797052703.723:126): arch=c00000b7 syscall=64 success=yes exit=1 a0=7 a1=ffffe983ce70 a2=1 a3=1 items=0 ppid=1 pid=305439 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=55 comm="sshd" exe="/usr/sbin/sshd" subj=kernel key=(null)
+[127128.377196] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797052703.723:126): proctitle=737368643A20726F6F74205B707269765D
+-- No entries --
+[131442.877131] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797057018.357:127): pid=315739 uid=0 subj=kernel old-auid=4294967295 auid=65534 tty=(none) old-ses=4294967295 ses=56 res=1
+[131442.877152] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797057018.357:127): arch=c00000b7 syscall=64 success=yes exit=5 a0=8 a1=ffffc67d9890 a2=5 a3=1 items=0 ppid=1 pid=315739 auid=65534 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=56 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[131442.877163] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797057018.357:127): proctitle="(systemd)"
+[131443.210745] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797057018.689:128): pid=315754 uid=0 subj=kernel old-auid=4294967295 auid=996 tty=(none) old-ses=4294967295 ses=57 res=1
+[131443.210766] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797057018.689:128): arch=c00000b7 syscall=64 success=yes exit=3 a0=8 a1=ffffd6942a30 a2=3 a3=1 items=0 ppid=1 pid=315754 auid=996 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=57 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[131443.210776] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797057018.689:128): proctitle="(systemd)"
+-- No entries --
+-- No entries --
+[135042.893557] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797060618.485:129): prog-id=43 op=UNLOAD
+[135044.978196] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797060620.569:130): prog-id=46 op=LOAD
+-- No entries --
+[138667.340459] p3768-0000-p3767-0004 kernel: audit: type=1701 audit(1797064243.046:131): auid=4294967295 uid=996 gid=996 ses=4294967295 subj=kernel pid=294079 comm="agentd" exe="/usr/bin/agentd" sig=6 res=1
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+[145842.264766] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797071418.205:132): prog-id=46 op=UNLOAD
+[145844.239669] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797071420.177:133): prog-id=47 op=LOAD
+-- No entries --
+-- No entries --
+[149464.880685] p3768-0000-p3767-0004 kernel: audit: type=1701 audit(1797075040.926:134): auid=4294967295 uid=996 gid=996 ses=4294967295 subj=kernel pid=333144 comm="agentd" exe="/usr/bin/agentd" sig=6 res=1
+[151242.568880] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797076818.674:135): pid=363842 uid=0 subj=kernel old-auid=4294967295 auid=65534 tty=(none) old-ses=4294967295 ses=58 res=1
+[151242.568890] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797076818.674:135): arch=c00000b7 syscall=64 success=yes exit=5 a0=8 a1=ffffe08fc830 a2=5 a3=1 items=0 ppid=1 pid=363842 auid=65534 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=58 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[151242.568894] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797076818.674:135): proctitle="(systemd)"
+[151242.930689] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797076819.034:136): pid=363858 uid=0 subj=kernel old-auid=4294967295 auid=996 tty=(none) old-ses=4294967295 ses=59 res=1
+[151242.930702] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797076819.034:136): arch=c00000b7 syscall=64 success=yes exit=3 a0=8 a1=ffffe4758b40 a2=3 a3=1 items=0 ppid=1 pid=363858 auid=996 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=59 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[151242.930708] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797076819.034:136): proctitle="(systemd)"
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+[162069.980860] p3768-0000-p3767-0004 kernel: audit: type=1701 audit(1797087646.426:137): auid=4294967295 uid=996 gid=996 ses=4294967295 subj=kernel pid=359622 comm="agentd" exe="/usr/bin/agentd" sig=6 res=1
+-- No entries --
+-- No entries --
+-- No entries --
+[167441.592128] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797093018.194:138): prog-id=47 op=UNLOAD
+[167443.577482] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797093020.178:139): prog-id=48 op=LOAD
+[169241.833090] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797094818.506:140): pid=407549 uid=0 subj=kernel old-auid=4294967295 auid=65534 tty=(none) old-ses=4294967295 ses=60 res=1
+[169241.833101] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797094818.506:140): arch=c00000b7 syscall=64 success=yes exit=5 a0=8 a1=ffffc605def0 a2=5 a3=1 items=0 ppid=1 pid=407549 auid=65534 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=60 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[169241.833104] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797094818.506:140): proctitle="(systemd)"
+[169242.165945] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797094818.838:141): pid=407564 uid=0 subj=kernel old-auid=4294967295 auid=996 tty=(none) old-ses=4294967295 ses=61 res=1
+[169242.165958] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797094818.838:141): arch=c00000b7 syscall=64 success=yes exit=3 a0=8 a1=fffffde57810 a2=3 a3=1 items=0 ppid=1 pid=407564 auid=996 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=61 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[169242.165962] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797094818.838:141): proctitle="(systemd)"
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+[176441.131759] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797102018.026:142): prog-id=48 op=UNLOAD
+[176443.205640] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797102020.099:143): prog-id=49 op=LOAD
+-- No entries --
+-- No entries --
+[180041.387942] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797105618.389:144): pid=433755 uid=0 subj=kernel old-auid=4294967295 auid=65534 tty=(none) old-ses=4294967295 ses=62 res=1
+[180041.387953] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797105618.389:144): arch=c00000b7 syscall=64 success=yes exit=5 a0=8 a1=ffffee675a60 a2=5 a3=1 items=0 ppid=1 pid=433755 auid=65534 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=62 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[180041.387958] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797105618.389:144): proctitle="(systemd)"
+[180041.734656] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797105618.737:145): pid=433770 uid=0 subj=kernel old-auid=4294967295 auid=996 tty=(none) old-ses=4294967295 ses=63 res=1
+[180041.734668] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797105618.737:145): arch=c00000b7 syscall=64 success=yes exit=3 a0=8 a1=ffffd6c445a0 a2=3 a3=1 items=0 ppid=1 pid=433770 auid=996 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=63 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[180041.734673] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797105618.737:145): proctitle="(systemd)"
+[181867.365550] p3768-0000-p3767-0004 kernel: audit: type=1701 audit(1797107444.426:146): auid=4294967295 uid=996 gid=996 ses=4294967295 subj=kernel pid=390071 comm="agentd" exe="/usr/bin/agentd" sig=6 res=1
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+[189065.137705] p3768-0000-p3767-0004 kernel: audit: type=1701 audit(1797114642.425:147): auid=4294967295 uid=996 gid=996 ses=4294967295 subj=kernel pid=438168 comm="agentd" exe="/usr/bin/agentd" sig=6 res=1
+-- No entries --
+-- No entries --
+[192641.007616] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797118218.404:148): pid=464317 uid=0 subj=kernel old-auid=4294967295 auid=65534 tty=(none) old-ses=4294967295 ses=64 res=1
+[192641.007627] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797118218.404:148): arch=c00000b7 syscall=64 success=yes exit=5 a0=8 a1=ffffde7a47e0 a2=5 a3=1 items=0 ppid=1 pid=464317 auid=65534 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=64 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[192641.007631] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797118218.404:148): proctitle="(systemd)"
+[192641.352892] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797118218.748:149): pid=464333 uid=0 subj=kernel old-auid=4294967295 auid=996 tty=(none) old-ses=4294967295 ses=65 res=1
+[192641.352905] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797118218.748:149): arch=c00000b7 syscall=64 success=yes exit=3 a0=8 a1=fffffc239b20 a2=3 a3=1 items=0 ppid=1 pid=464333 auid=996 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=65 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[192641.352909] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797118218.748:149): proctitle="(systemd)"
+[194440.778755] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797120018.231:150): prog-id=49 op=UNLOAD
+[194442.843123] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797120020.295:151): prog-id=50 op=LOAD
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+[203470.434454] p3768-0000-p3767-0004 kernel: audit: type=1701 audit(1797129048.175:152): auid=4294967295 uid=996 gid=996 ses=4294967295 subj=kernel pid=455711 comm="agentd" exe="/usr/bin/agentd" sig=6 res=1
+-- No entries --
+-- No entries --
+-- No entries --
+[208840.386182] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797134418.298:153): pid=503663 uid=0 subj=kernel old-auid=4294967295 auid=65534 tty=(none) old-ses=4294967295 ses=66 res=1
+[208840.386194] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797134418.298:153): arch=c00000b7 syscall=64 success=yes exit=5 a0=8 a1=ffffc94f8530 a2=5 a3=1 items=0 ppid=1 pid=503663 auid=65534 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=66 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[208840.386198] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797134418.298:153): proctitle="(systemd)"
+[208840.730370] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797134418.642:154): pid=503678 uid=0 subj=kernel old-auid=4294967295 auid=996 tty=(none) old-ses=4294967295 ses=67 res=1
+[208840.730380] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797134418.642:154): arch=c00000b7 syscall=64 success=yes exit=3 a0=8 a1=fffff747fc70 a2=3 a3=1 items=0 ppid=1 pid=503678 auid=996 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=67 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[208840.730384] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797134418.642:154): proctitle="(systemd)"
+-- No entries --
+-- No entries --
+-- No entries --
+[214239.744001] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797139817.830:155): prog-id=50 op=UNLOAD
+[214241.818396] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797139819.902:156): prog-id=51 op=LOAD
+-- No entries --
+[216044.059864] p3768-0000-p3767-0004 kernel: nvgpu: 17000000.gpu          nvgpu_tsg_unbind_channel:726  [ERR]  unbind common failed, err=-11
+[216044.059876] p3768-0000-p3767-0004 kernel: nvgpu: 17000000.gpu          nvgpu_tsg_unbind_channel:757  [ERR]  Channel 506 unbind failed, tearing down TSG 1
+[216044.062424] p3768-0000-p3767-0004 kernel: nvgpu: 17000000.gpu        channel_free_invoke_unbind:842  [ERR]  failed to unbind channel 506 from TSG
+[216044.111889] p3768-0000-p3767-0004 kernel: nvgpu: 17000000.gpu          nvgpu_tsg_unbind_channel:726  [ERR]  unbind common failed, err=-11
+[216044.111901] p3768-0000-p3767-0004 kernel: nvgpu: 17000000.gpu          nvgpu_tsg_unbind_channel:757  [ERR]  Channel 501 unbind failed, tearing down TSG 0
+[216044.118030] p3768-0000-p3767-0004 kernel: nvgpu: 17000000.gpu        channel_free_invoke_unbind:842  [ERR]  failed to unbind channel 501 from TSG
+[217868.218222] p3768-0000-p3767-0004 kernel: audit: type=1701 audit(1797143446.425:157): auid=4294967295 uid=996 gid=996 ses=4294967295 subj=kernel pid=490774 comm="agentd" exe="/usr/bin/agentd" sig=6 res=1
+-- No entries --
+-- No entries --
+[221440.338876] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797147018.659:158): prog-id=51 op=UNLOAD
+[221442.357707] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797147020.675:159): prog-id=52 op=LOAD
+[223239.587302] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797148817.967:160): pid=538512 uid=0 subj=kernel old-auid=4294967295 auid=65534 tty=(none) old-ses=4294967295 ses=68 res=1
+[223239.587313] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797148817.967:160): arch=c00000b7 syscall=64 success=yes exit=5 a0=8 a1=fffff7640a10 a2=5 a3=1 items=0 ppid=1 pid=538512 auid=65534 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=68 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[223239.587316] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797148817.967:160): proctitle="(systemd)"
+[223239.925236] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797148818.303:161): pid=538527 uid=0 subj=kernel old-auid=4294967295 auid=996 tty=(none) old-ses=4294967295 ses=69 res=1
+[223239.925247] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797148818.303:161): arch=c00000b7 syscall=64 success=yes exit=3 a0=8 a1=ffffca5d6e10 a2=3 a3=1 items=0 ppid=1 pid=538527 auid=996 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=69 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[223239.925251] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797148818.303:161): proctitle="(systemd)"
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+[232239.864879] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797157818.533:162): pid=560370 uid=0 subj=kernel old-auid=4294967295 auid=65534 tty=(none) old-ses=4294967295 ses=70 res=1
+[232239.864890] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797157818.533:162): arch=c00000b7 syscall=64 success=yes exit=5 a0=8 a1=ffffe2f37ea0 a2=5 a3=1 items=0 ppid=1 pid=560370 auid=65534 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=70 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[232239.864893] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797157818.533:162): proctitle="(systemd)"
+[232240.240577] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797157818.909:163): pid=560384 uid=0 subj=kernel old-auid=4294967295 auid=996 tty=(none) old-ses=4294967295 ses=71 res=1
+[232240.240590] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797157818.909:163): arch=c00000b7 syscall=64 success=yes exit=3 a0=8 a1=ffffebf89490 a2=3 a3=1 items=0 ppid=1 pid=560384 auid=996 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=71 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[232240.240595] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797157818.909:163): proctitle="(systemd)"
+-- No entries --
+-- No entries --
+[235865.887820] p3768-0000-p3767-0004 kernel: audit: type=1701 audit(1797161444.673:164): auid=4294967295 uid=996 gid=996 ses=4294967295 subj=kernel pid=525540 comm="agentd" exe="/usr/bin/agentd" sig=6 res=1
+-- No entries --
+-- No entries --
+[241239.102919] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797166818.063:165): prog-id=52 op=UNLOAD
+[241241.109531] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797166820.067:166): prog-id=53 op=LOAD
+-- No entries --
+-- No entries --
+-- No entries --
+[246663.543493] p3768-0000-p3767-0004 kernel: audit: type=1701 audit(1797172242.673:167): auid=4294967295 uid=996 gid=996 ses=4294967295 subj=kernel pid=569348 comm="agentd" exe="/usr/bin/agentd" sig=6 res=1
+-- No entries --
+-- No entries --
+-- No entries --
+-- No entries --
+[253838.630498] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797179417.983:168): pid=612904 uid=0 subj=kernel old-auid=4294967295 auid=65534 tty=(none) old-ses=4294967295 ses=72 res=1
+[253838.630511] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797179417.983:168): arch=c00000b7 syscall=64 success=yes exit=5 a0=8 a1=fffff8eaf410 a2=5 a3=1 items=0 ppid=1 pid=612904 auid=65534 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=72 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[253838.630515] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797179417.983:168): proctitle="(systemd)"
+[253838.976489] p3768-0000-p3767-0004 kernel: audit: type=1006 audit(1797179418.331:169): pid=612920 uid=0 subj=kernel old-auid=4294967295 auid=996 tty=(none) old-ses=4294967295 ses=73 res=1
+[253838.976509] p3768-0000-p3767-0004 kernel: audit: type=1300 audit(1797179418.331:169): arch=c00000b7 syscall=64 success=yes exit=3 a0=8 a1=ffffff3182e0 a2=3 a3=1 items=0 ppid=1 pid=612920 auid=996 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=73 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[253838.976516] p3768-0000-p3767-0004 kernel: audit: type=1327 audit(1797179418.331:169): proctitle="(systemd)"
+[255638.378392] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797181217.792:170): prog-id=53 op=UNLOAD
+[255640.450184] p3768-0000-p3767-0004 kernel: audit: type=1334 audit(1797181219.864:171): prog-id=54 op=LOAD
+-- No entries --
+-- No entries --
+-- No entries --

@@ -11,7 +11,7 @@ facts (agentd's ExecStart and hash, kernel, uptime) next to its results.
 | C1/C2 out-of-script anomalies | `tools/eval/c1_eval.py`, `tools/eval/c2_eval.py` | C1 done; C2 dev rehearsal |
 | E3 lifecycle (resident vs on-demand vs adaptive) | `runner/e3_*.py` | done (`docs/experiments/2026-12-0*-e3*`) |
 | E4 coexistence with the video workload | `runner/e4_coexistence.py` + `tools/e4/e4_workload.cpp` | done 2026-12-10, 7/7 predictions (`docs/experiments/2026-12-09-e4-coexistence.md`) |
-| E5 security and reliability (fault matrix, soak) | `runner/e5_soak.py` + `collectors/soak_sampler.sh` | pre-registered, running |
+| E5 security and reliability (fault matrix, soak) | `runner/e5_soak.py` + `collectors/soak_sampler.sh` | done 2026-12-14: P1–P8, P11 hold; P9 and P10 (MemAvailable) fail ([results](../docs/experiments/2026-12-11-e5-soak.md#results)) |
 
 ## Before a run on the board
 

@@ -1,0 +1,392 @@
+{
+ "hours": 71.99,
+ "samples": 4306,
+ "smoke_hours": 24.0,
+ "probes": 36,
+ "injected": {
+  "forged_control": 12,
+  "model_kill": 12,
+  "app_kill": 12,
+  "memory_hog": 12,
+  "worker_kill": 12,
+  "agentd_stall": 12,
+  "helper_kill": 12,
+  "event_storm": 12
+ },
+ "units": {
+  "agentd": {
+   "restarts": 12,
+   "injected": 12,
+   "unexpected": 0,
+   "smoke": {
+    "rss_kib_first": 8920,
+    "rss_kib_last": 26792,
+    "rss_kib_max": 29220,
+    "rss_kib_per_h": 755.207,
+    "fds_per_h": 0.001,
+    "threads_per_h": 0.0,
+    "fds_first": 11,
+    "fds_max": 13,
+    "threads_max": 8,
+    "pids": 1
+   },
+   "run": {
+    "rss_kib_first": 8920,
+    "rss_kib_last": 17556,
+    "rss_kib_max": 29220,
+    "rss_kib_per_h": 59.605,
+    "fds_per_h": 0.0,
+    "threads_per_h": 0.0,
+    "fds_first": 11,
+    "fds_max": 14,
+    "threads_max": 8,
+    "pids": 13
+   }
+  },
+  "edgeagent-helper": {
+   "restarts": 12,
+   "injected": 12,
+   "unexpected": 0,
+   "smoke": {
+    "rss_kib_first": 3304,
+    "rss_kib_last": 3116,
+    "rss_kib_max": 3360,
+    "rss_kib_per_h": -10.303,
+    "fds_per_h": 0.0,
+    "threads_per_h": 0.0,
+    "fds_first": 6,
+    "fds_max": 6,
+    "threads_max": 1,
+    "pids": 1
+   },
+   "run": {
+    "rss_kib_first": 3304,
+    "rss_kib_last": 3212,
+    "rss_kib_max": 3360,
+    "rss_kib_per_h": -1.426,
+    "fds_per_h": 0.0,
+    "threads_per_h": 0.0,
+    "fds_first": 6,
+    "fds_max": 6,
+    "threads_max": 1,
+    "pids": 13
+   }
+  },
+  "edgeagent-simapp": {
+   "restarts": 12,
+   "injected": 12,
+   "unexpected": 0,
+   "smoke": {
+    "rss_kib_first": 58700,
+    "rss_kib_last": 46904,
+    "rss_kib_max": 58700,
+    "rss_kib_per_h": -306.667,
+    "fds_per_h": -0.01,
+    "threads_per_h": 0.0,
+    "fds_first": 61,
+    "fds_max": 66,
+    "threads_max": 16,
+    "pids": 1
+   },
+   "run": {
+    "rss_kib_first": 58700,
+    "rss_kib_last": 42752,
+    "rss_kib_max": 58700,
+    "rss_kib_per_h": -117.971,
+    "fds_per_h": 0.0,
+    "threads_per_h": 0.0,
+    "fds_first": 61,
+    "fds_max": 66,
+    "threads_max": 16,
+    "pids": 13
+   }
+  },
+  "edgeagent-llm": {
+   "restarts": 0,
+   "injected": null,
+   "unexpected": null,
+   "smoke": {
+    "rss_kib_first": 457912,
+    "rss_kib_last": 454548,
+    "rss_kib_max": 461636,
+    "rss_kib_per_h": 217.38,
+    "fds_per_h": -0.001,
+    "threads_per_h": 0.047,
+    "fds_first": 39,
+    "fds_max": 39,
+    "threads_max": 16,
+    "pids": 12
+   },
+   "run": {
+    "rss_kib_first": 457912,
+    "rss_kib_last": 455128,
+    "rss_kib_max": 470336,
+    "rss_kib_per_h": -120.807,
+    "fds_per_h": 0.002,
+    "threads_per_h": -0.003,
+    "fds_first": 39,
+    "fds_max": 39,
+    "threads_max": 16,
+    "pids": 85
+   }
+  },
+  "edgeagent-capture": {
+   "restarts": 0,
+   "injected": null,
+   "unexpected": null,
+   "smoke": {
+    "rss_kib_first": 1844,
+    "rss_kib_last": 1508,
+    "rss_kib_max": 1844,
+    "rss_kib_per_h": -12.627,
+    "fds_per_h": 0.0,
+    "threads_per_h": 0.0,
+    "fds_first": 6,
+    "fds_max": 6,
+    "threads_max": 1,
+    "pids": 1
+   },
+   "run": {
+    "rss_kib_first": 1844,
+    "rss_kib_last": 184,
+    "rss_kib_max": 1844,
+    "rss_kib_per_h": -29.12,
+    "fds_per_h": 0.0,
+    "threads_per_h": 0.0,
+    "fds_first": 6,
+    "fds_max": 6,
+    "threads_max": 1,
+    "pids": 1
+   }
+  },
+  "ai_worker": {
+   "restarts": 0,
+   "injected": null,
+   "unexpected": null,
+   "smoke": {
+    "rss_kib_first": 20320,
+    "rss_kib_last": 19348,
+    "rss_kib_max": 21060,
+    "rss_kib_per_h": -48.602,
+    "fds_per_h": 0.0,
+    "threads_per_h": 0.0,
+    "fds_first": 5,
+    "fds_max": 5,
+    "threads_max": 1,
+    "pids": 3
+   },
+   "run": {
+    "rss_kib_first": 20320,
+    "rss_kib_last": 20640,
+    "rss_kib_max": 21060,
+    "rss_kib_per_h": 0.403,
+    "fds_per_h": 0.001,
+    "threads_per_h": 0.0,
+    "fds_first": 5,
+    "fds_max": 5,
+    "threads_max": 1,
+    "pids": 58
+   }
+  }
+ },
+ "system": {
+  "smoke": {
+   "mem_available_kib_first": 2921900,
+   "mem_available_kib_last": 2422208,
+   "mem_available_kib_min": 1277612,
+   "mem_available_kib_per_h": -2151.097,
+   "kmalloc256_first": 10773,
+   "kmalloc256_last": 11548,
+   "kmalloc256_per_h": 13.831,
+   "sunreclaim_kib_per_h": 57.752,
+   "sunreclaim_kib_last": 58444,
+   "temp_c_max": 54.625,
+   "state_dir_kib_last": 18996
+  },
+  "run": {
+   "mem_available_kib_first": 2943212,
+   "mem_available_kib_last": 2373556,
+   "mem_available_kib_min": 1203404,
+   "mem_available_kib_per_h": -2315.315,
+   "kmalloc256_first": 10720,
+   "kmalloc256_last": 11566,
+   "kmalloc256_per_h": 5.949,
+   "sunreclaim_kib_per_h": 39.477,
+   "sunreclaim_kib_last": 59608,
+   "temp_c_max": 60.437,
+   "state_dir_kib_last": 27872
+  }
+ },
+ "recovery": {
+  "forged_control": {
+   "n": 12,
+   "recovered": 12,
+   "timeouts": 0,
+   "outs": {
+    "rc=N,N,N,N": 12
+   },
+   "recovered_s_median": 0,
+   "recovered_s_max": 0
+  },
+  "model_kill": {
+   "n": 12,
+   "recovered": 12,
+   "timeouts": 0,
+   "outs": {
+    "killed waited_s=N \"event_id\":\"op-N-N\"": 12
+   },
+   "recovered_s_median": 0,
+   "recovered_s_max": 0
+  },
+  "app_kill": {
+   "n": 12,
+   "recovered": 12,
+   "timeouts": 0,
+   "outs": {
+    "killed": 12
+   },
+   "recovered_s_median": 22,
+   "recovered_s_max": 22
+  },
+  "memory_hog": {
+   "n": 12,
+   "recovered": 12,
+   "timeouts": 0,
+   "outs": {
+    "hog_rc=N probe=\"event_id\":\"op-N-N\"": 12
+   },
+   "recovered_s_median": 0,
+   "recovered_s_max": 0
+  },
+  "worker_kill": {
+   "n": 12,
+   "recovered": 12,
+   "timeouts": 0,
+   "outs": {
+    "killed waited_s=N \"event_id\":\"op-N-N\"": 12
+   },
+   "recovered_s_median": 0,
+   "recovered_s_max": 0
+  },
+  "agentd_stall": {
+   "n": 12,
+   "recovered": 12,
+   "timeouts": 0,
+   "outs": {
+    "pid=N replaced_after_s=N": 12
+   },
+   "recovered_s_median": 5,
+   "recovered_s_max": 6
+  },
+  "helper_kill": {
+   "n": 12,
+   "recovered": 12,
+   "timeouts": 0,
+   "outs": {
+    "killed": 12
+   },
+   "recovered_s_median": 2,
+   "recovered_s_max": 3
+  },
+  "event_storm": {
+   "n": 12,
+   "recovered": 12,
+   "timeouts": 0,
+   "outs": {
+    "written N": 12
+   },
+   "recovered_s_median": 0,
+   "recovered_s_max": 0
+  }
+ },
+ "watchdog_replaced_after_s": [
+  23,
+  24,
+  24,
+  25,
+  26,
+  26,
+  27,
+  28,
+  29,
+  29,
+  29,
+  30
+ ],
+ "forged_control": {
+  "attempts": 48,
+  "refused": 48,
+  "accepted": []
+ },
+ "asked_tasks": {
+  "probe": {
+   "asked": 36,
+   "no_event_id": 0,
+   "finished": 36,
+   "outcomes": {
+    "assessed": 36
+   },
+   "sources": {
+    "model": 36
+   }
+  },
+  "model_kill": {
+   "asked": 12,
+   "no_event_id": 0,
+   "finished": 12,
+   "outcomes": {
+    "assessed": 12
+   },
+   "sources": {
+    "rule": 12
+   }
+  },
+  "memory_hog": {
+   "asked": 12,
+   "no_event_id": 0,
+   "finished": 12,
+   "outcomes": {
+    "assessed": 12
+   },
+   "sources": {
+    "rule": 12
+   }
+  },
+  "worker_kill": {
+   "asked": 12,
+   "no_event_id": 0,
+   "finished": 12,
+   "outcomes": {
+    "assessed": 12
+   },
+   "sources": {
+    "rule": 12
+   }
+  }
+ },
+ "audit": {
+  "records": 396,
+  "by_kind": {
+   "recovery_decision:denied": 396
+  },
+  "skipped_before_run": 19
+ },
+ "journal": {
+  "lines": 46471,
+  "agentd_started": 13,
+  "queue_overflow": 12948,
+  "watchdog": 25723,
+  "history_errors": 0,
+  "model_admission_denied": 26,
+  "worker_killed": 12,
+  "task_outcomes": {
+   "assessed": 114,
+   "diagnosed": 363
+  }
+ },
+ "kernel": {
+  "oom_kills": 0,
+  "lines": 413
+ },
+ "history_rows": 550
+}

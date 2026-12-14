@@ -1,0 +1,12 @@
+2026-12-11T02:00:17+0800
+kernel=5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e
+boot_id=ffaf7668-3cde-4c1e-80a6-08b7d8604914
+uptime_s=45.49
+wall=2026-12-10T18:00:17Z
+9aa44b538115d581  /usr/bin/agentd
+f82d1a4ca0310ba3  /usr/bin/edgeagent-ctl
+6c2e33bb6bb803d3  /usr/sbin/edgeagent-helper
+ab7ebfced4e9d48d  /lib/modules/5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e/updates/drivers/gpu/host1x-fence/host1x-fence.ko
+audit_lines=19
+dropins=e5-history.conf
+{ path=/usr/bin/agentd ; argv[]=/usr/bin/agentd --daemon --report-dir /var/lib/edgeagent --event-fifo /run/edgeagent/events.fifo --recovery-policy /etc/edgeagentrt/recovery-policy.json --helper-socket /run/edgeagent-helper/helper.sock --audit-log /var/lib/edgeagent/audit.jsonl --control-socket /run/edgeagent/control.sock --worker python3 -m ai_worker serve --fd 3 --llm-url http://127.0.0.1:8080 --model-managed --apps-dir /etc/edgeagentrt/apps.d --capture-dir /var/lib/edgeagent-capture --history-db /var/lib/edgeagent/history.db ; ignore_errors=no ; start_time=[Thu 2026-12-10 17:59:40 UTC] ; stop_time=[n/a] ; pid=767 ; code=(null) ; status=0/0 }

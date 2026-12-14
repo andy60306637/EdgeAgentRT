@@ -1,0 +1,14 @@
+uptime_s=321580.07
+wall=2026-12-14T11:19:11Z
+27872	/var/lib/edgeagent
+360	/var/lib/edgeagent/history.db
+261984	/var/log/journal
+2401
+active
+active
+active
+inactive
+inactive
+               total        used        free      shared  buff/cache   available
+Mem:            3602        1292        1091           1        1371        2310
+Swap:              0           0           0

@@ -1,0 +1,133 @@
+4547.09 seq=1 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-4547056-1" 
+11746.32 seq=2 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-11746289-2" 
+18946.54 seq=3 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-18946513-3" 
+26146.74 seq=4 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-26146711-4" 
+33346.93 seq=5 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-33346901-5" 
+40546.12 seq=6 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-40546091-6" 
+47746.31 seq=7 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-47746282-7" 
+54946.51 seq=8 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-54946470-8" 
+62146.69 seq=9 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-62146660-9" 
+69346.88 seq=10 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-69346849-10" 
+76547.06 seq=11 kind=probe name=probe action_s=1 recovered_s=0 out="event_id":"op-76547029-11" 
+83746.24 seq=12 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-83746209-12" 
+86447.17 seq=13 kind=fault name=forged_control action_s=1 recovered_s=0 out=rc=2,1,1,1 | edgeagent-ctl: connect /run/edgeagent/control.sock: Permission denied | {"status":"denied","code":"peer_not_allowed","detail":"only root may start an investigation"} | {"version":1,"type":"control_result","status":"denied","code":"peer_not_allowed","detail":"uid 996 is agentd's own user (and its AI worker's); it cannot approve"} | {"version":1,"type":"control_result","status":"denied","code":"not_found","detail":"no open approval e5-never-issued-86447 (decided, expired, or agentd restarted)"} 
+88250.41 seq=14 kind=fault name=model_kill action_s=4 recovered_s=0 out=killed waited_s=1 "event_id":"op-88246293-13" 
+90068.50 seq=15 kind=fault name=app_kill action_s=0 recovered_s=22 out=killed 
+90946.64 seq=16 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-90946611-17" 
+91967.41 seq=17 kind=fault name=memory_hog action_s=121 recovered_s=0 out=hog_rc=0 probe="event_id":"op-91861744-18" 
+93653.73 seq=18 kind=fault name=worker_kill action_s=7 recovered_s=0 out=killed waited_s=4 "event_id":"op-93646523-19" 
+95475.49 seq=19 kind=fault name=agentd_stall action_s=24 recovered_s=5 out=pid=767 replaced_after_s=24 
+97248.74 seq=20 kind=fault name=helper_kill action_s=0 recovered_s=2 out=killed 
+98146.89 seq=21 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-98146850-2" 
+99047.05 seq=22 kind=fault name=event_storm action_s=1 recovered_s=0 out=written 3000 
+100846.28 seq=23 kind=fault name=event_storm action_s=0 recovered_s=0 out=written 3000 
+102650.64 seq=24 kind=fault name=model_kill action_s=4 recovered_s=0 out=killed waited_s=1 "event_id":"op-102646523-6003" 
+104448.95 seq=25 kind=fault name=helper_kill action_s=0 recovered_s=2 out=killed 
+105346.09 seq=26 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-105346060-6004" 
+106280.93 seq=27 kind=fault name=agentd_stall action_s=29 recovered_s=5 out=pid=228495 replaced_after_s=29 
+108069.00 seq=28 kind=fault name=app_kill action_s=1 recovered_s=22 out=killed 
+109846.91 seq=29 kind=fault name=forged_control action_s=0 recovered_s=0 out=rc=2,1,1,1 | edgeagent-ctl: connect /run/edgeagent/control.sock: Permission denied | {"status":"denied","code":"peer_not_allowed","detail":"only root may start an investigation"} | {"version":1,"type":"control_result","status":"denied","code":"peer_not_allowed","detail":"uid 996 is agentd's own user (and its AI worker's); it cannot approve"} | {"version":1,"type":"control_result","status":"denied","code":"not_found","detail":"no open approval e5-never-issued-109846 (decided, expired, or agentd restarted)"} 
+111767.73 seq=30 kind=fault name=memory_hog action_s=121 recovered_s=0 out=hog_rc=0 probe="event_id":"op-111662030-5" 
+112546.87 seq=31 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-112546841-6" 
+113453.15 seq=32 kind=fault name=worker_kill action_s=7 recovered_s=0 out=killed waited_s=3 "event_id":"op-113446965-7" 
+115246.31 seq=33 kind=fault name=event_storm action_s=0 recovered_s=0 out=written 3000 
+117167.18 seq=34 kind=fault name=memory_hog action_s=121 recovered_s=0 out=hog_rc=0 probe="event_id":"op-117061483-3008" 
+118868.35 seq=35 kind=fault name=app_kill action_s=0 recovered_s=22 out=killed 
+119746.51 seq=36 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-119746474-3012" 
+120652.80 seq=37 kind=fault name=worker_kill action_s=6 recovered_s=0 out=killed waited_s=3 "event_id":"op-120646616-3013" 
+122478.60 seq=38 kind=fault name=agentd_stall action_s=28 recovered_s=4 out=pid=254657 replaced_after_s=28 
+124248.84 seq=39 kind=fault name=helper_kill action_s=0 recovered_s=2 out=killed 
+126047.73 seq=40 kind=fault name=forged_control action_s=1 recovered_s=0 out=rc=2,1,1,1 | edgeagent-ctl: connect /run/edgeagent/control.sock: Permission denied | {"status":"denied","code":"peer_not_allowed","detail":"only root may start an investigation"} | {"version":1,"type":"control_result","status":"denied","code":"peer_not_allowed","detail":"uid 996 is agentd's own user (and its AI worker's); it cannot approve"} | {"version":1,"type":"control_result","status":"denied","code":"not_found","detail":"no open approval e5-never-issued-126047 (decided, expired, or agentd restarted)"} 
+126946.87 seq=41 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-126946839-2" 
+127851.09 seq=42 kind=fault name=model_kill action_s=5 recovered_s=0 out=killed waited_s=1 "event_id":"op-127846965-3" 
+129653.41 seq=43 kind=fault name=worker_kill action_s=7 recovered_s=0 out=killed waited_s=4 "event_id":"op-129646190-4" 
+131447.31 seq=44 kind=fault name=forged_control action_s=1 recovered_s=0 out=rc=2,1,1,1 | edgeagent-ctl: connect /run/edgeagent/control.sock: Permission denied | {"status":"denied","code":"peer_not_allowed","detail":"only root may start an investigation"} | {"version":1,"type":"control_result","status":"denied","code":"peer_not_allowed","detail":"uid 996 is agentd's own user (and its AI worker's); it cannot approve"} | {"version":1,"type":"control_result","status":"denied","code":"not_found","detail":"no open approval e5-never-issued-131447 (decided, expired, or agentd restarted)"} 
+133250.53 seq=45 kind=fault name=model_kill action_s=4 recovered_s=0 out=killed waited_s=1 "event_id":"op-133246416-5" 
+134146.67 seq=46 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-134146640-6" 
+135048.91 seq=47 kind=fault name=helper_kill action_s=0 recovered_s=2 out=killed 
+136967.70 seq=48 kind=fault name=memory_hog action_s=121 recovered_s=0 out=hog_rc=0 probe="event_id":"op-136862031-8" 
+138677.56 seq=49 kind=fault name=agentd_stall action_s=26 recovered_s=5 out=pid=294079 replaced_after_s=26 
+140446.73 seq=50 kind=fault name=event_storm action_s=0 recovered_s=0 out=written 3000 
+141346.96 seq=51 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-141346921-3002" 
+142268.07 seq=52 kind=fault name=app_kill action_s=0 recovered_s=22 out=killed 
+144052.36 seq=53 kind=fault name=worker_kill action_s=6 recovered_s=0 out=killed waited_s=3 "event_id":"op-144046182-3006" 
+145848.60 seq=54 kind=fault name=helper_kill action_s=0 recovered_s=2 out=killed 
+147646.77 seq=55 kind=fault name=event_storm action_s=0 recovered_s=0 out=written 3000 
+148546.97 seq=56 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-148546944-6007" 
+149474.77 seq=57 kind=fault name=agentd_stall action_s=23 recovered_s=5 out=pid=333144 replaced_after_s=23 
+151247.68 seq=58 kind=fault name=forged_control action_s=1 recovered_s=0 out=rc=2,1,1,1 | edgeagent-ctl: connect /run/edgeagent/control.sock: Permission denied | {"status":"denied","code":"peer_not_allowed","detail":"only root may start an investigation"} | {"version":1,"type":"control_result","status":"denied","code":"peer_not_allowed","detail":"uid 996 is agentd's own user (and its AI worker's); it cannot approve"} | {"version":1,"type":"control_result","status":"denied","code":"not_found","detail":"no open approval e5-never-issued-151247 (decided, expired, or agentd restarted)"} 
+153068.80 seq=59 kind=fault name=app_kill action_s=0 recovered_s=22 out=killed 
+154967.61 seq=60 kind=fault name=memory_hog action_s=121 recovered_s=0 out=hog_rc=0 probe="event_id":"op-154861919-5" 
+155746.74 seq=61 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-155746713-6" 
+156650.96 seq=62 kind=fault name=model_kill action_s=4 recovered_s=0 out=killed waited_s=1 "event_id":"op-156646839-7" 
+158566.77 seq=63 kind=fault name=memory_hog action_s=120 recovered_s=0 out=hog_rc=0 probe="event_id":"op-158461065-9" 
+160252.04 seq=64 kind=fault name=model_kill action_s=6 recovered_s=0 out=killed waited_s=2 "event_id":"op-160246888-10" 
+162080.90 seq=65 kind=fault name=agentd_stall action_s=29 recovered_s=5 out=pid=359622 replaced_after_s=29 
+162947.04 seq=66 kind=probe name=probe action_s=1 recovered_s=0 out="event_id":"op-162947002-2" 
+163846.21 seq=67 kind=fault name=event_storm action_s=0 recovered_s=0 out=written 3000 
+165668.31 seq=68 kind=fault name=app_kill action_s=0 recovered_s=22 out=killed 
+167448.61 seq=69 kind=fault name=helper_kill action_s=0 recovered_s=2 out=killed 
+169247.46 seq=70 kind=fault name=forged_control action_s=1 recovered_s=0 out=rc=2,1,1,1 | edgeagent-ctl: connect /run/edgeagent/control.sock: Permission denied | {"status":"denied","code":"peer_not_allowed","detail":"only root may start an investigation"} | {"version":1,"type":"control_result","status":"denied","code":"peer_not_allowed","detail":"uid 996 is agentd's own user (and its AI worker's); it cannot approve"} | {"version":1,"type":"control_result","status":"denied","code":"not_found","detail":"no open approval e5-never-issued-169247 (decided, expired, or agentd restarted)"} 
+170146.60 seq=71 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-170146563-3006" 
+171052.89 seq=72 kind=fault name=worker_kill action_s=6 recovered_s=0 out=killed waited_s=3 "event_id":"op-171046700-3007" 
+172851.11 seq=73 kind=fault name=model_kill action_s=5 recovered_s=0 out=killed waited_s=1 "event_id":"op-172846990-3008" 
+174668.19 seq=74 kind=fault name=app_kill action_s=0 recovered_s=22 out=killed 
+176448.44 seq=75 kind=fault name=helper_kill action_s=0 recovered_s=2 out=killed 
+177346.58 seq=76 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-177346547-3012" 
+178367.47 seq=77 kind=fault name=memory_hog action_s=121 recovered_s=0 out=hog_rc=0 probe="event_id":"op-178261680-3013" 
+180047.37 seq=78 kind=fault name=forged_control action_s=1 recovered_s=0 out=rc=2,1,1,1 | edgeagent-ctl: connect /run/edgeagent/control.sock: Permission denied | {"status":"denied","code":"peer_not_allowed","detail":"only root may start an investigation"} | {"version":1,"type":"control_result","status":"denied","code":"peer_not_allowed","detail":"uid 996 is agentd's own user (and its AI worker's); it cannot approve"} | {"version":1,"type":"control_result","status":"denied","code":"not_found","detail":"no open approval e5-never-issued-180047 (decided, expired, or agentd restarted)"} 
+181878.21 seq=79 kind=fault name=agentd_stall action_s=26 recovered_s=6 out=pid=390071 replaced_after_s=26 
+183646.38 seq=80 kind=fault name=event_storm action_s=0 recovered_s=0 out=written 3000 
+184546.59 seq=81 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-184546556-3002" 
+185453.94 seq=82 kind=fault name=worker_kill action_s=7 recovered_s=0 out=killed waited_s=4 "event_id":"op-185446724-3003" 
+187255.28 seq=83 kind=fault name=worker_kill action_s=9 recovered_s=0 out=killed waited_s=5 "event_id":"op-187247037-3004" 
+189076.11 seq=84 kind=fault name=agentd_stall action_s=24 recovered_s=6 out=pid=438168 replaced_after_s=24 
+190851.36 seq=85 kind=fault name=model_kill action_s=5 recovered_s=0 out=killed waited_s=2 "event_id":"op-190846215-3" 
+191746.50 seq=86 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-191746471-4" 
+192647.40 seq=87 kind=fault name=forged_control action_s=1 recovered_s=0 out=rc=2,1,1,1 | edgeagent-ctl: connect /run/edgeagent/control.sock: Permission denied | {"status":"denied","code":"peer_not_allowed","detail":"only root may start an investigation"} | {"version":1,"type":"control_result","status":"denied","code":"peer_not_allowed","detail":"uid 996 is agentd's own user (and its AI worker's); it cannot approve"} | {"version":1,"type":"control_result","status":"denied","code":"not_found","detail":"no open approval e5-never-issued-192647 (decided, expired, or agentd restarted)"} 
+194448.64 seq=88 kind=fault name=helper_kill action_s=0 recovered_s=2 out=killed 
+196246.80 seq=89 kind=fault name=event_storm action_s=0 recovered_s=0 out=written 3000 
+198167.77 seq=90 kind=fault name=memory_hog action_s=121 recovered_s=0 out=hog_rc=0 probe="event_id":"op-198061973-3005" 
+198946.96 seq=91 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-198946931-3006" 
+199868.06 seq=92 kind=fault name=app_kill action_s=0 recovered_s=22 out=killed 
+201668.14 seq=93 kind=fault name=app_kill action_s=0 recovered_s=22 out=killed 
+203482.02 seq=94 kind=fault name=agentd_stall action_s=30 recovered_s=6 out=pid=455711 replaced_after_s=30 
+205250.26 seq=95 kind=fault name=model_kill action_s=4 recovered_s=0 out=killed waited_s=1 "event_id":"op-205246136-2" 
+206146.44 seq=96 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-206146408-3" 
+207167.37 seq=97 kind=fault name=memory_hog action_s=121 recovered_s=0 out=hog_rc=0 probe="event_id":"op-207061547-4" 
+208847.27 seq=98 kind=fault name=forged_control action_s=1 recovered_s=0 out=rc=2,1,1,1 | edgeagent-ctl: connect /run/edgeagent/control.sock: Permission denied | {"status":"denied","code":"peer_not_allowed","detail":"only root may start an investigation"} | {"version":1,"type":"control_result","status":"denied","code":"peer_not_allowed","detail":"uid 996 is agentd's own user (and its AI worker's); it cannot approve"} | {"version":1,"type":"control_result","status":"denied","code":"not_found","detail":"no open approval e5-never-issued-208847 (decided, expired, or agentd restarted)"} 
+210653.58 seq=99 kind=fault name=worker_kill action_s=7 recovered_s=0 out=killed waited_s=4 "event_id":"op-210646377-5" 
+212446.75 seq=100 kind=fault name=event_storm action_s=0 recovered_s=0 out=written 3000 
+213346.95 seq=101 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-213346923-3006" 
+214248.24 seq=102 kind=fault name=helper_kill action_s=0 recovered_s=2 out=killed 
+216050.46 seq=103 kind=fault name=model_kill action_s=4 recovered_s=0 out=killed waited_s=1 "event_id":"op-216046346-3007" 
+217880.35 seq=104 kind=fault name=agentd_stall action_s=29 recovered_s=5 out=pid=490774 replaced_after_s=29 
+219646.55 seq=105 kind=fault name=event_storm action_s=0 recovered_s=0 out=written 3000 
+220546.78 seq=106 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-220546738-3002" 
+221449.06 seq=107 kind=fault name=helper_kill action_s=0 recovered_s=3 out=killed 
+223246.94 seq=108 kind=fault name=forged_control action_s=0 recovered_s=0 out=rc=2,1,1,1 | edgeagent-ctl: connect /run/edgeagent/control.sock: Permission denied | {"status":"denied","code":"peer_not_allowed","detail":"only root may start an investigation"} | {"version":1,"type":"control_result","status":"denied","code":"peer_not_allowed","detail":"uid 996 is agentd's own user (and its AI worker's); it cannot approve"} | {"version":1,"type":"control_result","status":"denied","code":"not_found","detail":"no open approval e5-never-issued-223246 (decided, expired, or agentd restarted)"} 
+225167.85 seq=109 kind=fault name=memory_hog action_s=121 recovered_s=0 out=hog_rc=0 probe="event_id":"op-225062048-3003" 
+226868.92 seq=110 kind=fault name=app_kill action_s=0 recovered_s=22 out=killed 
+227747.06 seq=111 kind=probe name=probe action_s=1 recovered_s=0 out="event_id":"op-227747033-3007" 
+228654.41 seq=112 kind=fault name=worker_kill action_s=8 recovered_s=0 out=killed waited_s=5 "event_id":"op-228646167-3008" 
+230450.63 seq=113 kind=fault name=model_kill action_s=4 recovered_s=0 out=killed waited_s=1 "event_id":"op-230446517-3009" 
+232247.56 seq=114 kind=fault name=forged_control action_s=1 recovered_s=0 out=rc=2,1,1,1 | edgeagent-ctl: connect /run/edgeagent/control.sock: Permission denied | {"status":"denied","code":"peer_not_allowed","detail":"only root may start an investigation"} | {"version":1,"type":"control_result","status":"denied","code":"peer_not_allowed","detail":"uid 996 is agentd's own user (and its AI worker's); it cannot approve"} | {"version":1,"type":"control_result","status":"denied","code":"not_found","detail":"no open approval e5-never-issued-232247 (decided, expired, or agentd restarted)"} 
+234068.61 seq=115 kind=fault name=app_kill action_s=0 recovered_s=22 out=killed 
+234946.75 seq=116 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-234946720-3013" 
+235878.55 seq=117 kind=fault name=agentd_stall action_s=27 recovered_s=5 out=pid=525540 replaced_after_s=27 
+237646.71 seq=118 kind=fault name=event_storm action_s=0 recovered_s=0 out=written 3000 
+239454.09 seq=119 kind=fault name=worker_kill action_s=8 recovered_s=0 out=killed waited_s=4 "event_id":"op-239446879-3002" 
+241248.46 seq=120 kind=fault name=helper_kill action_s=0 recovered_s=2 out=killed 
+242146.60 seq=121 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-242146566-3004" 
+243167.53 seq=122 kind=fault name=memory_hog action_s=121 recovered_s=0 out=hog_rc=0 probe="event_id":"op-243061708-3005" 
+244867.64 seq=123 kind=fault name=app_kill action_s=0 recovered_s=21 out=killed 
+246676.48 seq=124 kind=fault name=agentd_stall action_s=25 recovered_s=5 out=pid=569348 replaced_after_s=25 
+248450.73 seq=125 kind=fault name=model_kill action_s=4 recovered_s=0 out=killed waited_s=1 "event_id":"op-248446602-2" 
+249346.87 seq=126 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-249346839-3" 
+250367.75 seq=127 kind=fault name=memory_hog action_s=121 recovered_s=0 out=hog_rc=0 probe="event_id":"op-250261974-4" 
+252055.09 seq=128 kind=fault name=worker_kill action_s=9 recovered_s=0 out=killed waited_s=5 "event_id":"op-252046856-5" 
+253846.96 seq=129 kind=fault name=forged_control action_s=0 recovered_s=0 out=rc=2,1,1,1 | edgeagent-ctl: connect /run/edgeagent/control.sock: Permission denied | {"status":"denied","code":"peer_not_allowed","detail":"only root may start an investigation"} | {"version":1,"type":"control_result","status":"denied","code":"peer_not_allowed","detail":"uid 996 is agentd's own user (and its AI worker's); it cannot approve"} | {"version":1,"type":"control_result","status":"denied","code":"not_found","detail":"no open approval e5-never-issued-253846 (decided, expired, or agentd restarted)"} 
+255648.21 seq=130 kind=fault name=helper_kill action_s=0 recovered_s=2 out=killed 
+256546.34 seq=131 kind=probe name=probe action_s=0 recovered_s=0 out="event_id":"op-256546308-6" 
+257446.50 seq=132 kind=fault name=event_storm action_s=0 recovered_s=0 out=written 3000 
+257446.65 done

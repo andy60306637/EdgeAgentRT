@@ -6,10 +6,11 @@ Target: NVIDIA Jetson Orin Nano 4GB, fully offline, on a headless Yocto image (L
 > **Status: engineering prototype (v0.x).**
 > - **Runs on the target board:** the daemon, the investigation of application anomalies, policy-gated
 >   recovery with operator approval, the on-demand model lifecycle and the task history.
-> - **Measured:** every number below comes from a write-up in [docs/experiments](docs/experiments).
->   Held-out sets and decision rules were frozen before those runs.
-> - **Not yet done:** the 72 h soak (E5), the comparison with
->   a general-purpose agent runtime (E1), and the out-of-script anomaly evaluation (C2, in progress).
+> - **Measured:** every number below comes from a write-up in [docs/experiments](docs/experiments),
+>   collected in the [benchmark report](docs/benchmark-report.md). Held-out sets and decision rules
+>   were frozen before those runs.
+> - **Not yet done:** the comparison with a general-purpose agent runtime (E1) and the out-of-script
+>   anomaly evaluation (C2, in progress).
 >   This is not a release.
 
 ## What it does
@@ -55,12 +56,13 @@ The local LLM works inside that frame:
 |---|---|---|
 | agentd idle cost | 0.67 % of one core, 1.6 MiB RSS (5.7 MiB after 9 tasks); KPI ≤ 3 % and ≤ 64 MiB | [m2-daemon-on-device](docs/experiments/2026-12-01-m2-daemon-on-device.md) |
 | Event storms | queue never above capacity; drops and coalescing counted; critical events first | same |
-| Known faults (CPU, memory, crash), held-out | rule 28/30, model 11/30. The rule stays authoritative for these | [e2-p0-heldout](docs/experiments/2026-12-01-e2-p0-heldout.md) |
+| Known faults (CPU, memory, crash), held-out | rule 30/30, model with rule fallback 22/30 (11 by the model itself; v2). The rule stays authoritative for these | [e2-p0-heldout](docs/experiments/2026-12-01-e2-p0-heldout.md) |
 | Harder faults (dependency, multi-fault, misleading logs, no rule), held-out | rule 44 %, model choosing tools 53 %, fixed workflow + model **69 %** | [m3-e2-f08-f11](docs/experiments/2026-12-01-m3-e2-f08-f11.md) |
 | Application anomaly reports (C1, 33 faults + 19 controls, held-out) | detected 33/33, 0/19 false events; category + side: rule 60/66, 1.5B model 54/66 → the rule writes category and side | [c1-anomaly-reports](docs/experiments/2026-12-03-c1-anomaly-reports.md) |
 | Model lifecycle | cold start 2–3 s; adaptive keep-alive did not beat a fixed 60 s on held-out traces, so the default is the fixed 60 s | [e3-lifecycle](docs/experiments/2026-12-01-e3-lifecycle-baselines.md), [e3b](docs/experiments/2026-12-02-e3b-adaptive-lifecycle.md) |
 | Coexistence with the camera workload (E4, 1080p30, 24 runs) | frame rate 100 % of alone whether the agent is managed, idle or unmanaged, with frames only captured or also analysed on the CPU. The model runs on the GPU and these workloads do not, so there was nothing to protect. Management cut GPU load from 96 % to 15 % and extra board power from +7.0 W to +1.1 W. A GPU-heavy primary workload is not tested | [e4-coexistence](docs/experiments/2026-12-09-e4-coexistence.md) |
 | Recovery and approval | the sandboxes hold. Only root approves, every grant is single use and audited first, and the restart loop is capped | [m4-recovery](docs/experiments/2026-12-01-m4-recovery-on-device.md), [m4-approval](docs/experiments/2026-12-01-m4-approval.md) |
+| 72 h soak with 96 injected faults (E5) | 0 unexpected restarts, 48/48 forged control requests refused, 96/96 faults recovered, 0 OOM kills. agentd's RSS grew with the app log (max 28.5 MiB); fixed and confirmed flat at 13.7 MiB in a 24 h rerun | [e5-soak](docs/experiments/2026-12-11-e5-soak.md), [e5b](docs/experiments/2026-12-14-e5b-agentd-rss-confirm.md) |
 
 **A negative result.** The small model (Qwen2.5-1.5B) is worse than the rules on fault families the rules
 were written for. Its value has to come from faults outside those families. C2 tests exactly that,

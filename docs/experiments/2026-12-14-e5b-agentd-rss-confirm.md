@@ -3,8 +3,8 @@
 Date: 2026-12-14. Board, image, kernel module and configuration as in E5
 (`2026-12-11-e5-soak.md`), except for agentd.
 
-**Status: pre-registered.** This file and the runner changes were committed before the run. The
-results section will be added after the run, and nothing above it will change.
+**Status: done** (2026-12-15). This file and the runner changes were committed before the run
+(07adcb6); only the results section below was added after it.
 
 ## Question
 
@@ -71,4 +71,67 @@ decline each one explains.
 
 ## Results
 
-(after the run)
+Run: 2026-12-14 19:28 to 2026-12-15 19:28 CST, one fresh boot (`838d603c…`), 23.99 h, 1434
+samples. The schedule stopped the sampler at 24 h as planned. Raw data:
+`raw/2026-12-14-e5b-agentd-rss-confirm/` (`analysis.json` from `analyse --late-from-h 13`; the build
+host's name in `kernel.txt` is replaced by `<build-host>`).
+
+| | Prediction | Measured | |
+|---|---|---|---|
+| R1 | agentd RSS slope 13–24 h ≤ 50 KiB/h | **−0.7 KiB/h** (14,052 → 14,076 KiB) | holds |
+| R2 | agentd RSS ≤ 20 MiB | max 13.8 MiB (E5: 26.2 MiB at 24 h) | holds |
+| R3 | 12/12 probes `assessed` by the model | 12/12. The exported journal has 11; the 12th task finished after the last export and is in the history and in the board's journal (`assessed`, model) | holds |
+| R4 | 0 restarts, 0 OOM | 0 restarts of any unit; 0 OOM kills | holds |
+| R5 | kmalloc-256 ≤ 500/h, SUnreclaim ≤ 1 MiB/h | +17.6/h, +72 KiB/h | holds |
+| R6 | MemAvailable 1–24 h ≥ −2 MiB/h | **−2.38 MiB/h** | **fails** |
+
+### agentd: the fix holds on the board
+
+| Hour | 1 | 6 | 12 | 13 | 18 | 24 |
+|---|---|---|---|---|---|---|
+| E5 (old binary), MiB | 8.7 | 12.2 | 17.1 | — | 20.8 | 26.2 |
+| E5b (aba68b2), MiB | 8.7 | 10.7 | 13.7 | 13.7 | 13.8 | 13.7 |
+
+RSS grew until about 12 h (the first trim at 4,500 app lines) and was flat after it, as on the
+host. FDs and threads flat. E5's P9 is closed on the board.
+
+### R6: why it failed, and what the new data shows
+
+**The window was wrong, in E5's P10 as well.** The first probe, at 1 h 15 min, loads the model for
+the first time. The GGUF then stays in the page cache, and MemAvailable drops once by about 450 MB
+(2858 → 2411 MiB; `Cached` +1,090 MiB), as ADR-04 records. That step falls inside the 1–24 h window,
+and a least-squares slope over the window turns it into a steady decline. The same step is in E5's
+smoke window. The bound itself is kept as failed; the numbers below are exploratory.
+
+After the step, with the model not loaded (idle samples only):
+
+| | 3–24 h | 13–24 h |
+|---|---|---|
+| MemAvailable | −1.06 MiB/h | −1.37 MiB/h |
+| AnonPages | +0.42 | +0.17 |
+| agentd RSS | +0.20 | 0.00 |
+| systemd-journald RSS | +0.79 | +0.78 |
+| nvargus-daemon RSS | −0.30 | −0.13 |
+| nvmap total | 0.00 | 0.01 |
+| SUnreclaim | +0.07 | +0.02 |
+
+- **By the end points** MemAvailable moved from 2411 MiB (1.5 h) to 2395 MiB (24 h), −0.7 MiB/h,
+  and was 2396 MiB at 13 h and 2397 MiB at 18 h: after 13 h it is flat within noise. The
+  least-squares slopes are pulled by the swings around each model load.
+- **systemd-journald** grew by 0.78 MiB/h, all of it file-backed (its `RssAnon` stayed at about
+  1.6 MiB): the mapped journal file. It should fall back when journald rotates the file; not
+  verified here. agentd and simapp each wrote about 9,800 journal lines in the 24 h.
+- **nvargus-daemon did not grow** in this run (171 → 164 MiB). In E5 it grew from about 200 to
+  239 MiB over the fault phase, with 12 simapp restarts. So its growth in E5 goes with new camera
+  sessions, not with time. It is NVIDIA's daemon; this is noted for the app's owner, not fixed here.
+- **E5, the same way:** idle MemAvailable −0.88 MiB/h from 3 h to 24 h (agentd +0.74 of it), −0.41
+  from 13 h.
+
+## Conclusion
+
+- **E5's P9 is closed on the board:** with aba68b2, agentd levels off at about 13.7 MiB.
+- **E5's P10 MemAvailable failure was mostly the first model load's page cache step,** inside the
+  window. With it left out, the remaining decline is about 1 MiB/h in the first half and flat
+  within noise after 13 h; agentd's old growth and journald's mapped file account for most of it.
+- **For future soak predictions:** measure MemAvailable trends from after the first model load
+  (or over idle samples after it), and keep the window choice in the pre-registration.

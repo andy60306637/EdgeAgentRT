@@ -1,7 +1,7 @@
 # EdgeAgentRT benchmark report
 
-Status: 2026-12-15. Covers every experiment run so far on the device. **Not a release report:**
-E1 and C2 are still to run (see "Not measured yet").
+Status: 2026-12-17. Covers every experiment run so far on the device. **Not a release report:**
+C2 is still to run (see "Not measured yet").
 
 This report collects results; it does not add new ones. Every number comes from a write-up in
 [`docs/experiments/`](experiments/), which has the setup, the raw data and the full tables. Where the
@@ -45,7 +45,7 @@ The KPIs were provisional targets set before any measurement.
 
 | KPI | Target | Measured | Status | Source |
 |---|---|---|---|---|
-| agentd idle CPU | ≤ 3 % of one core | 0.67 % (CPU and memory monitors, 1 s). Product configuration with the app log monitor: 1.2 % average over 9.4 h, including probe tasks | met | [m2](experiments/2026-12-01-m2-daemon-on-device.md), [e5 rss](experiments/2026-12-11-e5-agentd-rss-growth.md) |
+| agentd idle CPU | ≤ 3 % of one core | 0.67 % (CPU and memory monitors, 1 s). Product configuration with the app log monitor: 1.2 % average over 9.4 h, including probe tasks; 2.39 % over 5 min, 5–10 min after a restart (E1, five monitors, close to the limit) | met | [m2](experiments/2026-12-01-m2-daemon-on-device.md), [e5 rss](experiments/2026-12-11-e5-agentd-rss-growth.md), [e1](experiments/2026-12-17-e1-runtime-efficiency.md) |
 | agentd RSS | ≤ 64 MiB, without worker and model | 1.6 MiB idle in M2. Product configuration: max 28.5 MiB over 72 h before the fix (it grew with the app log), **13.8 MiB and flat after 13 h** with the fix | met | [e5](experiments/2026-12-11-e5-soak.md), [e5b](experiments/2026-12-14-e5b-agentd-rss-confirm.md) |
 | P0 diagnosis accuracy | ≥ 90 % held-out | rule 30/30 (held-out v2); the product's P0 path is the rule. P0 regression 10/10 in every later held-out set. The model alone: 11/30 (v1), 22/30 with fallback (v2) | met by the rule | [e2-p0](experiments/2026-12-01-e2-p0-heldout.md) |
 | P0 task completion | ≥ 90 % | 9/9 faults end to end in M2; 6/6 recovery and 6/6 approval scenarios; demo 7/7 in 3 of 5 runs (the other 2 failed on the demo's own design and script, fixed since) | met on small samples | [m2](experiments/2026-12-01-m2-daemon-on-device.md), [m4](experiments/2026-12-01-m4-recovery-on-device.md), [demo](experiments/2026-12-01-v02-demo.md) |
@@ -175,6 +175,35 @@ storm, forged control, app kill, memory hog, helper kill, 12 each), and a probe 
 
 Sources: [e5](experiments/2026-12-11-e5-soak.md), [e5b](experiments/2026-12-14-e5b-agentd-rss-confirm.md).
 
+### E1: runtime cost against OpenCode
+
+agentd's constrained ReAct against OpenCode v2.5.1 on the same model server, the same five read-only
+tools (OpenCode through an MCP bridge to agentd's own tool code), the same event message and the
+32 F08–F11 cases of held-out v5; both without network. OpenCode as shipped does not fit: its prompt
+and built-in tools are 4,802 tokens against the 4,096-token context, so it ran with a one-paragraph
+prompt and only the five tools. **5 of 5 predictions held.**
+
+| Median | agentd (ReAct) | OpenCode | Ratio |
+|---|---|---|---|
+| Peak memory per task (process tree RSS) | 25.7 MiB | 381.8 MiB | 14.9× |
+| CPU per task | 0.17 s | 6.06 s | 35.6× |
+| Start to first model request | 157 ms | 2,027 ms | +1.9 s |
+| Runtime time per task (wall − model) | 303 ms | 2,376 ms | 7.9× |
+| Idle RSS (daemon / `opencode serve`) | 12.1 MiB | 121.1 MiB | 10.0× |
+| Idle CPU | **2.39 %** of a core | 0.21 % | agentd higher |
+
+- **Idle CPU goes the other way:** agentd's five monitors cost about 2.4 % of a core (within the
+  KPI); OpenCode's server does nothing until asked.
+- **Tokens are similar** (1,594 vs 1,511 prompt tokens per task); OpenCode adds a title request
+  (about 510 tokens, 0.9 s).
+- **OpenCode with the 1.5B model mostly did not use the tools:** no tool call in 21 of 32 tasks,
+  tool calls written as text in 4. Right in 4/32; the compared agentd arm (model asked on every task,
+  without the rule's evidence plan) 10/32; **the product as shipped 32/32** at the same memory and
+  CPU. The evidence plan, not the agent loop, is what makes the small model right.
+
+Source: [e1](experiments/2026-12-17-e1-runtime-efficiency.md),
+[feasibility](experiments/2026-12-16-e1-opencode-feasibility.md).
+
 ### Recovery and approval (M4)
 
 - **Recovery, 6/6 scenarios:** a crash once (recovered), a crash on every start (one restart, then
@@ -226,7 +255,9 @@ These came out of the experiments and apply to any similar Jetson project:
 
 ## Not measured yet
 
-- **E1**, against a general-purpose agent runtime: not run. A feasibility check (2026-12-16, [note](experiments/2026-12-16-e1-opencode-feasibility.md)) found that OpenCode's default prompt and tool definitions (4,802 tokens) do not fit the product's 4,096-token context; a reduced configuration with an MCP bridge to the same tools runs on the board.
+- **E1 beyond one model and one task family:** OpenCode ran only in a reduced configuration with
+  the product's 1.5B model on F08–F11; other models, larger contexts or other agent runtimes are not
+  measured.
 - **C2**, faults outside the script, written and sealed by the owner, with blind rating of the
   reports: designed and rehearsed on a development set; the held-out set is the owner's.
 - **Evidence correctness by manual spot check** (KPI): not done.

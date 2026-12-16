@@ -1,0 +1,25 @@
+{
+ "agentd": "1ba5b0902209bdf30becc82312720779888d61ed18f32ea7c6bb58a457058c89",
+ "opencode": "4b96d3cd2390ee0479eb9214510a3885b144f7d61f25cbfe913afa12bb58efd3",
+ "e1_tool": "34458f683221c496216d53d09084ece0910a55cabeaaea7ca4c396da28210750",
+ "bridge": "f18f404d84df929aecfa66ae95d54394b318536331e5f072c37a936ab5eb28e5",
+ "opencode_config": "d9a063da88858e2669c150559746bed8c360f6b3f7ee027486ee0a636a1c4da9",
+ "tool_schema": "c317a2ce2514293fcf0b9306fe05b60a8b437d7f7a46d5a41997d7197b57861f",
+ "planner": "97a368f6e542703e3b7c843be4434f167b36642aad1b2e882d8497b58f226182",
+ "runner": "5e499dcaf58d51cb8876557e33ab9043dd0d42db66e04c94ec4f1724dd031ab0",
+ "llm_execstart": "{ path=/usr/bin/llama-server ; argv[]=/usr/bin/llama-server -m /var/lib/edgeagent-llm/models/model.gguf -ngl 99 -c 4096 -np 1 --host 127.0.0.1 --port 8080 --jinja --no-webui --cache-ram 0 ; ignore_errors=no ; start_time=[Wed 2026-12-16 17:41:13 UTC] ; stop_time=[n/a] ; pid=352454 ; code=(null) ; status=0/0 }",
+ "agentd_execstart": "{ path=/usr/bin/agentd ; argv[]=/usr/bin/agentd --daemon --report-dir /var/lib/edgeagent --event-fifo /run/edgeagent/events.fifo --recovery-policy /etc/edgeagentrt/recovery-policy.json --helper-socket /run/edgeagent-helper/helper.sock --audit-log /var/lib/edgeagent/audit.jsonl --control-socket /run/edgeagent/control.sock --worker python3 -m ai_worker serve --fd 3 --llm-url http://127.0.0.1:8080 --model-managed --apps-dir /etc/edgeagentrt/apps.d --capture-dir /var/lib/edgeagent-capture --history-db /var/lib/edgeagent/history.db ; ignore_errors=no ; start_time=[Wed 2026-12-16 17:41:13 UTC] ; stop_time=[Wed 2026-12-16 17:41:13 UTC] ; pid=352436 ; code=exited ; status=0 }",
+ "kernel": "5.15.148-l4t-r36.4.4-1012.12+gc8a82765359e",
+ "uptime_s": 195208.73,
+ "opencode_version": "opencode v2.5.1",
+ "time": "2026-12-16T17:41:17+0000",
+ "cases": "benchmarks/scenarios/e2_m3_eval.heldout.v5.json",
+ "case_set": "heldout",
+ "families": [
+  "F08",
+  "F09",
+  "F10",
+  "F11"
+ ],
+ "n_cases": 32
+}

@@ -6,7 +6,7 @@ facts (agentd's ExecStart and hash, kernel, uptime) next to its results.
 
 | Experiment | Runner | Status |
 |---|---|---|
-| E1 runtime efficiency (vs a general agent runtime) | `runner/e1_runtime.py` + `e1/` (OpenCode configuration, MCP bridge), `tools/eval/e1_tool.cpp` | pre-registered 2026-12-17 ([E1](../docs/experiments/2026-12-17-e1-runtime-efficiency.md)); feasibility checked 2026-12-16 ([note](../docs/experiments/2026-12-16-e1-opencode-feasibility.md)) |
+| E1 runtime efficiency (vs a general agent runtime) | `runner/e1_runtime.py` + `e1/` (OpenCode configuration, MCP bridge), `tools/eval/e1_tool.cpp` | done 2026-12-17: P1–P5 hold; OpenCode 15× memory, 36× CPU per task, 10× idle RSS; agentd's idle CPU higher (2.4 % vs 0.2 %) ([results](../docs/experiments/2026-12-17-e1-runtime-efficiency.md#results-2026-12-17)) |
 | E2 intelligence (rule vs fixed+LLM vs constrained ReAct) | `runner/e2_*.py` | done for P0 and F08–F11 (`docs/experiments/2026-12-0*-e2-*`) |
 | C1/C2 out-of-script anomalies | `tools/eval/c1_eval.py`, `tools/eval/c2_eval.py` | C1 done; C2 dev rehearsal |
 | E3 lifecycle (resident vs on-demand vs adaptive) | `runner/e3_*.py` | done (`docs/experiments/2026-12-0*-e3*`) |

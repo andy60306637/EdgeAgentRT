@@ -1,0 +1,142 @@
+{
+ "arms": {
+  "edgeagentrt": {
+   "runs": 32,
+   "completed": 32,
+   "timed_out": 0,
+   "correct": 10,
+   "correct_by_fault": {
+    "F08": "0/8",
+    "F09": "2/6",
+    "F10": "2/6",
+    "F11": "6/12"
+   },
+   "median_peak_rss_kib": 26308.0,
+   "max_peak_rss_kib": 26460,
+   "median_peak_pss_kib": 19122.0,
+   "median_cpu_s": 0.17,
+   "median_wall_ms": 5986.5,
+   "median_first_request_ms": 157.0,
+   "median_overhead_ms": 302.5,
+   "median_model_ms": 5674.0,
+   "median_requests": 2.0,
+   "median_prompt_tokens": 1594.0,
+   "median_eval_tokens": 96.0,
+   "max_n_tokens": 1959,
+   "median_tool_calls": 1.0,
+   "leftover_runs": 0,
+   "correct_structured": 10,
+   "diagnosis_source": {
+    "model": 22,
+    "rule": 10
+   }
+  },
+  "opencode": {
+   "runs": 32,
+   "completed": 32,
+   "timed_out": 0,
+   "correct": 4,
+   "correct_by_fault": {
+    "F08": "1/8",
+    "F09": "2/6",
+    "F10": "1/6",
+    "F11": "0/12"
+   },
+   "median_peak_rss_kib": 390958.0,
+   "max_peak_rss_kib": 406860,
+   "median_peak_pss_kib": 338815.0,
+   "median_cpu_s": 6.0600000000000005,
+   "median_wall_ms": 9175.5,
+   "median_first_request_ms": 2027.0,
+   "median_overhead_ms": 2376.0,
+   "median_model_ms": 6848.0,
+   "median_requests": 2.0,
+   "median_prompt_tokens": 1511.0,
+   "median_eval_tokens": 125.5,
+   "max_n_tokens": 2608,
+   "median_tool_calls": 0.0,
+   "leftover_runs": 0,
+   "cause_line": 0,
+   "runs_with_text_tool_calls": 1,
+   "runs_without_tool_call": 21
+  },
+  "edgeagentrt-product": {
+   "runs": 32,
+   "completed": 32,
+   "timed_out": 0,
+   "correct": 32,
+   "correct_by_fault": {
+    "F08": "8/8",
+    "F09": "6/6",
+    "F10": "6/6",
+    "F11": "12/12"
+   },
+   "median_peak_rss_kib": 26432.0,
+   "max_peak_rss_kib": 26800,
+   "median_peak_pss_kib": 19158.0,
+   "median_cpu_s": 0.2,
+   "median_wall_ms": 7290.0,
+   "median_first_request_ms": 272.5,
+   "median_overhead_ms": 338.0,
+   "median_model_ms": 6734.0,
+   "median_requests": 1.0,
+   "median_prompt_tokens": 1843.0,
+   "median_eval_tokens": 108.5,
+   "max_n_tokens": 3158,
+   "median_tool_calls": 4.0,
+   "leftover_runs": 0,
+   "correct_structured": 32,
+   "diagnosis_source": {
+    "model": 26,
+    "rule": 6
+   }
+  }
+ },
+ "ratios_opencode_over_edgeagentrt": {
+  "median_peak_rss_kib": 14.86,
+  "median_peak_pss_kib": 17.72,
+  "median_cpu_s": 35.65,
+  "median_wall_ms": 1.53,
+  "median_first_request_ms": 12.91,
+  "median_overhead_ms": 7.85,
+  "median_prompt_tokens": 0.95,
+  "median_eval_tokens": 1.31
+ },
+ "idle": {
+  "edgeagentrt": {
+   "seconds": 600.0,
+   "peak_rss_kib": 31308,
+   "peak_pss_kib": 24559,
+   "second_half_median_rss_kib": 12432,
+   "second_half_median_pss_kib": 9991,
+   "second_half_cpu_pct_core": 2.392,
+   "processes": 5,
+   "peak_rss_by_name_kib": {
+    "agentd": 12496,
+    "python3": 19008,
+    "systemctl": 3392
+   },
+   "llm_active_after": "inactive"
+  },
+  "opencode": {
+   "seconds": 600.0,
+   "peak_rss_kib": 128400,
+   "peak_pss_kib": 127752,
+   "second_half_median_rss_kib": 123972,
+   "second_half_median_pss_kib": 123289,
+   "second_half_cpu_pct_core": 0.207,
+   "processes": 1,
+   "peak_rss_by_name_kib": {
+    "opencode": 128400
+   }
+  }
+ },
+ "idle_rss_ratio": 9.97,
+ "predictions": {
+  "P1 task peak RSS ratio >= 10": true,
+  "P3 task CPU ratio >= 10": true,
+  "P4 first model request >= 1000 ms later": true,
+  "P5 runtime overhead time ratio >= 2": true,
+  "P2 idle RSS ratio >= 5": true
+ }
+}

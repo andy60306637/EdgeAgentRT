@@ -1,0 +1,8 @@
+{"in": "server/discover", "t": 1797443351.341}
+{"in": "initialize", "t": 1797443351.399}
+{"in": "notifications/initialized", "t": 1797443351.406}
+{"in": "tools/list", "t": 1797443351.407}
+{"in": "tools/call", "t": 1797443363.023}
+{"call": "get_service_logs", "arguments": {"service_id": "systemd-networkd.service", "lines": 5}, "status": "ok", "ms": 50, "evidence_id": "ev1", "t": 1797443363.073}
+{"in": "tools/call", "t": 1797443375.08}
+{"call": "get_system_snapshot", "arguments": {"sample_ms": 5000}, "status": "ok", "ms": 5013, "evidence_id": "ev2", "t": 1797443380.093}

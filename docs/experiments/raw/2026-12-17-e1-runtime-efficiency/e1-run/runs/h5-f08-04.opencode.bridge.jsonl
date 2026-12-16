@@ -1,0 +1,8 @@
+{"in": "server/discover", "t": 1797443007.367}
+{"in": "initialize", "t": 1797443007.385}
+{"in": "notifications/initialized", "t": 1797443007.392}
+{"in": "tools/list", "t": 1797443007.392}
+{"in": "tools/call", "t": 1797443014.258}
+{"call": "get_service_logs", "arguments": {"service_id": "edgeagent-demo-worker.service", "lines": 10}, "status": "ok", "ms": 50, "evidence_id": "ev1", "t": 1797443014.308}
+{"in": "tools/call", "t": 1797443021.659}
+{"call": "get_service_logs", "arguments": {"service_id": "edgeagent-demo-backend.service", "lines": 10}, "status": "ok", "ms": 52, "evidence_id": "ev2", "t": 1797443021.712}

@@ -9,8 +9,7 @@ Target: NVIDIA Jetson Orin Nano 4GB, fully offline, on a headless Yocto image (L
 > - **Measured:** every number below comes from a write-up in [docs/experiments](docs/experiments),
 >   collected in the [benchmark report](docs/benchmark-report.md). Held-out sets and decision rules
 >   were frozen before those runs.
-> - **Not yet done:** the comparison with a general-purpose agent runtime (E1) and the out-of-script
->   anomaly evaluation (C2, in progress).
+> - **Not yet done:** the out-of-script anomaly evaluation (C2, in progress).
 >   This is not a release.
 
 ## What it does
@@ -63,6 +62,7 @@ The local LLM works inside that frame:
 | Coexistence with the camera workload (E4, 1080p30, 24 runs) | frame rate 100 % of alone whether the agent is managed, idle or unmanaged, with frames only captured or also analysed on the CPU. The model runs on the GPU and these workloads do not, so there was nothing to protect. Management cut GPU load from 96 % to 15 % and extra board power from +7.0 W to +1.1 W. A GPU-heavy primary workload is not tested | [e4-coexistence](docs/experiments/2026-12-09-e4-coexistence.md) |
 | Recovery and approval | the sandboxes hold. Only root approves, every grant is single use and audited first, and the restart loop is capped | [m4-recovery](docs/experiments/2026-12-01-m4-recovery-on-device.md), [m4-approval](docs/experiments/2026-12-01-m4-approval.md) |
 | 72 h soak with 96 injected faults (E5) | 0 unexpected restarts, 48/48 forged control requests refused, 96/96 faults recovered, 0 OOM kills. agentd's RSS grew with the app log (max 28.5 MiB); fixed and confirmed flat at 13.7 MiB in a 24 h rerun | [e5-soak](docs/experiments/2026-12-11-e5-soak.md), [e5b](docs/experiments/2026-12-14-e5b-agentd-rss-confirm.md) |
+| Runtime cost against OpenCode (E1, same model, tools and events, 32 tasks) | per task 15× less memory (26 vs 382 MiB), 36× less CPU (0.17 vs 6.1 s), 1.9 s sooner to the model; 10× less memory idle. agentd's idle CPU is higher (2.4 % vs 0.2 % of a core: its monitors). OpenCode's own prompt and tools do not fit the 4,096-token context, so it ran reduced | [e1](docs/experiments/2026-12-17-e1-runtime-efficiency.md) |
 
 **A negative result.** The small model (Qwen2.5-1.5B) is worse than the rules on fault families the rules
 were written for. Its value has to come from faults outside those families. C2 tests exactly that,

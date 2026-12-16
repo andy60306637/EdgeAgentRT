@@ -1,0 +1,6 @@
+{"in": "server/discover", "t": 1797443422.433}
+{"in": "initialize", "t": 1797443422.467}
+{"in": "notifications/initialized", "t": 1797443422.475}
+{"in": "tools/list", "t": 1797443422.475}
+{"in": "tools/call", "t": 1797443428.333}
+{"call": "get_system_snapshot", "arguments": {"sample_ms": 500}, "status": "ok", "ms": 512, "evidence_id": "ev1", "t": 1797443428.845}

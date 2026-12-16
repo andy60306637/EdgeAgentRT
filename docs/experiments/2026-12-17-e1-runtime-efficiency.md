@@ -1,7 +1,7 @@
 # E1: runtime efficiency against a general agent runtime (OpenCode)
 
-Date: 2026-12-17. **Status: pre-registered, not run.** This file, the runner, the bridge and the
-OpenCode configuration are committed before the run; only a results section is added after it.
+Date: 2026-12-17. **Status: done** (2026-12-17). This file, the runner, the bridge and the OpenCode configuration
+were committed before the run (a0e03e4); only the results section below was added after it.
 
 ## Question
 
@@ -155,3 +155,90 @@ python3 benchmarks/runner/e1_runtime.py summary results/e1-run --idle results/e1
 
 Afterwards: edgeagent-llm stopped, agentd started (as before the run). `opencode serve` prints a
 one-time server password into its log; it is redacted in the committed raw data.
+
+## Results (2026-12-17)
+
+Run on the board 2026-12-17 01:21–02:02 (UTC+8; idle 01:21–01:41, tasks 01:41–02:02), from the committed files (hashes in
+`raw/.../e1-run/facts.json` match a0e03e4; agentd `1ba5b090`, OpenCode v2.5.1). Every run of every
+arm completed (32/32 each, no timeouts, no leftover processes); the warm-up case is excluded. Raw
+data: `raw/2026-12-17-e1-runtime-efficiency/` (`summary.json`, `results.jsonl`, per-run outputs,
+agentd traces, OpenCode event streams, bridge logs, llama-server request timings; the OpenCode
+server password in `e1-idle/opencode-serve.log` is redacted).
+
+### Predictions: all five hold
+
+| | Prediction | `edgeagentrt` | `opencode` | Result | |
+|---|---|---|---|---|---|
+| P1 | median task peak RSS ratio ≥ 10 | 25.7 MiB | 381.8 MiB | **14.9×** | holds |
+| P2 | idle RSS ratio ≥ 5 | 12.1 MiB | 121.1 MiB | **10.0×** | holds |
+| P3 | median task CPU ratio ≥ 10 | 0.17 s | 6.06 s | **35.6×** | holds |
+| P4 | first model request ≥ 1,000 ms later | 157 ms | 2,027 ms | **+1,870 ms** | holds |
+| P5 | runtime overhead time ratio ≥ 2 | 303 ms | 2,376 ms | **7.9×** | holds |
+
+The spread is narrow: `edgeagentrt` peak RSS 24.9–25.8 MiB and CPU 0.15–0.20 s in every run;
+`opencode` 363–397 MiB and 4.9–8.6 s. PSS gives the same picture (18.7 vs 330.9 MiB, 17.7×). In the
+OpenCode tree (4 processes in most runs) OpenCode's own two processes hold about 360 MiB (the
+larger about 290–300 MiB); the Python MCP bridge holds about 19 MiB, the same as agentd's Python
+worker, so the difference is the runtime, not the bridge.
+
+### Everything else (not predicted)
+
+| Median per task | `edgeagentrt` | `opencode` | `edgeagentrt-product` |
+|---|---|---|---|
+| wall time | 5,987 ms | 9,176 ms | 7,290 ms |
+| model time | 5,674 ms | 6,848 ms | 6,734 ms |
+| model requests | 2 | 2 (one is the title) | 1 |
+| prompt tokens evaluated | 1,594 | 1,511 | 1,843 |
+| tokens generated | 96 | 126 | 109 |
+| largest context in a run | 1,959 | 2,608 | 3,158 |
+| tool calls | 1 | 0 | 4 |
+| correct (`score_text`) | 10/32 | 4/32 | **32/32** |
+
+- **OpenCode made no tool call in 21 of 32 tasks** and answered from the event alone, as in the
+  rehearsal before the prompt change, though less often. In 4 runs its final text contained tool
+  calls written as text, which OpenCode does not run (`edge_get_...({...})` or
+  `[edge_get_..., {...}]`); the pre-registered pattern caught only the first form (1 run), the other
+  3 were found reading the outputs. One run hit OpenCode's output limit ("still truncated after two
+  output token limit continuations") and took 70 s. With at least one tool call it was right in
+  3 of 11.
+- **Correctness of the compared arms is poor for different reasons.** `edgeagentrt` (the model
+  asked on every task, without the rule's evidence plan) made one or two tool calls and named the
+  event's own service: F08 0/8, F09 2/6, F10 2/6, F11 6/12; 10 of its 32 answers came from the
+  rule after the policy rejected the model's (grounding). `opencode` was right in 4/32; its wrong
+  answers name the worker, not the backend or the hog, or name the right unit on the wrong side of
+  "due to".
+- **The product as shipped was right in 32/32** (fixed workflow, rule first: 4 tool calls and one
+  model request per task, 6 tasks without the model), at the same memory and CPU as the compared
+  agentd arm (median 25.8 MiB, 0.20 s; 2.5 MiB in the runs without the model). This repeats E2 v5 (the same cases): the evidence agentd gathers
+  before the model is what makes the 1.5B model's answer right, not the agent loop.
+- **Tokens are not where the runtimes differ.** With the reduced configuration OpenCode's prompts
+  were about as long as agentd's (1,511 vs 1,594 prompt tokens per task); its title request added
+  about 510 prompt tokens and 0.9 s of model time per task. Most of OpenCode's extra wall time is its own
+  start and loop (2.4 s), not the model.
+- **Idle CPU goes the other way.** agentd's daemon used 2.39 % of one core over the second half of
+  the idle window, `opencode serve` 0.21 %. agentd runs five monitors (CPU, memory, services, the
+  application's log, connections) and their `systemctl`/`journalctl` children; `opencode serve`
+  does nothing until a request. 2.39 % is within the plan's KPI (≤ 3 % of one core) but twice the
+  1.2 % average measured over 9.4 h in E5 (cgroup accounting, a longer window with probe tasks);
+  the two methods differ and this window is 5–10 min after a restart, so the difference is not
+  explained here.
+- **agentd started an investigation when restarted.** At the start of the idle window the
+  application monitor reported an `app_anomaly` for the simapp's running process (RSS below its
+  normal range; the process had run for about two days) and loaded the model for about 80 s. The
+  measured second half (300–600 s) came after it (`llm_active_after`: inactive). Whether that is a
+  false positive of the app monitor on a long-running process is open.
+
+### What this means
+
+- On this board and task, EdgeAgentRT's runtime is an order of magnitude cheaper than OpenCode's
+  per task: 15× less memory, 36× less CPU, 1.9 s sooner to the model, 2 s less runtime time per
+  task; 10× less resident memory while idle.
+- It is not cheaper at idle CPU: the monitors cost about 2.4 % of a core, OpenCode's idle server
+  0.2 %. That is the price of watching the device without being asked, which OpenCode does not do.
+- OpenCode could only run here in a reduced configuration (its own prompt and tools do not fit the
+  4,096-token context), and with the 1.5B model it mostly did not use the tools it was given. The
+  comparison is of runtimes under the same model, not of what OpenCode does with a model it was
+  designed for.
+- The accuracy gap between the compared agentd arm (10/32) and the product (32/32) says the
+  product's value on these faults is its evidence plan and rules, not the agent loop. That is E2's
+  conclusion again, now with the runtime cost measured: the product costs the same as the loop.

@@ -1,0 +1,8 @@
+{"in": "server/discover", "t": 1797442959.005}
+{"in": "initialize", "t": 1797442959.027}
+{"in": "notifications/initialized", "t": 1797442959.034}
+{"in": "tools/list", "t": 1797442959.034}
+{"in": "tools/call", "t": 1797442964.909}
+{"call": "get_system_snapshot", "arguments": {"sample_ms": 500}, "status": "ok", "ms": 516, "evidence_id": "ev1", "t": 1797442965.425}
+{"in": "tools/call", "t": 1797442978.461}
+{"call": "get_service_logs", "arguments": {"service_id": "nvfancontrol.service", "lines": 5}, "status": "ok", "ms": 52, "evidence_id": "ev2", "t": 1797442978.513}

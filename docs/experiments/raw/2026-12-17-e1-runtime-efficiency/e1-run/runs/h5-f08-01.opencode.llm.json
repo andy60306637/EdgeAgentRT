@@ -1,0 +1,1 @@
+[{"start": 1797442923.160693, "prompt_ms": 592.99, "prompt_tokens": 509, "eval_ms": 384.71, "eval_tokens": 10, "n_tokens": 522, "end": 1797442924.133842, "task": "586"}, {"start": 1797442924.134426, "prompt_ms": 1063.07, "prompt_tokens": 980, "eval_ms": 425.97, "eval_tokens": 11, "n_tokens": 994, "end": 1797442925.62501, "task": "588"}]

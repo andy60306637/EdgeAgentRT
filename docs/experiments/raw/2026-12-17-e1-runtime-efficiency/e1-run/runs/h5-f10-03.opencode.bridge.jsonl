@@ -1,0 +1,6 @@
+{"in": "server/discover", "t": 1797443493.195}
+{"in": "initialize", "t": 1797443493.216}
+{"in": "notifications/initialized", "t": 1797443493.223}
+{"in": "tools/list", "t": 1797443493.223}
+{"in": "tools/call", "t": 1797443499.631}
+{"call": "get_service_logs", "arguments": {"service_id": "edgeagent-demo-worker.service", "lines": 10}, "status": "ok", "ms": 46, "evidence_id": "ev1", "t": 1797443499.677}

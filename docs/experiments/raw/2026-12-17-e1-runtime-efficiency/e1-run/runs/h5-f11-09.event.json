@@ -1,0 +1,1 @@
+{"type": "app_degraded", "source": "health_monitor", "severity": "warning", "resource_id": "edgeagent-demo-worker.service", "data": {"symptom": "p95 response time 2.4 s, above the 500 ms target"}}

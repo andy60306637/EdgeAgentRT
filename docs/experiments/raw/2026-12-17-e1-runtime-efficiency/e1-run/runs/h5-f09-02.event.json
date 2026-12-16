@@ -1,0 +1,1 @@
+{"type": "service_failed", "source": "event_monitor", "severity": "critical", "resource_id": "edgeagent-demo-worker.service", "data": {"result": "exit-code", "exec_main_status": "7"}}

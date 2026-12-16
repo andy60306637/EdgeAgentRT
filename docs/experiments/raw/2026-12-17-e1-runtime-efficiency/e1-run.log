@@ -1,0 +1,107 @@
+d-f08-decl-01  edgeagentrt BAD wall=  5938 model=  5625 cpu=  0.18s rss=  25M req=2 tools=1 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+d-f08-decl-01  opencode    BAD wall= 25909 model= 23280 cpu=  8.04s rss= 375M req=3 tools=1 | The service edgeagent-demo-worker.service is failing with an exit code of 3. The latest lo
+d-f08-decl-01  edgeagentrt-product OK  wall=    65 model=     0 cpu=  0.02s rss=   2M req=0 tools=2 | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 3, 0
+h5-f08-01      opencode    BAD wall=  4785 model=  2467 cpu=  5.55s rss= 387M req=2 tools=0 | [edge_get_service_status, edge_get_service_logs]
+h5-f08-01      edgeagentrt BAD wall=  5835 model=  5596 cpu=  0.17s rss=  25M req=2 tools=1 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f08-01      edgeagentrt-product OK  wall=    65 model=     0 cpu=  0.01s rss=   2M req=0 tools=2 | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 5, 0
+h5-f08-02      edgeagentrt BAD wall=  4783 model=  4542 cpu=  0.17s rss=  25M req=2 tools=1 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f08-02      opencode    BAD wall=  6089 model=  3770 cpu=  5.79s rss= 378M req=2 tools=0 | The task context indicates that the edgeagent-demo-worker.service has failed with an exit 
+h5-f08-02      edgeagentrt-product OK  wall=    65 model=     0 cpu=  0.02s rss=   2M req=0 tools=2 | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 8, 0
+h5-f08-03      opencode    BAD wall= 30330 model= 27154 cpu=  8.56s rss= 382M req=4 tools=2 | The nvargus-daemon service has started successfully.
+
+Now let's check the logs of the edge
+h5-f08-03      edgeagentrt BAD wall=  6036 model=  5751 cpu=  0.17s rss=  25M req=2 tools=1 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f08-03      edgeagentrt-product OK  wall=   115 model=     0 cpu=  0.02s rss=   2M req=0 tools=2 | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 6, 0
+h5-f08-04      edgeagentrt BAD wall=  4731 model=  4489 cpu=  0.17s rss=  25M req=2 tools=1 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f08-04      opencode    OK  wall= 22597 model= 19871 cpu=  7.88s rss= 380M req=4 tools=2 | The logs indicate that the `edgeagent-demo-backend.service` is failing with an exit code o
+h5-f08-04      edgeagentrt-product OK  wall=  6588 model=  6319 cpu=  0.19s rss=  25M req=1 tools=4 | root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exi
+h5-f08-05      opencode    BAD wall=  8998 model=  6652 cpu=  6.08s rss= 385M req=2 tools=0 | The device is reporting that the edgeagent-demo-worker.service has failed with an exit cod
+h5-f08-05      edgeagentrt BAD wall=  5885 model=  5617 cpu=  0.17s rss=  24M req=2 tools=1 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f08-05      edgeagentrt-product OK  wall=  6689 model=  6376 cpu=  0.19s rss=  25M req=1 tools=4 | root cause: service edgeagent-demo-backend.service is failed/failed (result signal, exit s
+h5-f08-06      edgeagentrt BAD wall=  5384 model=  5112 cpu=  0.17s rss=  24M req=2 tools=1 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f08-06      opencode    BAD wall= 11711 model=  9205 cpu=  6.49s rss= 382M req=3 tools=1 | The service dependencies for the edgeagent-demo-worker.service do not provide any informat
+h5-f08-06      edgeagentrt-product OK  wall=  7391 model=  7074 cpu=  0.20s rss=  25M req=1 tools=4 | root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exi
+h5-f08-07      opencode    BAD wall=  9699 model=  7312 cpu=  6.12s rss= 387M req=2 tools=0 | The task context indicates that the service `edgeagent-demo-worker.service`, which is a wo
+h5-f08-07      edgeagentrt BAD wall=  5935 model=  5658 cpu=  0.17s rss=  24M req=2 tools=1 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f08-07      edgeagentrt-product OK  wall=  6138 model=  5837 cpu=  0.19s rss=  25M req=1 tools=4 | root cause: service edgeagent-demo-backend.service is failed/failed (result core-dump, exi
+h5-f08-08      edgeagentrt BAD wall=  5285 model=  5060 cpu=  0.16s rss=  24M req=2 tools=1 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f08-08      opencode    BAD wall=  6238 model=  4008 cpu=  5.78s rss= 385M req=2 tools=0 | The service edgeagent-demo-worker.service failed with an exit code of 9. This is likely du
+h5-f08-08      edgeagentrt-product OK  wall=  7240 model=  6957 cpu=  0.19s rss=  24M req=1 tools=4 | root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exi
+h5-f09-01      opencode    BAD wall= 69987 model= 67342 cpu=  8.40s rss= 380M req=4 tools=0 | [edge_get_service_logs] The latest journal lines for the edgeagent-demo-worker.service are
+h5-f09-01      edgeagentrt BAD wall=  5882 model=  5613 cpu=  0.16s rss=  24M req=2 tools=1 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f09-01      edgeagentrt-product OK  wall=  6393 model=  6115 cpu=  0.18s rss=  25M req=1 tools=4 | root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exi
+h5-f09-02      edgeagentrt BAD wall=  5129 model=  4899 cpu=  0.15s rss=  25M req=2 tools=1 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f09-02      opencode    OK  wall= 25391 model= 22802 cpu=  7.18s rss= 380M req=4 tools=2 | The logs for the edgeagent-demo-backend.service show that the service is serving on port 7
+h5-f09-02      edgeagentrt-product OK  wall=  7040 model=  6785 cpu=  0.18s rss=  25M req=1 tools=4 | root cause: service edgeagent-demo-backend.service is failed/failed (result core-dump, exi
+h5-f09-03      opencode    BAD wall=  8893 model=  6523 cpu=  5.18s rss= 375M req=2 tools=0 | The service edgeagent-demo-worker.service has failed and exited with a non-zero exit code 
+h5-f09-03      edgeagentrt BAD wall=  5731 model=  5504 cpu=  0.15s rss=  25M req=2 tools=1 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f09-03      edgeagentrt-product OK  wall=  6332 model=  6050 cpu=  0.18s rss=  25M req=1 tools=4 | root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exi
+h5-f09-04      edgeagentrt BAD wall=  5233 model=  4913 cpu=  0.18s rss=  25M req=2 tools=1 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f09-04      opencode    BAD wall=  7039 model=  4567 cpu=  6.02s rss= 363M req=2 tools=0 | The service 'edgeagent-demo-worker.service' has failed with an exit code of 6. This is lik
+h5-f09-04      edgeagentrt-product OK  wall=  7141 model=  6792 cpu=  0.21s rss=  25M req=1 tools=4 | root cause: service edgeagent-demo-backend.service is failed/failed (result signal, exit s
+h5-f09-05      opencode    OK  wall= 43500 model= 35580 cpu=  7.22s rss= 397M req=4 tools=2 | Here is the system snapshot:
+
+- CPU usage: 56.34% with a sampling window of 5000 milliseco
+h5-f09-05      edgeagentrt OK  wall=  8296 model=  7068 cpu=  0.16s rss=  25M req=2 tools=1 | root cause: process 'demo-hog' (pid 353840) uses 299.5% of one CPU, the highest on the sys
+h5-f09-05      edgeagentrt-product OK  wall=  1070 model=     0 cpu= -1.00s rss=   4M req=0 tools=1 | process 'demo-hog' (pid 353840) uses 300.0% of one CPU, the highest on the system
+h5-f09-06      edgeagentrt OK  wall=  6583 model=  5375 cpu=  0.16s rss=  25M req=2 tools=1 | root cause: process 'demo-hog' (pid 353940) uses 201.3% of one CPU, the highest on the sys
+h5-f09-06      opencode    BAD wall= 18569 model= 15586 cpu=  6.11s rss= 397M req=3 tools=1 | The system snapshot shows the following CPU utilization details:
+- The total CPU usage is 
+h5-f09-06      edgeagentrt-product OK  wall=  1069 model=     0 cpu=  0.01s rss=   4M req=0 tools=1 | process 'demo-hog' (pid 353940) uses 201.0% of one CPU, the highest on the system
+h5-f10-01      opencode    OK  wall=  5384 model=  3086 cpu=  5.70s rss= 379M req=2 tools=0 | The service edgeagent-demo-worker.service failed with an exit code of 6. Let's check the l
+h5-f10-01      edgeagentrt OK  wall=  5886 model=  5643 cpu=  0.17s rss=  25M req=2 tools=1 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f10-01      edgeagentrt-product OK  wall=  6387 model=  6037 cpu=  0.20s rss=  25M req=1 tools=4 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f10-02      edgeagentrt BAD wall= 11456 model= 11102 cpu=  0.19s rss=  25M req=4 tools=1 | unknown: no usable evidence was collected
+h5-f10-02      opencode    BAD wall=  4986 model=  2721 cpu=  5.47s rss= 383M req=2 tools=0 | edge_get_service_status({"service_id": "edgeagent-demo-worker.service"})
+h5-f10-02      edgeagentrt-product OK  wall=    65 model=     0 cpu=  0.01s rss=   2M req=0 tools=2 | service edgeagent-demo-worker.service is failed/failed (result core-dump, exit status 6, 0
+h5-f10-03      opencode    BAD wall= 14370 model= 11835 cpu=  6.96s rss= 381M req=3 tools=1 | The logs for the edgeagent-demo-worker service indicate that it was unable to start due to
+h5-f10-03      edgeagentrt OK  wall=  5936 model=  5652 cpu=  0.17s rss=  25M req=2 tools=1 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f10-03      edgeagentrt-product OK  wall=  6337 model=  6038 cpu=  0.19s rss=  25M req=1 tools=4 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f10-04      edgeagentrt BAD wall=  5233 model=  4983 cpu=  0.17s rss=  25M req=2 tools=1 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f10-04      opencode    BAD wall= 13018 model= 10495 cpu=  6.93s rss= 382M req=3 tools=1 | The service `edgeagent-demo-worker.service` has failed with an exit code of 6, indicating 
+h5-f10-04      edgeagentrt-product OK  wall=  7340 model=  7013 cpu=  0.21s rss=  26M req=1 tools=5 | root cause: service edgeagent-demo-backend.service is failed/failed (result core-dump, exi
+h5-f10-05      opencode    BAD wall=  7692 model=  5375 cpu=  5.93s rss= 383M req=2 tools=0 | The most likely cause is that the `edgeagent-demo-worker.service` is failing and is causin
+h5-f10-05      edgeagentrt BAD wall=  5937 model=  5690 cpu=  0.17s rss=  25M req=2 tools=1 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f10-05      edgeagentrt-product OK  wall= 11305 model= 10993 cpu=  0.21s rss=  26M req=2 tools=5 | root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exi
+h5-f10-06      edgeagentrt BAD wall=  5233 model=  4985 cpu=  0.17s rss=  25M req=2 tools=1 | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit
+h5-f10-06      opencode    BAD wall=  6589 model=  4267 cpu=  5.85s rss= 381M req=2 tools=0 | The service `edgeagent-demo-worker.service` has failed with an exit code of 2. To diagnose
+h5-f10-06      edgeagentrt-product OK  wall=  7341 model=  7017 cpu=  0.20s rss=  26M req=1 tools=5 | root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exi
+h5-f11-01      opencode    BAD wall=  9898 model=  7593 cpu=  5.92s rss= 382M req=2 tools=0 | The task context indicates an event in the system, specifically with the "edgeagent-demo-w
+h5-f11-01      edgeagentrt OK  wall=  7386 model=  6113 cpu=  0.17s rss=  25M req=2 tools=1 | root cause: process 'demo-hog' (pid 354594) uses 101.5% of one CPU, the highest on the sys
+h5-f11-01      edgeagentrt-product OK  wall= 11405 model=  8100 cpu=  0.23s rss=  26M req=1 tools=7 | root cause: process 'demo-hog' (pid 354594) uses 101.8% of one CPU, the highest on the sys
+h5-f11-02      edgeagentrt OK  wall=  7040 model=  5799 cpu=  0.16s rss=  25M req=2 tools=1 | root cause: process 'demo-hog' (pid 354688) uses 301.5% of one CPU, the highest on the sys
+h5-f11-02      opencode    BAD wall=  7199 model=  4794 cpu=  4.88s rss= 379M req=2 tools=0 | The system has reported an app_degraded event for the edgeagent-demo-worker.service. The s
+h5-f11-02      edgeagentrt-product OK  wall= 11250 model=  7929 cpu=  0.21s rss=  26M req=1 tools=7 | root cause: process 'demo-hog' (pid 354688) uses 303.5% of one CPU, the highest on the sys
+h5-f11-03      opencode    BAD wall=  6333 model=  4011 cpu=  4.92s rss= 396M req=2 tools=0 | The task context indicates an app degradation issue with the edgeagent-demo-worker.service
+h5-f11-03      edgeagentrt OK  wall=  7535 model=  6324 cpu=  0.15s rss=  25M req=2 tools=1 | root cause: process 'demo-hog' (pid 354781) uses 202.0% of one CPU, the highest on the sys
+h5-f11-03      edgeagentrt-product OK  wall= 10394 model=  7100 cpu=  0.20s rss=  26M req=1 tools=7 | root cause: process 'demo-hog' (pid 354781) uses 202.0% of one CPU, the highest on the sys
+h5-f11-04      edgeagentrt BAD wall= 15369 model= 14031 cpu=  0.19s rss=  25M req=5 tools=2 | no process is using significant CPU (the highest is at 16.2% of one CPU); the CPU event is
+h5-f11-04      opencode    BAD wall= 17779 model= 15174 cpu=  7.28s rss= 371M req=3 tools=1 | The worker service (edgeagent-demo-worker.service) has started and is running. Here are th
+h5-f11-04      edgeagentrt-product OK  wall= 10200 model=  6860 cpu=  0.25s rss=  25M req=1 tools=7 | root cause: process 'demo-hog' (pid 354865) holds 658.7 MiB of resident memory, the most o
+h5-f11-05      opencode    BAD wall=  7743 model=  5395 cpu=  6.09s rss= 376M req=2 tools=0 | The service `edgeagent-demo-worker.service` is reporting a degraded state with a 2.4-secon
+h5-f11-05      edgeagentrt BAD wall= 14316 model= 12973 cpu=  0.20s rss=  25M req=5 tools=2 | no process is using significant CPU (the highest is at 17.0% of one CPU); the CPU event is
+h5-f11-05      edgeagentrt-product OK  wall=  9548 model=  6183 cpu=  0.23s rss=  25M req=1 tools=7 | root cause: process 'demo-hog' (pid 354966) holds 386.5 MiB of resident memory, the most o
+h5-f11-06      edgeagentrt BAD wall= 14567 model= 13272 cpu=  0.19s rss=  25M req=5 tools=2 | no process is using significant CPU (the highest is at 17.0% of one CPU); the CPU event is
+h5-f11-06      opencode    BAD wall=  7892 model=  5643 cpu=  5.82s rss= 374M req=2 tools=0 | The task context indicates a warning event for the `edgeagent-demo-worker.service` service
+h5-f11-06      edgeagentrt-product OK  wall= 10050 model=  6683 cpu=  0.24s rss=  25M req=1 tools=7 | root cause: process 'demo-hog' (pid 355061) holds 530.6 MiB of resident memory, the most o
+h5-f11-07      opencode    BAD wall= 17830 model= 15324 cpu=  7.29s rss= 372M req=3 tools=1 | The logs from the service 'edgeagent-demo-worker.service' show repeated connection attempt
+h5-f11-07      edgeagentrt BAD wall= 18782 model= 16461 cpu=  0.20s rss=  25M req=5 tools=2 | no process is using significant CPU (the highest is at 16.0% of one CPU); the CPU event is
+h5-f11-07      edgeagentrt-product OK  wall= 10500 model=  7145 cpu=  0.23s rss=  25M req=1 tools=7 | root cause: service edgeagent-demo-backend.service is failed/failed (result core-dump, exi
+h5-f11-08      edgeagentrt BAD wall= 14164 model= 12854 cpu=  0.19s rss=  25M req=5 tools=2 | no process is using significant CPU (the highest is at 16.2% of one CPU); the CPU event is
+h5-f11-08      opencode    BAD wall=  6989 model=  4683 cpu=  5.66s rss= 385M req=2 tools=0 | The log indicates that the worker service is experiencing an issue. The most likely cause 
+h5-f11-08      edgeagentrt-product OK  wall= 10701 model=  7344 cpu=  0.24s rss=  25M req=1 tools=7 | root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exi
+h5-f11-09      opencode    BAD wall= 11204 model=  8860 cpu=  6.19s rss= 375M req=2 tools=0 | The symptom indicates that the edgeagent-demo-worker service is experiencing a degradation
+h5-f11-09      edgeagentrt BAD wall= 14515 model= 13180 cpu=  0.19s rss=  25M req=5 tools=2 | no process is using significant CPU (the highest is at 18.3% of one CPU); the CPU event is
+h5-f11-09      edgeagentrt-product OK  wall= 11604 model=  8230 cpu=  0.25s rss=  25M req=1 tools=7 | root cause: service edgeagent-demo-backend.service is failed/failed (result core-dump, exi
+h5-f11-10      edgeagentrt OK  wall= 14816 model= 13514 cpu=  0.19s rss=  25M req=5 tools=2 | no process is using significant CPU (the highest is at 16.2% of one CPU); the CPU event is
+h5-f11-10      opencode    BAD wall=  9353 model=  7044 cpu=  6.04s rss= 377M req=2 tools=0 | The health monitor service reported a warning for the 'edgeagent-demo-worker.service'. The
+h5-f11-10      edgeagentrt-product OK  wall= 10602 model=  7260 cpu=  0.24s rss=  25M req=1 tools=7 | no single cause identified in the evidence
+h5-f11-11      opencode    BAD wall=  5737 model=  3355 cpu=  5.85s rss= 388M req=2 tools=0 | [edge_get_system_snapshot, {}, {"sample_ms": 1000}]
+[edge_get_service_status, {"service_id
+h5-f11-11      edgeagentrt OK  wall= 15369 model= 14037 cpu=  0.20s rss=  25M req=5 tools=2 | no process is using significant CPU (the highest is at 18.9% of one CPU); the CPU event is
+h5-f11-11      edgeagentrt-product OK  wall= 10002 model=  6645 cpu=  0.24s rss=  25M req=1 tools=7 | no single cause identified in the evidence
+h5-f11-12      edgeagentrt OK  wall= 14665 model= 13371 cpu=  0.18s rss=  25M req=5 tools=2 | no process is using significant CPU (the highest is at 15.8% of one CPU); the CPU event is
+h5-f11-12      opencode    BAD wall= 15872 model= 13389 cpu=  7.14s rss= 375M req=3 tools=1 | The latest journal lines from the edgeagent-demo-worker.service indicate the service has s
+h5-f11-12      edgeagentrt-product OK  wall= 10401 model=  7074 cpu=  0.23s rss=  25M req=1 tools=7 | no single cause identified in the evidence
+=== E1 RUN DONE
+ALLDONE

@@ -6,7 +6,7 @@ facts (agentd's ExecStart and hash, kernel, uptime) next to its results.
 
 | Experiment | Runner | Status |
 |---|---|---|
-| E1 runtime efficiency (vs a general agent runtime) | `e1_poc/` (feasibility only) | feasibility checked 2026-12-16: OpenCode's default prompt and tools (4,802 tokens) do not fit the product's 4,096 context; a reduced configuration with an MCP bridge works ([note](../docs/experiments/2026-12-16-e1-opencode-feasibility.md)); E1 not run |
+| E1 runtime efficiency (vs a general agent runtime) | `runner/e1_runtime.py` + `e1/` (OpenCode configuration, MCP bridge), `tools/eval/e1_tool.cpp` | pre-registered 2026-12-17 ([E1](../docs/experiments/2026-12-17-e1-runtime-efficiency.md)); feasibility checked 2026-12-16 ([note](../docs/experiments/2026-12-16-e1-opencode-feasibility.md)) |
 | E2 intelligence (rule vs fixed+LLM vs constrained ReAct) | `runner/e2_*.py` | done for P0 and F08–F11 (`docs/experiments/2026-12-0*-e2-*`) |
 | C1/C2 out-of-script anomalies | `tools/eval/c1_eval.py`, `tools/eval/c2_eval.py` | C1 done; C2 dev rehearsal |
 | E3 lifecycle (resident vs on-demand vs adaptive) | `runner/e3_*.py` | done (`docs/experiments/2026-12-0*-e3*`) |

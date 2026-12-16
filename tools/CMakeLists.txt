@@ -45,6 +45,12 @@ add_executable(edgeagent-c1-replay eval/c1_replay.cpp)
 target_link_libraries(edgeagent-c1-replay PRIVATE edgeagent_core)
 edgeagent_set_warnings(edgeagent-c1-replay)
 
+# E1 (runtime efficiency): one read-only tool call through agentd's registry and executor, for the
+# MCP bridge that gives OpenCode the same tools (evaluation only, not installed).
+add_executable(edgeagent-e1-tool eval/e1_tool.cpp)
+target_link_libraries(edgeagent-e1-tool PRIVATE edgeagent_core)
+edgeagent_set_warnings(edgeagent-e1-tool)
+
 # E4 (coexistence): the primary video workload with frame-interval statistics (evaluation only,
 # not installed). Needs GStreamer; skipped without it.
 if(PkgConfig_FOUND)

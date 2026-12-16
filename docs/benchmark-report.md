@@ -226,7 +226,7 @@ These came out of the experiments and apply to any similar Jetson project:
 
 ## Not measured yet
 
-- **E1**, against a general-purpose agent runtime: not started.
+- **E1**, against a general-purpose agent runtime: not run. A feasibility check (2026-12-16, [note](experiments/2026-12-16-e1-opencode-feasibility.md)) found that OpenCode's default prompt and tool definitions (4,802 tokens) do not fit the product's 4,096-token context; a reduced configuration with an MCP bridge to the same tools runs on the board.
 - **C2**, faults outside the script, written and sealed by the owner, with blind rating of the
   reports: designed and rehearsed on a development set; the held-out set is the owner's.
 - **Evidence correctness by manual spot check** (KPI): not done.

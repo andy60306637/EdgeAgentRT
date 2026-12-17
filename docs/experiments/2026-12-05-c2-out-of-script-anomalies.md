@@ -2,11 +2,10 @@
 
 Date: 2026-12-05. Follows C1 (`2026-12-03-c1-anomaly-reports.md`).
 
-**Status: DRAFT. Nothing here is frozen yet.** The owner decided the **[owner]** items on
-2026-12-09 (marked *decided*), including the decision rule and the five changes from the dev
-rehearsal. The draft becomes a pre-registration in one commit, before any fault of the held-out
-set is run; the owner writes and seals the held-out set later. The results section is added after
-the run, and nothing above it changes.
+**Status: PRE-REGISTRATION, frozen 2026-12-18.** This status line and the section "Held-out run:
+frozen setup" were added in the freeze commit. Before that, the document was a draft. The owner
+decided the items marked *decided* on 2026-12-09 and 2026-12-17. Nothing above "Results" changes
+after the held-out run. The results section is added after the run.
 
 ## Why C2
 
@@ -324,6 +323,82 @@ run tests the changes on the board, on the same dev faults, so it is not evidenc
   the test to the questions.
 - **Not run:** the model-fixed replay. The run → replay → sheet → score pipeline was verified on
   run 2, and run 3 did not change it.
+
+## Held-out run: frozen setup (2026-12-18)
+
+**Fault set:**
+
+- `~/c2-heldout/` on the host, outside the repository, sealed as SHA-256
+  `a34a4fa60930bb10fec632f2c13ca41be2e4188485cb2ae9e0187bf213d4d91b` (`c2_eval.py seal`). It holds
+  12 faults, H01–H12. The directory also holds the author's `PROPOSAL.md`. It is part of the seal
+  but is never run.
+- **Who wrote it.** An agent in a separate session, not this one, wrote it from the owner's
+  prompt. The prompt let the agent read `applications/simapp/` and nothing else in this
+  repository. It also required the owner to approve each proposal before any script was written.
+- **Mix, as reported by the author.**
+  - 0 faults are adapted from the owner's real cases; all 12 were written by the agent.
+  - 9 are two faults at once or have a misleading symptom: H01, H02, H04, H05, H06, H07, H10, H11
+    and H12.
+- **Not met.** The 2026-12-17 decision asked that at least half keep the structure of a real case.
+  The set does not meet this. It is disclosed here, and the run goes ahead.
+- **What Claude has seen.** Claude, the operator of the harness, has seen only these things: the
+  directory and file names, the counts above, and the list of the 9 faults. Claude has not seen
+  any script, label, proposal or output of a fault.
+- **What Claude saw earlier.** On 2026-12-17 Claude saw the owner's 15-case candidate pool. None of
+  those cases was used.
+
+**Plan:**
+
+- The plan is `c2_eval.py plan --runs 2 --controls 6 --seed 20261218`: 30 tasks (12 faults × 2,
+  plus 6 controls), in a shuffled order fixed by the seed.
+- The order is: H06-r2, H12-r2, H11-r1, H03-r2, H04-r1, H09-r1, H04-r2, H06-r1, H12-r1, H10-r2,
+  H02-r1, N05, N03, H02-r2, H09-r2, H07-r2, H08-r2, N06, N01, H03-r1, H11-r2, H08-r1, H05-r2,
+  H01-r2, N02, H05-r1, H10-r1, N04, H01-r1, H07-r1.
+
+**Software, frozen at 35fc478.**
+
+| Component | Version |
+|---|---|
+| agentd | sha256 `9aa44b538115d581…` |
+| edgeagent-ctl | `f82d1a4ca0310ba3…` |
+| `ai_worker/planner.py` | `97a368f6e542703e…`. `ai_worker` on the board matches the repository; it has not changed since 35fc478 |
+| agentd's open mode | the drop-in `c2-open.conf`: `--investigation-open-steps 4 --investigation-deadline-ms 180000` |
+| Model | the product's 1.5B |
+
+- The E5 task-history drop-in and the RSS fix (aba68b2) are not on the board for this run. They are
+  put back after C2.
+- From this commit until the owner's ratings are in, none of these is changed: agentd, its rules,
+  prompts or tool catalog, the worker, or `tools/eval/c2_eval.py`.
+
+**Arms:**
+
+- `raw`, `rule`, `model-fixed` (replay), `model-open` (live) and `hybrid` (derived) run as
+  described above.
+- `model-3b` is not run (owner, 2026-12-18). The owner therefore rates 24 × 3 = 72 reports.
+
+**After the run:**
+
+1. **Prepare and replay.** `c2_eval.py prepare`, then the `model-fixed` replay with the 1.5B model,
+   as in dev run 2.
+2. **Sheet.** `c2_eval.py sheet` with seed **20261219**.
+3. **Blind rating.** The owner rates every report on the 0–3 scale. The rating is done without
+   `label.json`: the owner may know the faults from approving them, but rates the reports against
+   the raw bundle as the scale says.
+4. **Score.** `c2_eval.py score` with the labels.
+5. **Results.** The decision rule above is applied as written.
+
+Claude does not open the fault directory, the scripts' output (`fault-io/`) or the labels until the
+owner's ratings are complete.
+
+**Threats known before the run:**
+
+- **A possible false positive on restart.** When agentd restarts, it may raise an `app_anomaly`
+  against a simapp that has been running for a long time (seen in E1). agentd was restarted for this
+  freeze on 2026-12-18. The harness's normal-state check before each task applies as in C1.
+- **Who wrote the set.** The set was written by an LLM agent, not from the owner's field
+  experience. Its faults may resemble generic lists, and the rules may have been shaped by similar
+  general knowledge. The run tests faults outside this repository's script, not the owner's real
+  bugs. The limit recorded on 2026-12-17 still applies.
 
 ## Not in C2
 

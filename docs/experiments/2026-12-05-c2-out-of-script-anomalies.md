@@ -107,6 +107,21 @@ the script. So:
   - a full inode table;
   - a library or firmware mismatch;
   - a peer sending malformed data.
+- **Owner decisions, 2026-12-17:**
+  - *Mix, relaxed.* The owner collected 15 real cases from past products. Most of them are bugs
+    inside an application (races, parsing) or power events. The simapp cannot show these, because
+    the faults may only change its surroundings. So "at least half from real work" now means: at
+    least half keep the structure of a real case (its misleading symptom, or two faults at once),
+    expressed through the simapp's surroundings. The fault author may read `applications/simapp/`
+    (the application under test), but not agentd's code, rules or these documents.
+  - *Claude saw the candidate pool.* The 15 de-identified case descriptions were shown to Claude
+    in the session that runs C2. Claude has not seen which cases were chosen, how they were
+    adapted, or any script or label. The owner accepted handling this by disclosure. From then on,
+    nothing that C2 runs is changed before the held-out run: agentd 9aa44b53, its rules and
+    prompts, the tool catalog, and the harness.
+  - *A limit of C2, recorded before the run.* C2 measures faults in the surroundings of the
+    application. It does not measure bugs inside the application, which took the owner the most
+    time in real work.
 
 ## Running
 

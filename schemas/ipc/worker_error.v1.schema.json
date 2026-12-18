@@ -36,7 +36,8 @@
         "bad_request",
         "model_call_failed",
         "invalid_model_output",
-        "model_unavailable"
+        "model_unavailable",
+        "context_overflow"
       ]
     },
     "message": {

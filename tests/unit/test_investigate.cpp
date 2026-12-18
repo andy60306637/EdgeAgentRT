@@ -880,6 +880,39 @@ void testSideOrigin() {
     CHECK(ev.find("\"relation\":\"after\"") != std::string::npos);
 }
 
+
+// C2 (2026-12-19): a timeline with hours of resets overflowed the model's context. The model's view
+// keeps stale-connection resets as they are and merges the rest by kind and peer host.
+void testConnectionFindingsSummary() {
+    Json fs = Json::array();
+    for (int i = 0; i < 5; ++i)
+        fs.push(Json::object().set("kind", Json::string("stale_connection_reset")).set("peer", Json::string("10.0.0.9"))
+                    .set("peer_port", Json::integer(40000 + i)).set("reset_s", Json::number(100.0 + i, 3)));
+    fs.push(Json::object().set("kind", Json::string("connection_refused")).set("peer", Json::string("127.0.0.1"))
+                .set("count", Json::integer(5)).set("first_s", Json::number(10.0, 3)).set("last_s", Json::number(20.0, 3)));
+    for (int i = 0; i < 128; ++i)
+        fs.push(Json::object().set("kind", Json::string("peer_reset"))
+                    .set("peer", Json::string("192.168.0.177:" + std::to_string(42000 + i))).set("at_s", Json::number(200.0 + i, 3)));
+    for (int i = 0; i < 41; ++i)
+        fs.push(Json::object().set("kind", Json::string("local_reset"))
+                    .set("peer", Json::string("192.168.0.177:" + std::to_string(43000 + i))).set("at_s", Json::number(400.0 + i, 3)));
+    Json d = Json::object().set("findings", fs).set("connections_total", Json::integer(180));
+    const Json c = compactEvidence(arr({obs("t1", "get_connection_timeline", d)}));
+    const Json& e = c.items()[0];
+    CHECK_EQ(e.find("findings_total")->asInt(), int64_t{175});
+    const auto& shown = e.find("findings")->items();
+    CHECK_EQ(shown.size(), size_t{6});  // 3 stale (newest first) + 3 merged groups
+    CHECK_EQ(*shown[0].findString("kind"), std::string("stale_connection_reset"));
+    CHECK_EQ(shown[0].find("peer_port")->asInt(), int64_t{40004});
+    CHECK_EQ(*shown[3].findString("kind"), std::string("peer_reset"));  // the largest group first
+    CHECK_EQ(*shown[3].findString("peer"), std::string("192.168.0.177"));
+    CHECK_EQ(shown[3].find("count")->asInt(), int64_t{128});
+    CHECK(shown[3].find("first_s")->asDouble() == 200.0);
+    CHECK(shown[3].find("last_s")->asDouble() == 327.0);
+    CHECK_EQ(*shown[5].findString("kind"), std::string("connection_refused"));
+    CHECK_EQ(shown[5].find("count")->asInt(), int64_t{5});
+    CHECK(e.dump().size() < 1500);
+}
 }  // namespace
 
 int main() {
@@ -893,6 +926,7 @@ int main() {
     testFacts();
     testAppLogAndDetector();
     testAppLogIncremental();
+    testConnectionFindingsSummary();
     testConnections();
     testRunnerPeer();
     testOpenCatalog();

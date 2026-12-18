@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iterator>
 #include <map>
 #include <set>
 
@@ -519,6 +520,63 @@ std::string evidenceText(const Json& observations, const std::vector<std::string
     return all;
 }
 
+// The model's view of a connection timeline's findings. The capture can hold hours of
+// connections: in C2 one timeline had 171 findings (128 peer resets, each on its own port), and
+// the prompt overflowed the model's 4,096-token context. Here, stale-connection resets are kept as
+// they are (newest first, at most kMaxStale), because each one is a separate claim about the
+// peer. Every other finding is merged by kind and peer host (port dropped), with a count and the
+// first and last time. At most kMaxShown entries are kept; findings_total in the caller tells
+// the model how many there were. Grounding still checks against the full observation.
+constexpr size_t kMaxStale = 3;
+constexpr size_t kMaxShown = 8;
+
+std::string peerHost(const std::string& peer) {
+    const size_t colon = peer.rfind(':');
+    return colon == std::string::npos ? peer : peer.substr(0, colon);
+}
+
+Json summarizeConnectionFindings(const Json& findings) {
+    std::vector<const Json*> stale;
+    struct Group {
+        std::string kind, peer;
+        int64_t count = 0;
+        double first = 0, last = 0;
+        bool any = false;
+    };
+    std::vector<Group> groups;  // in order of first appearance
+    for (const Json& f : findings.items()) {
+        const std::string k = sval(f, "kind");
+        if (k == "stale_connection_reset") {
+            stale.push_back(&f);
+            continue;
+        }
+        const std::string host = peerHost(sval(f, "peer"));
+        auto it = std::find_if(groups.begin(), groups.end(),
+                               [&](const Group& g) { return g.kind == k && g.peer == host; });
+        if (it == groups.end()) {
+            groups.push_back(Group{k, host});
+            it = std::prev(groups.end());
+        }
+        const double first = f.find("first_s") ? dval(f, "first_s") : dval(f, "at_s");
+        const double last = f.find("last_s") ? dval(f, "last_s") : dval(f, "at_s");
+        it->count += f.find("count") ? ival(f, "count", 1) : 1;
+        it->first = it->any ? std::min(it->first, first) : first;
+        it->last = it->any ? std::max(it->last, last) : last;
+        it->any = true;
+    }
+    Json out = Json::array();
+    for (size_t i = stale.size(); i > 0 && out.items().size() < kMaxStale; --i) out.push(*stale[i - 1]);
+    std::stable_sort(groups.begin(), groups.end(), [](const Group& a, const Group& b) { return a.count > b.count; });
+    for (const Group& g : groups) {
+        if (out.items().size() >= kMaxShown) break;
+        Json x = Json::object();
+        x.set("kind", str(g.kind)).set("peer", str(g.peer)).set("count", Json::integer(g.count));
+        x.set("first_s", Json::number(g.first, 3)).set("last_s", Json::number(g.last, 3));
+        out.push(std::move(x));
+    }
+    return out;
+}
+
 }  // namespace
 
 // The evidence that shows a cause starting on `side`, outside the application: for local_system an
@@ -926,7 +984,12 @@ Json compactEvidence(const Json& observations) {
                 c.set("untrusted_log_deviations", std::move(devs));
             }
         } else if (t == "get_connection_timeline") {
-            if (const Json* f = d.find("findings")) c.set("findings", *f);
+            if (const Json* f = d.find("findings"); f && f->isArray()) {
+                const size_t total = f->items().size();
+                Json shown = summarizeConnectionFindings(*f);
+                c.set("findings_total", Json::integer(static_cast<int64_t>(total)));
+                c.set("findings", std::move(shown));
+            }
             c.set("connections_total", Json::integer(ival(d, "connections_total")));
         } else if (t == "get_service_status") {
             for (const char* k : {"service_id", "active_state", "sub_state", "result", "exec_main_status", "restarts"})

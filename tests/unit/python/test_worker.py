@@ -291,5 +291,90 @@ class LlmPlannerTest(unittest.TestCase):
         self.assertEqual((r["type"], r["code"]), ("worker_error", "model_call_failed"))
 
 
+class _TokenLlama(BaseHTTPRequestHandler):
+    """A server with a small context: /props, /tokenize (one token per 3 characters) and chat."""
+    n_ctx = 2048
+    chats: list = []
+
+    def _send(self, obj):
+        out = json.dumps(obj).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+
+    def do_GET(self):  # noqa: N802
+        self._send({"default_generation_settings": {"n_ctx": _TokenLlama.n_ctx}})
+
+    def do_POST(self):  # noqa: N802
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/tokenize":
+            self._send({"tokens": list(range(len(body["content"]) // 3 + 1))})
+            return
+        _TokenLlama.chats.append(body)
+        self._send({"choices": [{"message": {"content": json.dumps({"assessment": {
+            "category": "app_degraded", "side": "local_app",
+            "most_likely_cause": {"text": "x", "evidence_ids": ["t-ev1"]}, "ruled_out": [],
+            "reproduce": "x", "next_checks": [], "confidence": "low"}})}, "finish_reason": "stop"}]})
+
+    def log_message(self, *args):
+        pass
+
+
+class ContextFitTest(unittest.TestCase):
+    """C2 (2026-12-18): a prompt larger than the context made llama-server answer HTTP 400."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.server = HTTPServer(("127.0.0.1", 0), _TokenLlama)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.planner = LlmPlanner(f"http://127.0.0.1:{cls.server.server_port}", SCHEMAS)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+
+    def assess_request(self, findings, lines):
+        evidence = [{"evidence_id": "t-ev1", "tool": "get_connection_timeline", "findings": findings},
+                    {"evidence_id": "t-ev2", "tool": "get_service_logs", "untrusted_log_lines": lines}]
+        cands = [{"category": "app_degraded", "sides": ["local_app"], "why": "x", "evidence_ids": ["t-ev1"]}]
+        return request("assessment", extra={"evidence": evidence, "category_candidates": cands})
+
+    def test_long_evidence_is_cut_to_fit(self):
+        findings = [{"kind": "peer_reset", "peer": f"10.0.0.1:{40000 + i}", "at_s": 100.5 + i} for i in range(150)]
+        lines = [f"line {i} of the service log" for i in range(60)]
+        req = self.assess_request(findings, lines)
+        before = json.dumps(req)
+        r = self.planner.decide(req)
+        self.assertEqual(r["type"], "assessment")
+        self.assertEqual(json.dumps(req), before)  # agentd's request is not changed
+        body = _TokenLlama.chats[-1]
+        user = body["messages"][1]["content"]
+        system = body["messages"][0]["content"]
+        self.assertLessEqual((len(system) + len(user)) // 3 + 2, 2048 - 384 - 64 + 2)
+        ctx = json.loads(user.split("\n", 1)[1])
+        ev1, ev2 = ctx["evidence"]
+        self.assertGreater(ev1["findings_omitted"], 0)
+        self.assertEqual(len(ev1["findings"]) + ev1["findings_omitted"], 150)
+        self.assertEqual(ev1["findings"][0]["peer"], "10.0.0.1:40000")  # the first half is kept
+        if "untrusted_log_lines_omitted" in ev2:  # log lines keep their newest half
+            self.assertEqual(ev2["untrusted_log_lines"][-1], "line 59 of the service log")
+        self.assertIn("shortened to fit", ctx["note"])
+
+    def test_small_prompt_is_sent_unchanged(self):
+        r = self.planner.decide(self.assess_request([{"kind": "peer_reset", "peer": "10.0.0.1:1", "at_s": 1.0}],
+                                                    ["one line"]))
+        self.assertEqual(r["type"], "assessment")
+        self.assertNotIn("note", _TokenLlama.chats[-1]["messages"][1]["content"])
+
+    def test_overflow_without_anything_to_cut(self):
+        n = len(_TokenLlama.chats)
+        huge = "x" * 9000  # one string cannot be cut
+        r = self.planner.decide(self.assess_request([{"kind": huge}], ["a"]))
+        self.assertEqual((r["type"], r["code"]), ("worker_error", "context_overflow"))
+        self.assertEqual(len(_TokenLlama.chats), n)  # the model was not called
+
+
 if __name__ == "__main__":
     unittest.main()

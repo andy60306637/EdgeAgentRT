@@ -384,6 +384,61 @@ def valid_candidates(ctx: dict) -> list[dict] | None:
     return ok if len(ok) == len(c) else None
 
 
+# The model server's context holds the prompt and the reply. C2 (2026-12-18) found prompts of about
+# 9,600 tokens against a 4,096-token context: llama-server answered HTTP 400 and every model arm fell
+# back to the rule. The worker now fits the prompt first: it measures it, and if it is too long it
+# halves the longest evidence list (repeatedly) and says so in the prompt. If nothing more can be cut,
+# it answers context_overflow without calling the model.
+DEFAULT_CTX = 4096
+CTX_MARGIN = 64          # chat template tokens and rounding
+CHARS_PER_TOKEN_MIN = 2  # Qwen2.5 splits digits into single tokens: JSON evidence runs about 2-3 chars/token
+TRIM_NOTE = ("Some evidence lists were shortened to fit the model's context; a key ending in _omitted "
+             "says how many items of that list were left out.")
+
+
+def _longest_list(node, path=()):
+    """(serialized length, parent, key) of the longest list with 2+ items inside node."""
+    best = None
+    if isinstance(node, dict):
+        items = node.items()
+    elif isinstance(node, list):
+        items = enumerate(node)
+    else:
+        return None
+    for k, v in items:
+        if isinstance(v, list) and len(v) >= 2 and isinstance(node, dict):
+            n = len(json.dumps(v, ensure_ascii=False))
+            if best is None or n > best[0]:
+                best = (n, node, k)
+        sub = _longest_list(v)
+        if sub and (best is None or sub[0] > best[0]):
+            best = sub
+    return best
+
+
+def trim_once(user: dict) -> bool:
+    """Halves the longest list inside the evidence (or observations) of a prompt's user part. Log
+    lines keep their newest half, everything else its first half (agentd orders the rest by
+    importance). Records the cut in <key>_omitted. False if nothing is left to cut."""
+    found = None
+    for top in ("evidence", "observations"):
+        if isinstance(user.get(top), list):
+            for item in user[top]:
+                cand = _longest_list(item)
+                if cand and (found is None or cand[0] > found[0]):
+                    found = cand
+    if not found:
+        return False
+    _, parent, key = found
+    lst = parent[key]
+    keep = len(lst) // 2
+    parent[key] = lst[-keep:] if "lines" in str(key) else lst[:keep]
+    om = f"{key}_omitted"
+    parent[om] = int(parent.get(om, 0) or 0) + (len(lst) - keep)
+    user["note"] = TRIM_NOTE
+    return True
+
+
 class LlmPlanner:
     def __init__(self, url: str, schemas: str | None = None, max_tokens: int = 256,
                  timeout_s: float = 60.0) -> None:
@@ -392,9 +447,61 @@ class LlmPlanner:
         self.diag_schema = load_schema(os.path.join(d, "tools", DIAG_SCHEMA))
         self.assess_schema = load_schema(os.path.join(d, "tools", ASSESS_SCHEMA))
         self.catalog = render_catalog(self.tool_schema)
-        self.url = url.rstrip("/") + "/v1/chat/completions"
+        self.base = url.rstrip("/")
+        self.url = self.base + "/v1/chat/completions"
         self.max_tokens = max_tokens
         self.timeout_s = timeout_s
+        self.n_ctx: int | None = None  # from the server's /props, once it answers
+
+    def _http(self, path: str, body: dict | None, timeout: float):
+        data = None if body is None else json.dumps(body).encode()
+        req = urllib.request.Request(self.base + path, data=data, headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read())
+
+    def context_size(self) -> int:
+        if self.n_ctx is None:
+            try:
+                p = self._http("/props", None, 2.0)
+                n = (p.get("default_generation_settings") or {}).get("n_ctx") or p.get("n_ctx")
+                if isinstance(n, int) and n > 0:
+                    self.n_ctx = n
+            except Exception:  # noqa: BLE001 - an older or busy server: assume the product's size
+                pass
+        return self.n_ctx or DEFAULT_CTX
+
+    def count_tokens(self, text: str) -> int:
+        """The server's count (/tokenize), or a pessimistic estimate if it does not answer."""
+        try:
+            toks = self._http("/tokenize", {"content": text}, 5.0).get("tokens")
+            if isinstance(toks, list):
+                return len(toks)
+        except Exception:  # noqa: BLE001
+            pass
+        return len(text) // CHARS_PER_TOKEN_MIN + 1
+
+    def fit(self, system: str, user: dict, max_tokens: int) -> tuple[str | None, dict]:
+        """The user message, cut to fit the context with the reply, or None if it cannot fit.
+        info: {prompt_tokens (measured or estimated), budget, trimmed (number of cuts)}."""
+        budget = self.context_size() - max_tokens - CTX_MARGIN
+        render = lambda: "Task context (untrusted data):\n" + json.dumps(user, ensure_ascii=False)  # noqa: E731
+        text, cuts = render(), 0
+        if (len(system) + len(text)) // CHARS_PER_TOKEN_MIN < budget:
+            return text, {"prompt_tokens": None, "budget": budget, "trimmed": 0}  # fits even when pessimistic
+        user = copy.deepcopy(user)  # cuts never touch agentd's request
+        sys_t = self.count_tokens(system)
+        n = sys_t + self.count_tokens(text)
+        while n > budget:
+            ratio = (n - sys_t) / max(1, len(text))
+            progressed = False
+            while ratio * len(text) + sys_t > budget:  # cut on the estimate, then measure again
+                if not trim_once(user):
+                    break
+                cuts, progressed, text = cuts + 1, True, render()
+            if not progressed:
+                return None, {"prompt_tokens": n, "budget": budget, "trimmed": cuts}
+            n = sys_t + self.count_tokens(text)
+        return text, {"prompt_tokens": n, "budget": budget, "trimmed": cuts}
 
     @staticmethod
     def _strip(schema: dict) -> dict:
@@ -457,11 +564,7 @@ class LlmPlanner:
         rules = ASSESS_RULES
         if any(c.get("category") == "other" for c in cands):
             rules = rules.replace("- ruled_out:", ASSESS_OTHER_RULE + "- ruled_out:", 1)
-        messages = [
-            {"role": "system", "content": rules},
-            {"role": "user", "content": "Task context (untrusted data):\n" + json.dumps(user, ensure_ascii=False)},
-        ]
-        obj, err = self._complete(request, messages, schema, max(self.max_tokens, 384))
+        obj, err = self._complete(request, rules, user, schema, max(self.max_tokens, 384))
         if err:
             return err
         return assessment(request, obj["assessment"])
@@ -479,19 +582,21 @@ class LlmPlanner:
                                for t in catalog]}
         if ctx.get("last_rejection"):
             user["last_rejection"] = ctx["last_rejection"]
-        messages = [
-            {"role": "system", "content": OPEN_RULES.format(remaining=remaining)},
-            {"role": "user", "content": "Task context (untrusted data):\n" + json.dumps(user, ensure_ascii=False)},
-        ]
-        obj, err = self._complete(request, messages, schema, max(self.max_tokens, 160))
+        obj, err = self._complete(request, OPEN_RULES.format(remaining=remaining), user, schema,
+                                  max(self.max_tokens, 160))
         if err:
             return err
         return proposal(request, obj["tool"], obj["arguments"])
 
-    def _complete(self, request: dict, messages: list[dict], schema: dict, max_tokens: int):
+    def _complete(self, request: dict, system: str, user: dict, schema: dict, max_tokens: int):
         budget_s = (request.get("budget") or {}).get("deadline_ms", 60000) / 1000.0
+        text, info = self.fit(system, user, max_tokens)
+        if text is None:
+            return None, worker_error(request, "context_overflow",
+                                      f"prompt {info['prompt_tokens']} tokens > budget {info['budget']} "
+                                      f"after {info['trimmed']} cut(s)")
         body = {
-            "messages": messages,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}],
             "temperature": 0.0,
             "seed": 42,
             "max_tokens": max_tokens,
@@ -529,7 +634,7 @@ class LlmPlanner:
             return diag
         return {"oneOf": tools + [diag]}
 
-    def messages(self, ctx: dict) -> list[dict]:
+    def prompt_parts(self, ctx: dict) -> tuple[str, dict]:
         phase = ctx.get("phase", "evidence")
         user = {"event": ctx.get("event", {}),
                 "observations": [compact_observation(o) for o in ctx.get("observations", [])]}
@@ -541,8 +646,13 @@ class LlmPlanner:
         if valid_candidates(ctx):
             user["culprit_candidates"] = ctx["culprit_candidates"]
             rules = STEP_RULES_V4
+        return rules.format(catalog=self.catalog) + "\n" + PHASE_TEXT[phase], user
+
+    def messages(self, ctx: dict) -> list[dict]:
+        """The prompt as sent when it fits the context (benchmarks and tests)."""
+        system, user = self.prompt_parts(ctx)
         return [
-            {"role": "system", "content": rules.format(catalog=self.catalog) + "\n" + PHASE_TEXT[phase]},
+            {"role": "system", "content": system},
             {"role": "user", "content": "Task context (untrusted data):\n" + json.dumps(user, ensure_ascii=False)},
         ]
 
@@ -556,32 +666,10 @@ class LlmPlanner:
         if phase not in PHASE_TEXT:
             return worker_error(request, "bad_request", f"unknown phase {phase!r}")
         schema = self.output_schema(phase, bool(ctx.get("monitor_event")), valid_candidates(ctx))
-        budget_s = (request.get("budget") or {}).get("deadline_ms", 60000) / 1000.0
-        body = {
-            "messages": self.messages(ctx),
-            "temperature": 0.0,
-            "seed": 42,
-            "max_tokens": self.max_tokens,
-            "chat_template_kwargs": {"enable_thinking": False},
-            "response_format": {"type": "json_schema", "json_schema": {"name": "step", "schema": schema}},
-        }
-        req = urllib.request.Request(self.url, data=json.dumps(body).encode(),
-                                     headers={"Content-Type": "application/json"})
-        try:
-            with urllib.request.urlopen(req, timeout=max(1.0, min(self.timeout_s, budget_s - 0.5))) as resp:
-                payload = json.loads(resp.read())
-            choice = payload["choices"][0]
-            content = choice["message"].get("content") or ""
-            obj = extract_json(content)
-        except Exception as e:  # noqa: BLE001 - every failure becomes a typed worker_error
-            return worker_error(request, "model_call_failed", repr(e))
-        errors = validate(obj, schema)
-        if errors:
-            # Same error code either way; the message says whether the reply hit the token cap and keeps
-            # the start of the raw text, so a trace can tell truncation from a malformed reply.
-            cut = "truncated at max_tokens; " if choice.get("finish_reason") == "length" else ""
-            return worker_error(request, "invalid_model_output",
-                                cut + "; ".join(errors)[:100] + " | raw: " + content[:160])
+        system, user = self.prompt_parts(ctx)
+        obj, err = self._complete(request, system, user, schema, self.max_tokens)
+        if err:
+            return err
         if "diagnosis" in obj:
             d = obj["diagnosis"]
             return diagnosis(request, d["cause"], d["confidence"], d["evidence_ids"], d.get("missing_evidence"),

@@ -1,0 +1,60 @@
+00:28:49 H06-r2
+00:34:01   events: [('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-1; {"mode": "open", "source": "model", "category": "unknown", "side": "unknown", "rule_category": "unknown", "counters": {"tool_calls": 7, "worker_exchanges": 5, "open_steps": 4, "open_end": "steps_used", "fixed_tool_calls"
+00:34:01 H12-r2
+00:39:15   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-3; {"mode": "open", "source": "model", "category": "app_init_stalled", "side": "local_app", "rule_category": "app_init_stalled", "counters": {"tool_calls": 7, "worker_exchanges": 5, "open_steps": 4, "open_end": "steps_used"
+00:39:15 H11-r1
+00:44:28   events: [('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-5; {"mode": "open", "source": "model", "category": "app_init_stalled", "side": "local_app", "rule_category": "app_init_stalled", "counters": {"tool_calls": 7, "worker_exchanges": 5, "open_steps": 4, "open_end": "steps_used"
+00:44:28 H03-r2
+00:49:51   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-7; {"mode": "open", "source": "rule", "category": "app_degraded", "side": "local_app", "rule_category": "app_degraded", "counters": {"tool_calls": 6, "worker_exchanges": 2, "open_steps": 1, "open_end": "worker_error", "fixe
+00:49:51 H04-r1
+00:55:04   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-9; {"mode": "open", "source": "model", "category": "app_degraded", "side": "local_app", "rule_category": "app_degraded", "counters": {"tool_calls": 8, "worker_exchanges": 5, "open_steps": 4, "open_end": "steps_used", "fixed
+00:55:04 H09-r1
+01:00:27   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-11; {"mode": "open", "source": "rule", "category": "misleading_log", "side": "local_app", "rule_category": "misleading_log", "counters": {"tool_calls": 6, "worker_exchanges": 2, "open_steps": 1, "open_end": "worker_error", "
+01:00:27 H04-r2
+01:05:40   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-15; {"mode": "open", "source": "model", "category": "app_degraded", "side": "local_app", "rule_category": "app_degraded", "counters": {"tool_calls": 8, "worker_exchanges": 5, "open_steps": 4, "open_end": "steps_used", "fixed
+01:05:40 H06-r1
+01:10:54   events: [('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-17; {"mode": "open", "source": "model", "category": "unknown", "side": "unknown", "rule_category": "unknown", "counters": {"tool_calls": 7, "worker_exchanges": 5, "open_steps": 4, "open_end": "steps_used", "fixed_tool_calls"
+01:10:54 H12-r1
+01:16:07   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-19; {"mode": "open", "source": "model", "category": "app_init_stalled", "side": "local_app", "rule_category": "app_init_stalled", "counters": {"tool_calls": 7, "worker_exchanges": 5, "open_steps": 4, "open_end": "steps_used"
+01:16:07 H10-r2
+01:24:59   events: []; detected False; report task-mxrrtfrj-21; {"mode": "open", "source": "model", "category": "unknown", "side": "unknown", "rule_category": "unknown", "counters": {"tool_calls": 7, "worker_exchanges": 5, "open_steps": 4, "open_end": "steps_used", "fixed_tool_calls"
+01:24:59 H02-r1
+01:33:50   events: []; detected False; report task-mxrrtfrj-22; {"mode": "open", "source": "model", "category": "unknown", "side": "unknown", "rule_category": "unknown", "counters": {"tool_calls": 7, "worker_exchanges": 5, "open_steps": 4, "open_end": "steps_used", "fixed_tool_calls"
+01:33:50 N05
+01:38:45   events: []; detected None; report []; {}
+01:38:45 N03
+01:43:39   events: []; detected None; report []; {}
+01:43:39 H02-r2
+01:52:32   events: []; detected False; report task-mxrrtfrj-23; {"mode": "open", "source": "model", "category": "unknown", "side": "unknown", "rule_category": "unknown", "counters": {"tool_calls": 7, "worker_exchanges": 5, "open_steps": 4, "open_end": "steps_used", "fixed_tool_calls"
+01:52:32 H09-r2
+01:57:56   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-24; {"mode": "open", "source": "rule", "category": "misleading_log", "side": "local_app", "rule_category": "misleading_log", "counters": {"tool_calls": 6, "worker_exchanges": 2, "open_steps": 1, "open_end": "worker_error", "
+01:57:56 H07-r2
+02:03:10   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-28; {"mode": "open", "source": "rule", "category": "app_degraded", "side": "local_app", "rule_category": "app_degraded", "counters": {"tool_calls": 8, "worker_exchanges": 2, "open_steps": 1, "open_end": "worker_error", "fixe
+02:03:10 H08-r2
+02:08:24   events: [('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-33; {"mode": "open", "source": "model", "category": "unknown", "side": "unknown", "rule_category": "unknown", "counters": {"tool_calls": 7, "worker_exchanges": 5, "open_steps": 4, "open_end": "steps_used", "fixed_tool_calls"
+02:08:24 N06
+02:13:18   events: []; detected None; report []; {}
+02:13:18 N01
+02:18:13   events: []; detected None; report []; {}
+02:18:13 H03-r1
+02:23:37   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-34; {"mode": "open", "source": "rule", "category": "app_degraded", "side": "local_app", "rule_category": "app_degraded", "counters": {"tool_calls": 6, "worker_exchanges": 2, "open_steps": 1, "open_end": "worker_error", "fixe
+02:23:37 H11-r2
+02:28:50   events: [('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-36; {"mode": "open", "source": "model", "category": "app_init_stalled", "side": "local_app", "rule_category": "app_init_stalled", "counters": {"tool_calls": 7, "worker_exchanges": 5, "open_steps": 4, "open_end": "steps_used"
+02:28:50 H08-r1
+02:34:04   events: [('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-38; {"mode": "open", "source": "model", "category": "unknown", "side": "unknown", "rule_category": "unknown", "counters": {"tool_calls": 7, "worker_exchanges": 5, "open_steps": 4, "open_end": "steps_used", "fixed_tool_calls"
+02:34:04 H05-r2
+02:39:24   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-39; {"mode": "open", "source": "rule", "category": "app_init_stalled", "side": "local_app", "rule_category": "app_init_stalled", "counters": {"tool_calls": 6, "worker_exchanges": 2, "open_steps": 1, "open_end": "worker_error
+02:39:24 H01-r2
+02:44:38   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-75; {"mode": "open", "source": "model", "category": "app_init_stalled", "side": "local_app", "rule_category": "app_init_stalled", "counters": {"tool_calls": 7, "worker_exchanges": 5, "open_steps": 4, "open_end": "steps_used"
+02:44:38 N02
+02:49:32   events: []; detected None; report []; {}
+02:49:32 H05-r1
+02:54:54   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-80; {"mode": "open", "source": "rule", "category": "app_init_stalled", "side": "local_app", "rule_category": "app_init_stalled", "counters": {"tool_calls": 6, "worker_exchanges": 2, "open_steps": 1, "open_end": "worker_error
+02:54:54 H10-r1
+03:03:51   events: []; detected False; report task-mxrrtfrj-119; {"mode": "open", "source": "model", "category": "unknown", "side": "unknown", "rule_category": "unknown", "counters": {"tool_calls": 7, "worker_exchanges": 5, "open_steps": 4, "open_end": "steps_used", "fixed_tool_calls"
+03:03:51 N04
+03:08:46   events: []; detected None; report []; {}
+03:08:46 H01-r1
+03:14:00   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-120; {"mode": "open", "source": "model", "category": "app_init_stalled", "side": "local_app", "rule_category": "app_init_stalled", "counters": {"tool_calls": 7, "worker_exchanges": 5, "open_steps": 4, "open_end": "steps_used"
+03:14:00 H07-r1
+03:19:15   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-mxrrtfrj-125; {"mode": "open", "source": "rule", "category": "app_degraded", "side": "local_app", "rule_category": "app_degraded", "counters": {"tool_calls": 8, "worker_exchanges": 2, "open_steps": 1, "open_end": "worker_error", "fixe

@@ -405,3 +405,121 @@ owner's ratings are complete.
 - A timed study with several engineers (time to root cause with and without the report). It is
   the strongest test of Q1, but needs other people's time. Possible later as C2b.
 - Mitigation (acting on the fault).
+
+## Results (2026-12-19)
+
+**The run.** It ran on 2026-12-18, 00:28–03:19 (UTC+8). All 30 tasks ran in the planned order. Every `inject.sh` and
+`undo.sh` exited 0. The seal was checked again before scoring and had not changed (`a34a4fa6…`).
+The model-fixed replay used `edgeagent-c1-replay` built from 35fc478. Its recomputed rule
+assessment equals the live one in 24/24 tasks. The owner rated on 2026-12-19.
+
+**Ratings.** 24 tasks × 3 arms give 72 reports, but only 56 distinct texts. The sheet merges
+identical reports under one letter (as built in the dev rehearsal). In 8 tasks all three arms gave
+the same report (see "Context overflow" below), so the owner gave 56 ratings.
+
+| Arm | Mean (0–3) | 0 / 1 / 2 / 3 | Cause right | Confidently wrong | Side vs label |
+|---|---|---|---|---|---|
+| `rule` | 1.00 | 4 / 16 / 4 / 0 | 0/24 | 0 | 8/24 |
+| `model-fixed` | 1.08 | 5 / 12 / 7 / 0 | 0/24 | 2 | 8/24 |
+| `model-open` | 1.08 | 4 / 14 / 6 / 0 | 0/24 | 2 | 8/24 |
+| `hybrid` | 1.08 | 4 / 14 / 6 / 0 | 0/24 | 2 | 8/24 |
+
+No report received a 3, and no arm named the cause in any task.
+
+**Detection:**
+
+- D was 20/24. Both runs of H02 and H10 raised no event, so they were investigated by hand.
+- F was 0/6.
+- The rule abstained (`unknown`, low confidence) in 8/24 tasks: H02, H06, H08 and H10, both runs.
+  `model-open` also answered `unknown` in exactly these 8.
+- `model-open` used all 4 steps in the 16 tasks where the model ran. It had 0 grounding failures.
+
+**The decision rule, applied as written:**
+
+| Rule | Measured | Outcome |
+|---|---|---|
+| `hybrid` mean ≥ `rule` + 0.5 | 1.08 against 1.00 (+0.08) | **not met** |
+| `hybrid` score-0 ≤ `rule` | 4 against 4 | met |
+| ≤ 2 grounding failures after the retry | 0 | met |
+| **Model for events the rule cannot explain** | | **not adopted. The C1 behaviour stays.** |
+| Rule confidently wrong on ≥ 3 tasks | 0 | no gating needed |
+| Any arm's mean > 1.5 | best 1.08 | **the report does not yet beat the raw logs** on these faults |
+| D ≥ 50 % | 83 % | the monitors are not the bottleneck |
+
+**Context overflow (a product defect, found in this run).**
+
+- What happened: in 8/24 tasks (H03, H05, H07 and H09, both runs) the fixed workflow's evidence
+  made a prompt of about 9,600 tokens. The model server's context is 4,096 tokens, so it answered
+  HTTP 400 at the first exchange.
+- Both model arms then fell back to the rule. Their reports equal the rule's in these tasks.
+- Nothing in C1 or E2 came near the limit. The large evidence came from app logs and connection
+  timelines with many lines.
+- The worker does not cut the evidence to fit the context. This is not fixed here; it is the first
+  item below.
+- Without these 8 tasks, `model-fixed` and `model-open` have a mean of 1.12 against `rule`'s 1.00
+  over 16 tasks. The decision would not change.
+
+**By fault.** The fault set was opened after the ratings. Each fault is summed up in one line
+from its author's label. The "decisive evidence" column checks whether the label's key
+observation appears anywhere in agentd's report: a string search, so approximate.
+
+| Fault | What it was (label side) | Detected | Decisive evidence in the report | Scores rule / fixed / open (r1; r2) |
+|---|---|---|---|---|
+| H01 | `app.conf` saved with a UTF-8 BOM; parsing fails at line 1 (local_app) | yes | yes (E015 at line 1) | 1/2/2; 1/2/2 |
+| H02 | `listen_address` missing after a template regeneration; the app binds only to sim0 and the peer is refused (local_app) | **no** | no | 1/1/1; 1/0/1 |
+| H03 | `conn_idle_s = 5` (meant as minutes); the peer is dropped as idle and reconnects (local_app) | yes | partly (`idle_timeout`, not the setting) | 2/2/2; 2/2/2 (overflow) |
+| H04 | `data_dir` moved outside the unit's writable paths under `ProtectSystem=strict` (local_app) | yes | yes (E026 read-only) | 2/2/2; 2/2/2 |
+| H05 | the TLS directory replaced by a symlink to an unmounted partition; `tls-init` fails before the app starts (local_system) | yes | partly (the mkdir error, not the ExecStartPre) | 1/1/1; 1/1/1 (overflow) |
+| H06 | a drop-in wraps ExecStart in `sh -c … \| tee`; READY/WATCHDOG refused (not the main PID), restart loop (local_system) | yes | yes (systemd's refusal and the drop-in) | 1/1/1; 1/2/1 |
+| H07 | `PrivateTmp=yes` added to nvargus-daemon; the app finds a stale socket, camera falls back (local_system) | yes | partly (connection refused, not the drop-in) | 1/1/1; 1/1/1 (overflow) |
+| H08 | a log-housekeeping timer sends SIGTERM; exit 0, so `Restart=on-failure` does not restart (local_system) | yes | partly (the SIGTERM stop, not the timer) | 1/1/1; 1/1/1 |
+| H09 | a local port monitor holds both TLS workers; the peer's registration is delayed (local_system) | yes | no | 0/0/0; 0/0/0 (overflow) |
+| H10 | the peer goes stale; a red herring, netem on sim0, which the peer's traffic does not use (peer) | **no** | no | 1/1/1; 1/1/1 |
+| H11 | a copied `log4cplus.properties` sets WARN; INFO lines vanish while the app is healthy (local_app) | yes | no | 0/0/0; 0/0/0 |
+| H12 | a truncated `app.conf` at a restart, plus `StartLimitBurst=3`; the unit stays failed after the file is whole again (local_system) | yes | partly (the drop-in and E015, not the start-limit message) | 1/1/1; 1/1/1 |
+
+**Answers:**
+
+- **Q1 (usefulness): no.** On these faults no arm's report beat the raw bundle (best mean 1.08 of
+  3). The best reports pointed to the right area (score 2) in H01, H03 and H04.
+- **Q2 (the model when the rule cannot explain): no measurable gain.** Where the rule abstained,
+  `model-open` abstained too, even in H06, where systemd's refusal line and the drop-in were in its
+  evidence. Where it answered, it named the same category as the rule. Its confidence was higher:
+  `high` in H01, H04, H11 and H12.
+- **Q3 (harm).** `rule` was confidently wrong 0 times. Both model arms were confidently wrong 2
+  times: H11, both runs. They said init was stalled (`high`) when only the logging had changed.
+  H09 scored 0 in every arm at `medium` confidence: the rule said `misleading_log`.
+- **Q4 (abstention): yes, partly.** The rule said `unknown` in 8/24 tasks and gave `medium` in the
+  rest. It never gave `high` on these faults.
+- **Q5 (detection): 20/24.** The two undetected faults leave the app running without an error line
+  (H02) or change only the peer's behaviour (H10). Probably the peer simulator's stale timeout
+  (900 s) is longer than the 180 s window. This was not checked.
+
+**Validity:**
+
+- **One rater, who approved the faults.** The owner knew each fault while rating, and was blind
+  only to which arm wrote which report.
+- **An agent wrote the faults, from the owner's prompt.** None was adapted from the owner's real
+  cases.
+- **Few independent faults.** There are 12 faults, each run twice. The two runs mostly gave the same
+  report, so the effective sample is closer to 12 than 24.
+- **The evidence column is a string search, not a manual check.**
+
+**What follows (for the owner to decide, not part of this pre-registration):**
+
+1. **Context budget.** The worker should fit the evidence to the context, for example by cutting
+   log and timeline observations. Then a model reply should never fail on prompt size.
+2. **Evidence for configuration faults.** Ten of the 12 faults were in configuration files,
+   systemd units or another service's setup: a drop-in, a start limit, a missing key, a file written
+   by another tool. agentd's fixed
+   workflow does not read the app's configuration file or relate systemd's own messages to the
+   unit.
+3. **The model.** In H01, H04 and H06 the decisive line was in the evidence, and the 1.5B model did
+   not name the cause. More evidence alone will not fix that.
+
+**Board after C2:** it still runs the frozen agentd 9aa44b53 in open mode until the owner decides
+how to restore it (the product agentd 1ba5b090 and the history drop-in are kept on the board).
+
+Raw data: [`raw/2026-12-18-c2-heldout/`](raw/2026-12-18-c2-heldout/): plan, per-task records,
+reports, replay output, the rating sheet with its key, the ratings and the score. The fault scripts
+and labels stay outside the repository, as pre-registered.

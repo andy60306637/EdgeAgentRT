@@ -1,0 +1,7 @@
+fault tasks 24, rated 24; detected (an investigation event) 20/24; any event 20/24
+controls 6, with an event: 0 (F)
+rule abstained (unknown or low confidence): 8
+  rule         mean 1.00 (n 24)  score-0 4  confidently wrong 0  side vs label 8/24
+  model-fixed  mean 1.08 (n 24)  score-0 5  confidently wrong 2  side vs label 8/24
+  model-open   mean 1.08 (n 24)  score-0 4  confidently wrong 2  side vs label 8/24
+  hybrid       mean 1.08 (n 24)  score-0 4  confidently wrong 2  side vs label 8/24

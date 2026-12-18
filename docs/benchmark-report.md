@@ -1,7 +1,7 @@
 # EdgeAgentRT benchmark report
 
-Status: 2026-12-17. Covers every experiment run so far on the device. **Not a release report:**
-C2 is still to run (see "Not measured yet").
+Status: 2026-12-19. Covers every experiment run so far on the device, including C2.
+**Not a release report:** the items in "Not measured yet" remain.
 
 This report collects results; it does not add new ones. Every number comes from a write-up in
 [`docs/experiments/`](experiments/), which has the setup, the raw data and the full tables. Where the
@@ -105,6 +105,34 @@ it helps. Six tasks were affected by a storage-probe bug (agentd saw its own san
 view of `/`); it was fixed afterwards and needs a new held-out set before any storage claim. All
 faults were in families the rules were written for, so this does not test faults outside the
 script (C2).
+
+### C2: faults outside the script
+
+The test used 12 sealed faults, each run twice, plus 6 controls. The faults were written in
+another session by an LLM agent from the owner's prompt, and approved by the owner. They were not
+seen by the session that runs the harness. The owner rated the reports blind to the arm, on a
+0–3 scale against the raw logs
+([c2](experiments/2026-12-05-c2-out-of-script-anomalies.md)).
+
+| | Rule | Model, fixed evidence | Model, open (4 extra tool steps) |
+|---|---|---|---|
+| Mean rating (0–3) | 1.00 | 1.08 | 1.08 |
+| Cause right | 0/24 | 0/24 | 0/24 |
+| Confidently wrong | 0 | 2 | 2 |
+
+- **Negative on every question:**
+  - no arm named a cause;
+  - no arm's mean beat the raw logs (> 1.5);
+  - the model did not beat the rule by the pre-registered 0.5.
+
+  So the product keeps the C1 behaviour: the rule writes category and side.
+- **Detection:** 20/24 detected, with 0/6 false events.
+- **A defect found:** in 8/24 tasks the fixed workflow's evidence made a prompt of about 9,600
+  tokens, more than the 4,096-token context. The model arms then fell back to the rule. The worker
+  does not cut the evidence to fit the context.
+- **Most faults were in configuration or systemd units:** 10/12. The fixed workflow does not read
+  the app's configuration file. Where the decisive line was in the evidence (3 faults), the 1.5B
+  model still did not name the cause.
 
 ### E3: when should the model be loaded? (lifecycle)
 
@@ -258,8 +286,9 @@ These came out of the experiments and apply to any similar Jetson project:
 - **E1 beyond one model and one task family:** OpenCode ran only in a reduced configuration with
   the product's 1.5B model on F08–F11; other models, larger contexts or other agent runtimes are not
   measured.
-- **C2**, faults outside the script, written and sealed by the owner, with blind rating of the
-  reports: designed and rehearsed on a development set; the held-out set is the owner's.
+- **C2 on the owner's real bugs:** the held-out faults were written by an agent and were all in the
+  app's surroundings. Bugs inside an application, which cost the owner the most time in real work,
+  cannot be shown by the simulated app and are not measured.
 - **Evidence correctness by manual spot check** (KPI): not done.
 - **A primary workload on the GPU**, other power modes, temperatures other than room temperature.
 - **§8.2 rows not injected in E5:** inference hang and malformed JSON, restart loops with approval

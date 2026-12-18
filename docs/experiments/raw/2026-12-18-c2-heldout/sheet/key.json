@@ -1,0 +1,237 @@
+{
+ "seed": 20261219,
+ "key": {
+  "H01-r1": {
+   "A": [
+    "rule"
+   ],
+   "B": [
+    "model-open"
+   ],
+   "C": [
+    "model-fixed"
+   ]
+  },
+  "H01-r2": {
+   "A": [
+    "rule"
+   ],
+   "B": [
+    "model-open"
+   ],
+   "C": [
+    "model-fixed"
+   ]
+  },
+  "H02-r1": {
+   "A": [
+    "model-open"
+   ],
+   "B": [
+    "rule"
+   ],
+   "C": [
+    "model-fixed"
+   ]
+  },
+  "H02-r2": {
+   "A": [
+    "model-open"
+   ],
+   "B": [
+    "rule"
+   ],
+   "C": [
+    "model-fixed"
+   ]
+  },
+  "H03-r1": {
+   "A": [
+    "rule",
+    "model-open",
+    "model-fixed"
+   ]
+  },
+  "H03-r2": {
+   "A": [
+    "rule",
+    "model-open",
+    "model-fixed"
+   ]
+  },
+  "H04-r1": {
+   "A": [
+    "model-fixed"
+   ],
+   "B": [
+    "model-open"
+   ],
+   "C": [
+    "rule"
+   ]
+  },
+  "H04-r2": {
+   "A": [
+    "model-fixed"
+   ],
+   "B": [
+    "rule"
+   ],
+   "C": [
+    "model-open"
+   ]
+  },
+  "H05-r1": {
+   "A": [
+    "rule",
+    "model-open",
+    "model-fixed"
+   ]
+  },
+  "H05-r2": {
+   "A": [
+    "rule",
+    "model-open",
+    "model-fixed"
+   ]
+  },
+  "H06-r1": {
+   "A": [
+    "rule"
+   ],
+   "B": [
+    "model-fixed"
+   ],
+   "C": [
+    "model-open"
+   ]
+  },
+  "H06-r2": {
+   "A": [
+    "model-open"
+   ],
+   "B": [
+    "rule"
+   ],
+   "C": [
+    "model-fixed"
+   ]
+  },
+  "H07-r1": {
+   "A": [
+    "rule",
+    "model-open",
+    "model-fixed"
+   ]
+  },
+  "H07-r2": {
+   "A": [
+    "rule",
+    "model-open",
+    "model-fixed"
+   ]
+  },
+  "H08-r1": {
+   "A": [
+    "model-fixed"
+   ],
+   "B": [
+    "rule"
+   ],
+   "C": [
+    "model-open"
+   ]
+  },
+  "H08-r2": {
+   "A": [
+    "rule"
+   ],
+   "B": [
+    "model-fixed"
+   ],
+   "C": [
+    "model-open"
+   ]
+  },
+  "H09-r1": {
+   "A": [
+    "rule",
+    "model-open",
+    "model-fixed"
+   ]
+  },
+  "H09-r2": {
+   "A": [
+    "rule",
+    "model-open",
+    "model-fixed"
+   ]
+  },
+  "H10-r1": {
+   "A": [
+    "model-fixed"
+   ],
+   "B": [
+    "model-open"
+   ],
+   "C": [
+    "rule"
+   ]
+  },
+  "H10-r2": {
+   "A": [
+    "rule"
+   ],
+   "B": [
+    "model-open"
+   ],
+   "C": [
+    "model-fixed"
+   ]
+  },
+  "H11-r1": {
+   "A": [
+    "model-fixed"
+   ],
+   "B": [
+    "rule"
+   ],
+   "C": [
+    "model-open"
+   ]
+  },
+  "H11-r2": {
+   "A": [
+    "model-fixed"
+   ],
+   "B": [
+    "model-open"
+   ],
+   "C": [
+    "rule"
+   ]
+  },
+  "H12-r1": {
+   "A": [
+    "model-fixed"
+   ],
+   "B": [
+    "model-open"
+   ],
+   "C": [
+    "rule"
+   ]
+  },
+  "H12-r2": {
+   "A": [
+    "model-open"
+   ],
+   "B": [
+    "model-fixed"
+   ],
+   "C": [
+    "rule"
+   ]
+  }
+ }
+}

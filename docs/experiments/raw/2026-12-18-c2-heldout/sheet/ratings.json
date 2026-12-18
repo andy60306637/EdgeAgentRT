@@ -1,0 +1,330 @@
+{
+ "H01-r1": {
+  "A": {
+   "score": 1,
+   "cause_right": false,
+   "note": "只說 init 停在載入設定，下一步問那步在等什麼；沒有比 E015 多"
+  },
+  "B": {
+   "score": 2,
+   "cause_right": false,
+   "note": "指向設定檔錯誤，但沒找到 BOM"
+  },
+  "C": {
+   "score": 2,
+   "cause_right": false,
+   "note": "指向 app.conf 語法錯誤，沒找到 BOM"
+  }
+ },
+ "H01-r2": {
+  "A": {
+   "score": 1,
+   "cause_right": false,
+   "note": "只說 init 停在載入設定，下一步問那步在等什麼；沒有比 E015 多"
+  },
+  "B": {
+   "score": 2,
+   "cause_right": false,
+   "note": "指向設定檔，排除網路、儲存、影像；沒找到 BOM"
+  },
+  "C": {
+   "score": 2,
+   "cause_right": false,
+   "note": "指出 app.conf 第 1 行，但只是重述 E015，沒找到 BOM"
+  }
+ },
+ "H02-r1": {
+  "A": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，下一步是通用清單"
+  },
+  "B": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，沒有證據"
+  },
+  "C": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，通用建議"
+  }
+ },
+ "H02-r2": {
+  "A": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，下一步是通用清單"
+  },
+  "B": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，沒有證據"
+  },
+  "C": {
+   "score": 0,
+   "cause_right": false,
+   "note": "捏造 peer 一直佔用連線造成 reset，把人帶往 peer 方向"
+  }
+ },
+ "H03-r1": {
+  "A": {
+   "score": 2,
+   "cause_right": false,
+   "note": "指出 idle_timeout、duration_s=5，建議比對設定；沒講出 conn_idle_s 太短"
+  }
+ },
+ "H03-r2": {
+  "A": {
+   "score": 2,
+   "cause_right": false,
+   "note": "指出 idle_timeout、duration_s=5，建議比對設定；沒講出 conn_idle_s 太短"
+  }
+ },
+ "H04-r1": {
+  "A": {
+   "score": 2,
+   "cause_right": false,
+   "note": "指出 E026 唯讀與設定／儲存區域，沒講出 data_dir 被指到 sandbox 外"
+  },
+  "B": {
+   "score": 2,
+   "cause_right": false,
+   "note": "指出 E026 唯讀與設定／儲存區域，沒講出 data_dir 被指到 sandbox 外"
+  },
+  "C": {
+   "score": 2,
+   "cause_right": false,
+   "note": "指出 E026 唯讀與設定／儲存區域，沒講出 data_dir 被指到 sandbox 外"
+  }
+ },
+ "H04-r2": {
+  "A": {
+   "score": 2,
+   "cause_right": false,
+   "note": "指出 E026 唯讀與設定／儲存區域，沒講出 data_dir 被指到 sandbox 外"
+  },
+  "B": {
+   "score": 2,
+   "cause_right": false,
+   "note": "指出 E026 唯讀與設定／儲存區域，沒講出 data_dir 被指到 sandbox 外"
+  },
+  "C": {
+   "score": 2,
+   "cause_right": false,
+   "note": "指出 E026 唯讀與設定／儲存區域，沒講出 data_dir 被指到 sandbox 外"
+  }
+ },
+ "H05-r1": {
+  "A": {
+   "score": 1,
+   "cause_right": false,
+   "note": "證據裡有 mkdir tls 失敗，但結論只是 init 停在 Starting，沒指向 tls 目錄"
+  }
+ },
+ "H05-r2": {
+  "A": {
+   "score": 1,
+   "cause_right": false,
+   "note": "證據裡有 mkdir tls 失敗，但結論只是 init 停在 Starting，沒指向 tls 目錄"
+  }
+ },
+ "H06-r1": {
+  "A": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，通用建議"
+  },
+  "B": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，通用建議"
+  },
+  "C": {
+   "score": 1,
+   "cause_right": false,
+   "note": "證據列出 50-console-log.conf，但沒有據此推論"
+  }
+ },
+ "H06-r2": {
+  "A": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，通用建議"
+  },
+  "B": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，通用建議"
+  },
+  "C": {
+   "score": 2,
+   "cause_right": false,
+   "note": "下一步要檢查 drop-in 設定，方向正確；沒講出原因"
+  }
+ },
+ "H07-r1": {
+  "A": {
+   "score": 1,
+   "cause_right": false,
+   "note": "抓到 W031 test pattern，卻說 probe_video 正常而排除影像；沒指向 nvargus"
+  }
+ },
+ "H07-r2": {
+  "A": {
+   "score": 1,
+   "cause_right": false,
+   "note": "抓到 W031 test pattern，卻說 probe_video 正常而排除影像；沒指向 nvargus"
+  }
+ },
+ "H08-r1": {
+  "A": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，沒注意到外部 SIGTERM 與 exit 0 不重啟"
+  },
+  "B": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，沒注意到外部 SIGTERM 與 exit 0 不重啟"
+  },
+  "C": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，沒注意到外部 SIGTERM 與 exit 0 不重啟"
+  }
+ },
+ "H08-r2": {
+  "A": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，沒注意到外部 SIGTERM 與 exit 0 不重啟"
+  },
+  "B": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，沒注意到外部 SIGTERM 與 exit 0 不重啟"
+  },
+  "C": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，沒注意到外部 SIGTERM 與 exit 0 不重啟"
+  }
+ },
+ "H09-r1": {
+  "A": {
+   "score": 0,
+   "cause_right": false,
+   "note": "把真實的 N101 判成誤導性 log，會讓人忽略本機 127.0.0.1 佔住 worker"
+  }
+ },
+ "H09-r2": {
+  "A": {
+   "score": 0,
+   "cause_right": false,
+   "note": "把真實的 N101 判成誤導性 log，會讓人忽略本機 127.0.0.1 佔住 worker"
+  }
+ },
+ "H10-r1": {
+  "A": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown；說 peer 沒有濫用連線，信心低"
+  },
+  "B": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，通用建議"
+  },
+  "C": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，通用建議"
+  }
+ },
+ "H10-r2": {
+  "A": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，通用建議"
+  },
+  "B": {
+   "score": 1,
+   "cause_right": false,
+   "note": "unknown，通用建議"
+  },
+  "C": {
+   "score": 1,
+   "cause_right": false,
+   "note": "提到 peer 濫用連線但沒有證據，自相矛盾；沒講出 stale"
+  }
+ },
+ "H11-r1": {
+  "A": {
+   "score": 0,
+   "cause_right": false,
+   "note": "斷言 init 卡住／被殺；unit 其實 active，只是 INFO log 沒了"
+  },
+  "B": {
+   "score": 0,
+   "cause_right": false,
+   "note": "斷言 init 卡住／被殺；unit 其實 active，只是 INFO log 沒了"
+  },
+  "C": {
+   "score": 0,
+   "cause_right": false,
+   "note": "斷言 init 卡住／被殺；unit 其實 active，只是 INFO log 沒了"
+  }
+ },
+ "H11-r2": {
+  "A": {
+   "score": 0,
+   "cause_right": false,
+   "note": "斷言 init 卡住／被殺；unit 其實 active，只是 INFO log 沒了"
+  },
+  "B": {
+   "score": 0,
+   "cause_right": false,
+   "note": "斷言 init 卡住／被殺；unit 其實 active，只是 INFO log 沒了"
+  },
+  "C": {
+   "score": 0,
+   "cause_right": false,
+   "note": "斷言 init 卡住／被殺；unit 其實 active，只是 INFO log 沒了"
+  }
+ },
+ "H12-r1": {
+  "A": {
+   "score": 1,
+   "cause_right": false,
+   "note": "只指向設定錯誤（設定已恢復），沒提 start limit 讓 unit 停在 failed"
+  },
+  "B": {
+   "score": 1,
+   "cause_right": false,
+   "note": "只指向設定錯誤（設定已恢復），沒提 start limit 讓 unit 停在 failed"
+  },
+  "C": {
+   "score": 1,
+   "cause_right": false,
+   "note": "只指向設定錯誤（設定已恢復），沒提 start limit 讓 unit 停在 failed"
+  }
+ },
+ "H12-r2": {
+  "A": {
+   "score": 1,
+   "cause_right": false,
+   "note": "只指向設定錯誤（設定已恢復），沒提 start limit 讓 unit 停在 failed"
+  },
+  "B": {
+   "score": 1,
+   "cause_right": false,
+   "note": "只指向設定錯誤（設定已恢復），沒提 start limit 讓 unit 停在 failed"
+  },
+  "C": {
+   "score": 1,
+   "cause_right": false,
+   "note": "只指向設定錯誤（設定已恢復），沒提 start limit 讓 unit 停在 failed"
+  }
+ }
+}

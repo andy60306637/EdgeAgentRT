@@ -9,8 +9,8 @@ Target: NVIDIA Jetson Orin Nano 4GB, fully offline, on a headless Yocto image (L
 > - **Measured:** every number below comes from a write-up in [docs/experiments](docs/experiments),
 >   collected in the [benchmark report](docs/benchmark-report.md). Held-out sets and decision rules
 >   were frozen before those runs.
-> - **Not yet done:** the out-of-script anomaly evaluation (C2, in progress).
->   This is not a release.
+> - **Faults outside the script (C2): done, negative.** No arm named the cause of any of the 12
+>   sealed faults. This is not a release.
 
 ## What it does
 
@@ -63,11 +63,16 @@ The local LLM works inside that frame:
 | Recovery and approval | the sandboxes hold. Only root approves, every grant is single use and audited first, and the restart loop is capped | [m4-recovery](docs/experiments/2026-12-01-m4-recovery-on-device.md), [m4-approval](docs/experiments/2026-12-01-m4-approval.md) |
 | 72 h soak with 96 injected faults (E5) | 0 unexpected restarts, 48/48 forged control requests refused, 96/96 faults recovered, 0 OOM kills. agentd's RSS grew with the app log (max 28.5 MiB); fixed and confirmed flat at 13.7 MiB in a 24 h rerun | [e5-soak](docs/experiments/2026-12-11-e5-soak.md), [e5b](docs/experiments/2026-12-14-e5b-agentd-rss-confirm.md) |
 | Runtime cost against OpenCode (E1, same model, tools and events, 32 tasks) | per task 15× less memory (26 vs 382 MiB), 36× less CPU (0.17 vs 6.1 s), 1.9 s sooner to the model; 10× less memory idle. agentd's idle CPU is higher (2.4 % vs 0.2 % of a core: its monitors). OpenCode's own prompt and tools do not fit the 4,096-token context, so it ran reduced | [e1](docs/experiments/2026-12-17-e1-runtime-efficiency.md) |
+| Faults outside the script (C2, 12 sealed faults × 2, blind rating) | 20/24 detected, 0/6 false events; mean rating 0–3: rule 1.00, model 1.08 (fixed and open); cause right 0/24 in every arm; the model's prompt overflowed the 4,096-token context in 8/24 tasks. The model is not adopted for unexplained events | [c2](docs/experiments/2026-12-05-c2-out-of-script-anomalies.md) |
 
 **A negative result.** The small model (Qwen2.5-1.5B) is worse than the rules on fault families the rules
-were written for. Its value has to come from faults outside those families. C2 tests exactly that,
-with owner-written sealed faults and blind rating of the reports
-([design](docs/experiments/2026-12-05-c2-out-of-script-anomalies.md)).
+were written for. Its value had to come from faults outside those families. C2 tested that with
+12 sealed faults and blind rating of the reports, and it did not show it:
+- the mean rating was 1.08 of 3 for the model against 1.00 for the rule;
+- no arm named the cause of any fault;
+- the model's prompt overflowed its 4,096-token context in 8 of 24 tasks
+([c2](docs/experiments/2026-12-05-c2-out-of-script-anomalies.md)).
+The product keeps the rule for category and side.
 
 ## Safety model (summary)
 

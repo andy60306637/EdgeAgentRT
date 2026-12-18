@@ -8,7 +8,7 @@ facts (agentd's ExecStart and hash, kernel, uptime) next to its results.
 |---|---|---|
 | E1 runtime efficiency (vs a general agent runtime) | `runner/e1_runtime.py` + `e1/` (OpenCode configuration, MCP bridge), `tools/eval/e1_tool.cpp` | done 2026-12-17: P1–P5 hold; OpenCode 15× memory, 36× CPU per task, 10× idle RSS; agentd's idle CPU higher (2.4 % vs 0.2 %) ([results](../docs/experiments/2026-12-17-e1-runtime-efficiency.md#results-2026-12-17)) |
 | E2 intelligence (rule vs fixed+LLM vs constrained ReAct) | `runner/e2_*.py` | done for P0 and F08–F11 (`docs/experiments/2026-12-0*-e2-*`) |
-| C1/C2 out-of-script anomalies | `tools/eval/c1_eval.py`, `tools/eval/c2_eval.py` | C1 done; C2 dev rehearsal |
+| C1/C2 out-of-script anomalies | `tools/eval/c1_eval.py`, `tools/eval/c2_eval.py` | C1 done; C2 done (2026-12-19, negative) |
 | E3 lifecycle (resident vs on-demand vs adaptive) | `runner/e3_*.py` | done (`docs/experiments/2026-12-0*-e3*`) |
 | E4 coexistence with the video workload | `runner/e4_coexistence.py` + `tools/e4/e4_workload.cpp` | done 2026-12-10, 7/7 predictions (`docs/experiments/2026-12-09-e4-coexistence.md`) |
 | E5 security and reliability (fault matrix, soak) | `runner/e5_soak.py` + `collectors/soak_sampler.sh` | done 2026-12-14: P1–P8, P11 hold; P9 and P10 (MemAvailable) fail ([results](../docs/experiments/2026-12-11-e5-soak.md#results)); P9 fix confirmed on the board 2026-12-15 ([E5b](../docs/experiments/2026-12-14-e5b-agentd-rss-confirm.md#results)) |

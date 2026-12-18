@@ -523,3 +523,23 @@ how to restore it (the product agentd 1ba5b090 and the history drop-in are kept 
 Raw data: [`raw/2026-12-18-c2-heldout/`](raw/2026-12-18-c2-heldout/): plan, per-task records,
 reports, replay output, the rating sheet with its key, the ratings and the score. The fault scripts
 and labels stay outside the repository, as pre-registered.
+
+## Follow-up: the context overflow is fixed (2026-12-19, 50116f1)
+
+This section was added after the results. It does not change them.
+
+- **agentd.** The model's view of a connection timeline merges its findings by kind and peer host.
+  - Stale-connection resets are kept as they are: the newest 3.
+  - At most 8 entries are shown; `findings_total` gives the full count.
+  - Grounding still checks the full observation.
+- **Worker.** It measures the prompt with the server's `/props` and `/tokenize`. If the prompt is
+  too long, it halves the longest evidence list until the prompt fits, and says so in the prompt. If
+  nothing can be cut, it answers `context_overflow` and does not call the model.
+- **The check, on the board.** C2's 24 recorded evidence sets were replayed with the fixed agentd
+  code and worker.
+  - 24/24 got a model answer, with 0 context errors.
+  - The largest prompt was 1,923 tokens. Before the fix it was about 9,600.
+  - The agentd merge alone was enough; the worker's cuts were exercised only in unit tests.
+  - This checks the defect only. The answers were not rated, and C2's numbers stay as measured.
+- **Deployed** to the board on 2026-12-19: agentd `ea461e73…`, `planner.py` `6a600c2e…`, the
+  `worker_error` schema with `context_overflow`.

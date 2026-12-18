@@ -128,8 +128,9 @@ seen by the session that runs the harness. The owner rated the reports blind to 
   So the product keeps the C1 behaviour: the rule writes category and side.
 - **Detection:** 20/24 detected, with 0/6 false events.
 - **A defect found:** in 8/24 tasks the fixed workflow's evidence made a prompt of about 9,600
-  tokens, more than the 4,096-token context. The model arms then fell back to the rule. The worker
-  does not cut the evidence to fit the context.
+  tokens, more than the 4,096-token context. The model arms then fell back to the rule. This is
+  fixed since (50116f1). agentd merges the connection timeline's findings, and the worker fits the
+  prompt to the context. Replaying C2's evidence: 24/24 model answers, largest prompt 1,923 tokens.
 - **Most faults were in configuration or systemd units:** 10/12. The fixed workflow does not read
   the app's configuration file. Where the decisive line was in the evidence (3 faults), the 1.5B
   model still did not name the cause.

@@ -19,11 +19,16 @@
 ## P0 發布準備（1 月前 3 週）
 - [ ] 加固 root 登入與 SSH 設定（方式由擁有者決定）
 - [ ] 重建映像，收進所有修正：host1x-fence（7c19bac）、agentd RSS（aba68b2）、上下文溢出（50116f1）（需要擁有者同意）
-- [ ] 查清楚 agentd 重啟時對 simapp 報 app_anomaly 是不是誤報
+- [x] 查清楚 agentd 重啟時對 simapp 報 app_anomaly 是不是誤報（546f739、190c3ee）
+  - **兩層根因：**app monitor 重啟後忘了報過什麼；第一次只讀最新 15000 筆 journal，跑了兩天的 run 被看成沒有開頭（init 像是停住），run 的身分也跟著變
+  - **修正：**已報過的狀態存檔（同一次開機內有效）；journal 從開機開始分批讀，讀完才判斷
+  - **板上驗證：**連續重啟兩次，第二次 0 個 app_anomaly；補讀 52,776 筆約 8 秒
+  - **RSS 偏差本身是真的：**同一個 simapp binary，現在 40–43 MiB，低於 12/03 學到的 49–61 MiB。要不要重新學基準由擁有者決定
 - [ ] 證據正確性的人工抽查（唯一還沒量測的 KPI）
 - [ ] agentd 閒置 CPU 2.39%，接近 3% 上限：查原因
+  - 2026/12/20 板上量 120 秒：cgroup 合計 2.5%。CPU 與記憶體取樣執行緒約 0.7%（多半是 system time）、app monitor 約 0.7%（每 5 秒對整個 run 跑一次 logbase check）、子行程（每 2 秒的 systemctl、每 5 秒的 journalctl）約 1.0%
 - [x] 計畫書勾選 T10、T14（2026/12/20）
-- [ ] 連線證據只留本次 run 的 findings：規則端已經依 run 開始時間過濾（`core/investigate/src/assess.cpp`），但給模型的證據沒有過濾，C2 的報告中幾乎都是前幾題留下的 findings（見下方「參考資料帶來的檢查」）
+- [x] 連線證據只留本次 run 的 findings（546f739；C2 重播：規則答案 24/24 不變、模型答案 23/24 相同）：規則端已經依 run 開始時間過濾（`core/investigate/src/assess.cpp`），但給模型的證據沒有過濾，C2 的報告中幾乎都是前幾題留下的 findings（見下方「參考資料帶來的檢查」）
 - [ ] **完成標準：** 新映像燒錄後，E3 冒煙測試和 product 32/32 都通過
 
 ## P1 補證據缺口，方向 B（1 月 – 2 月中）

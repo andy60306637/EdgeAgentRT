@@ -1,0 +1,84 @@
+# 下一階段 TODO（2026/12/22 – 2027/06/30）
+
+> 狀態：**已定案**（2026/12/20 擁有者決定）。完成一項就勾一項，並附上 commit。
+
+## 主軸
+回答一個問題：**板上自動產生的報告，能不能縮短工程師找到根因的時間？模型在報告裡有沒有額外的貢獻？**
+
+為什麼換題目：
+- 原始需求是「不用把 log 帶回來翻、不用回公司重現」，不是「1.5B 模型自己講出根因」。
+- C2 的瓶頸大多在證據：12 題中有 10 題，關鍵資料（設定檔、systemd 訊息）沒被蒐集；只有 3 題是證據在手上、模型推理不到。
+
+## 擁有者決定（2026/12/20）
+- [x] 主軸：走完整路線 P0 → P1（B）→ P2（C）→ P3 C3 → P4 發布。P3 之前如果卡住，可以退回「只做 P0 求穩發布」
+- [x] 模型的定位：從「判斷根因」改成「整理證據、排序、寫摘要」，不強制給根因；grounding 和 policy 照舊
+- [ ] 評測者：3 月前決定（找 2–3 位同事計時，或擁有者自己盲測加上 LLM 代理當補充）
+- [x] 同意在 P0 重建映像並燒錄；燒錄前先備份板上的設定和資料
+- [x] 這份 TODO 公開在 repo
+
+## P0 發布準備（1 月前 3 週）
+- [ ] 加固 root 登入與 SSH 設定（方式由擁有者決定）
+- [ ] 重建映像，收進所有修正：host1x-fence（7c19bac）、agentd RSS（aba68b2）、上下文溢出（50116f1）（需要擁有者同意）
+- [ ] 查清楚 agentd 重啟時對 simapp 報 app_anomaly 是不是誤報
+- [ ] 證據正確性的人工抽查（唯一還沒量測的 KPI）
+- [ ] agentd 閒置 CPU 2.39%，接近 3% 上限：查原因
+- [x] 計畫書勾選 T10、T14（2026/12/20）
+- [ ] 連線證據只留本次 run 的 findings：規則端已經依 run 開始時間過濾（`core/investigate/src/assess.cpp`），但給模型的證據沒有過濾，C2 的報告中幾乎都是前幾題留下的 findings（見下方「參考資料帶來的檢查」）
+- [ ] **完成標準：** 新映像燒錄後，E3 冒煙測試和 product 32/32 都通過
+
+## P1 補證據缺口，方向 B（1 月 – 2 月中）
+- [ ] agentd 讀 apps.d 宣告的 app 設定檔（唯讀、遮蔽敏感值）
+- [ ] 把 systemd 自己的訊息（notify 被拒、start limit、依賴失敗）對應到該 unit
+- [ ] 依〈Writing effective tools〉設計成一個彙總型工具（暫名 `get_unit_config`），不做讓模型自己翻的 `read_file`：一次回傳 unit 加 drop-in 的有效設定、和上次正常啟動的差異、systemd 對該 unit 的訊息；預設精簡輸出，截斷時提示怎麼縮小範圍
+- [ ] 用 C2 的 12 題當開發集（照實揭露已看過），量證據覆蓋率，從 2/12 往上提高
+- [ ] **注意：** 這是開發數字，不當成結論
+
+## P2 改變模型的角色，方向 C（2 月中 – 3 月）
+- [ ] 報告格式改成「時間軸 + 可疑點 + 建議下一步」
+- [ ] 模型只負責整理和排序，不強制給根因；grounding 照舊
+- [ ] 試加 2–3 個多樣、典型的「證據 → 結論」few-shot 範例（〈Effective context engineering〉）。目前最大 prompt 1,923 token，4K 內約有 2K 空間；先在 C2 的 H01、H04、H06 上看有沒有改善（開發數字）
+- [ ] **完成標準：** 單元測試加上 C2 重播，確認不溢出、不引用不存在的證據
+
+## P3 C3 實驗（3 月 – 4 月）
+- [ ] 新的 held-out 故障，由獨立的一方撰寫並封存
+- [ ] 三組比較：原始 log、只有規則的報告、報告加模型摘要
+- [ ] 量測：工程師找到根因的時間、正確率、信心十足但錯誤的報告數
+- [ ] 預先登記，執行前 commit
+- [ ] 每題先確認「解得出來」：板上蒐集得到的資料足以讓人找到根因，才收進題庫（〈Demystifying evals〉：0% 通過率最常是任務壞了）
+- [ ] 試驗隔離：每題之間清掉上一題留下的狀態（連線 ring、history、app log 監看），或在證據裡只留本題時窗；在預先登記裡寫明
+- [ ] LLM 代理評測者：用 C2 擁有者的 56 筆盲評分數校正一致性；給「不知道」選項，每個面向一個 judge。校正夠好才當次要指標
+- [ ] 用 capability / regression 的框架寫結果：E2、C1、product 32/32 是 regression suite，C2、C3 是 capability eval
+- [ ] 決策規則草案：
+  - **報告有用：** 只有規則的報告相對於原始 log，時間中位數至少減少 30%，正確率不降
+  - **模型加分：** 報告加模型摘要相對於只有規則的報告，時間再減少，而且信心十足但錯誤的報告不增加
+- [ ] **風險，誰來計時：**
+  - 同一位評測者不能用不同組別看同一題；只有一位評測者時，結果只能當作個案
+  - 擁有者當評測者的話，不能看 C3 故障，審核要改由另一個獨立 agent 做
+  - 最好找 2–3 位同事，每人約 1 小時
+  - 用大模型扮演工程師當次要指標，不能取代真人
+
+## P4 發布（5 月 – 6 月）
+- [ ] 更新文件和 benchmark 報告
+- [ ] 影片（擁有者）
+- [ ] 發布（擁有者）
+- [ ] 挑戰與解法紀錄定稿：把「模型的價值」移到已解決，或寫成有證據支持的取捨
+
+## 參考資料帶來的檢查（2026/12/20）
+- **history 會不會在試驗之間洩漏：不會。**
+  - C2 執行時 history 的 drop-in 不在板上，24 份報告都沒有 history 段落。
+  - 就算開著，history 也是在任務結束後才加進報告，規則和模型都看不到（`docs/design/history-store.md`）。
+- **另一個跨試驗的管道：連線時間軸會殘留。**
+  - 抓包 ring 以開機為單位，C2 所有題目都在同一次開機內跑。
+  - 規則端會丟掉本次 run 開始之前的 findings；給模型的證據卻沒有過濾。
+  - C2 有連線證據的報告中，findings 幾乎全部早於本題 app 開始執行的時間（每份 80–171 筆）。
+  - **影響：**這是雜訊，不是答案外洩，不會灌高分數；反而可能誤導模型，也是 8/24 上下文溢出的來源。在現場，同一次開機內較早的事件也會造成同樣的問題，所以這是產品 bug，修正列在 P0。
+- **參考資料：**
+  - [Effective harnesses for long-running agents](https://www.anthropic.com/research/effective-harnesses-for-long-running-agents)
+  - [Effective context engineering for AI agents](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents)
+  - [Writing effective tools for AI agents](https://www.anthropic.com/research/writing-tools-for-agents)
+  - [Demystifying evals for AI agents](https://www.anthropic.com/research/demystifying-evals-for-ai-agents)
+
+## 延伸題（P3 結果出來再決定）
+- [ ] T13：換推論引擎，評估能不能放進更大的模型
+- [ ] D：往真實產品走（有隱私和授權的限制）
+- [ ] T12：MCP、UI、RAG；T08 的知識庫

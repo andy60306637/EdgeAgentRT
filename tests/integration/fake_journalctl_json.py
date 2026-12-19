@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Test stand-in for journalctl as agentd's investigation uses it (C1).
 
-  journalctl -u UNIT -b -o json ... (-n N | --after-cursor=C)   lines of $FAKE_JOURNAL_JSON
+  journalctl -u UNIT -b -o json ... [--after-cursor=C] [-n N | -n +N]
+                                                                 lines of $FAKE_JOURNAL_JSON (after C; the
+                                                                 newest N, or with +N the oldest N)
   journalctl -u UNIT --since T -o json ...                       lines of $FAKE_JOURNAL_JSON (T ignored)
   journalctl -u UNIT -b BOOTID -o json ...                       the lines with that _BOOT_ID
   journalctl -k -b -o short-monotonic ...                        $FAKE_KERNEL_LOG (if any)
@@ -31,7 +33,10 @@ after = next((a.split("=", 1)[1] for a in args if a.startswith("--after-cursor="
 if after is not None:
     idx = next((i for i, l in enumerate(lines) if json.loads(l).get("__CURSOR") == after), None)
     lines = lines[idx + 1:] if idx is not None else lines
-elif "-n" in args:
-    n = int(args[args.index("-n") + 1])
-    lines = lines[-n:]
+if "-n" in args:
+    n = args[args.index("-n") + 1]
+    if n.startswith("+"):
+        lines = lines[:int(n[1:])]
+    elif after is None:
+        lines = lines[-int(n):]
 sys.stdout.write("".join(l + "\n" for l in lines))

@@ -8,6 +8,7 @@
 #include <fstream>
 #include <sstream>
 
+#include "edgeagent/ipc/frame.hpp"
 #include "edgeagent/tools/registry.hpp"
 
 namespace edgeagent::investigate {
@@ -23,7 +24,7 @@ bool processExists(const std::string& procRoot, int pid) {
 
 }  // namespace
 
-void AppLog::ingest(const std::string& jsonLines) {
+size_t AppLog::ingest(const std::string& jsonLines) {
     std::vector<logbase::Entry> fresh;
     std::string cursor;
     std::istringstream in(jsonLines);
@@ -34,8 +35,10 @@ void AppLog::ingest(const std::string& jsonLines) {
     }
     std::lock_guard<std::mutex> lk(mu_);
     if (!cursor.empty()) cursor_ = cursor;
+    const size_t n = fresh.size();
     for (auto& e : fresh) addLocked(std::move(e));
     trimLocked();
+    return n;
 }
 
 namespace {
@@ -135,23 +138,33 @@ bool AppLog::poll(int64_t deadlineMs, std::string& error) {
         cursor = cursor_;
     }
     std::vector<std::string> argv = {journalctl_, "-u", unit_, "-b", "-o", "json", "--no-pager", "-q",
-                                     "--output-fields=MESSAGE,_PID,__MONOTONIC_TIMESTAMP"};
-    if (cursor.empty()) {
-        argv.push_back("-n");
-        argv.push_back("15000");
-    } else {
-        argv.push_back("--after-cursor=" + cursor);
-    }
-    const auto r = tools::runCapture(argv, deadlineMs, cancel_, 32u << 20);
+                                     "--output-fields=MESSAGE,_PID,__MONOTONIC_TIMESTAMP",
+                                     "-n", "+" + std::to_string(kPollEntries)};  // the oldest N (systemd >= 254)
+    if (!cursor.empty()) argv.push_back("--after-cursor=" + cursor);
+    const auto r = tools::runCapture(argv, deadlineMs, cancel_, kPollEntries * 4096);
     if (!r.error.empty() || r.timed_out || r.cancelled || !r.exited || r.exit_code != 0) {
         error = !r.error.empty() ? r.error : r.timed_out ? "journalctl timed out" : r.cancelled ? "cancelled"
                                                                                        : "journalctl failed";
         return false;
     }
-    ingest(r.out);
+    const size_t n = ingest(r.out);
     std::lock_guard<std::mutex> lk(mu_);
     polled_ = true;
+    caughtUp_ = n < kPollEntries;
     return true;
+}
+
+bool AppLog::pollAll(int64_t deadlineMs, std::string& error) {
+    do {
+        if (!poll(deadlineMs, error)) return false;
+    } while (!caughtUp() && ipc::monotonicMs() < deadlineMs);
+    if (!caughtUp()) error = "journal not read to its end before the deadline";
+    return caughtUp();
+}
+
+bool AppLog::caughtUp() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return caughtUp_;
 }
 
 bool AppLog::polled() const {

@@ -245,10 +245,18 @@ while building it:
 - **A value below its learned range is not resource pressure** (a short run's lower resident size).
   Found on the development set.
 - **`peer_reset` raises nothing** (many clients close with a RST); it stays in the timeline.
-- **Memory:** the app log keeps at most 3 runs, and of a run longer than 10000 lines its first 1000
-  (init) and newest 9000; agentd runs under `MemoryMax=96M`.
+- **Memory:** the app log keeps at most 3 runs, and of a run longer than 3000 lines its first 1000
+  (init) and newest 2000 (E5); agentd runs under `MemoryMax=96M`.
 - **Finished runs that ended before agentd started are not reported**, so a restarted agentd does not
   report them again.
+- **A restart does not report a running app again (2026-12-20).** Each restart had raised the same
+  `app_anomaly` for a simapp run of two days, for two reasons. The monitor forgot what it had
+  reported; it now keeps that in `<report-dir>/app-monitor-state.json` with the boot id. And its
+  first read was the newest 15000 journal entries, so a run older than that was seen without its
+  start (its init looked stopped) and with a different start time, which is part of a run's
+  identity. The log is now read from the start of the boot, 5000 entries a poll (`journalctl -n +N`,
+  systemd 254 or later), and runs are judged only once it has caught up. On the board, the
+  simapp's journal for the boot was 52,776 entries.
 - Config lives in `/etc/edgeagentrt/apps.d`, like agentd's other configuration.
 
 Verified on the host (development set, not the pre-registered evaluation): the rule assessment names

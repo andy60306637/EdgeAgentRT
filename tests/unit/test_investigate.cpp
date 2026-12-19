@@ -3,6 +3,7 @@
 
 #include "check.hpp"
 #include "edgeagent/investigate/appconf.hpp"
+#include "edgeagent/ipc/frame.hpp"
 #include "edgeagent/investigate/applog.hpp"
 #include "edgeagent/investigate/assess.hpp"
 #include "edgeagent/investigate/connwatch.hpp"
@@ -15,6 +16,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <string>
@@ -496,6 +498,47 @@ void testAppLogAndDetector() {
     CHECK(det.feed("x.service", runs[0], true, logbase::check(learned.baseline, runs[0])).isNull());  // normal run
 }
 
+// 2026-12-20: after a restart, a run older than the first poll's window (the newest 15000
+// entries) was seen without its start. The log is now read from the start of the boot in chunks,
+// and is caught up only when a poll comes back short.
+void testAppLogChunkedPoll(const std::string& fakeJournalctl) {
+    if (fakeJournalctl.empty()) return;
+    char dir[] = "/tmp/ea-chunk-XXXXXX";
+    if (!mkdtemp(dir)) return;
+    const std::string path = std::string(dir) + "/journal.json";
+    {
+        std::ofstream f(path);
+        int n = 0;
+        f << journalLine(1, 1000, "Starting app...", ++n);
+        f << journalLine(500, 1100, "INFO init code=I010 - start", ++n);
+        for (int i = 0; i < 12000; ++i) f << journalLine(500, 2000 + i * 10, "INFO code=H100 - heartbeat n=" + std::to_string(i), ++n);
+    }
+    setenv("FAKE_JOURNAL_JSON", path.c_str(), 1);
+    AppLog log("x.service", fakeJournalctl);
+    std::string err;
+    int polls = 0;
+    while (!log.caughtUp() && polls < 10) {
+        CHECK(log.poll(ipc::monotonicMs() + 10000, err));
+        ++polls;
+    }
+    CHECK_EQ(polls, 3);  // 12002 entries: 5000 + 5000 + 2002
+    const auto runs = log.runs();
+    CHECK(!runs.empty());
+    if (!runs.empty()) {
+        CHECK_EQ(runs.back().entries.front().message, std::string("Starting app..."));  // the run keeps its start
+        CHECK_EQ(runs.back().pid, 500);
+    }
+    CHECK(log.poll(ipc::monotonicMs() + 10000, err));  // nothing new: still caught up
+    CHECK(log.caughtUp());
+    AppLog once("x.service", fakeJournalctl);
+    CHECK(once.pollAll(ipc::monotonicMs() + 30000, err));
+    const auto onceRuns = once.runs();
+    CHECK(!onceRuns.empty() && onceRuns.back().entries.front().message == "Starting app...");
+    unsetenv("FAKE_JOURNAL_JSON");
+    std::remove(path.c_str());
+    rmdir(dir);
+}
+
 // AppLog builds its runs as lines arrive (E5): the same runs as logbase::runsFromEntries over all
 // the entries, for any split of the lines into polls, with service-manager lines anywhere (also
 // out of time order and trailing), and without copying on read.
@@ -961,7 +1004,8 @@ void testConnectionFindingsOfThisRunOnly() {
 }
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    const std::string fakeJournalctl = argc > 1 ? argv[1] : "";
     testSha256();
     testAreas();
     testProbes();
@@ -974,6 +1018,7 @@ int main() {
     testAppLogIncremental();
     testConnectionFindingsSummary();
     testConnectionFindingsOfThisRunOnly();
+    testAppLogChunkedPoll(fakeJournalctl);
     testConnections();
     testRunnerPeer();
     testOpenCatalog();

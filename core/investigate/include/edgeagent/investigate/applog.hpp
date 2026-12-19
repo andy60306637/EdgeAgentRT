@@ -37,13 +37,21 @@ public:
     static constexpr size_t kMaxRuns = 3;
     static constexpr size_t kMaxRunEntries = 3000;
     static constexpr size_t kRunHead = 1000;
+    // Entries read per poll, oldest first. The first poll starts at the beginning of the boot and
+    // the log catches up over as many polls as it takes (2026-12-20: the first poll read the newest
+    // 15000 entries, so after a restart a run older than that was seen without its start: its init
+    // looked stopped, and its start time, part of its identity, moved with each restart).
+    static constexpr size_t kPollEntries = 5000;
 
     AppLog(std::string unit, std::string journalctl = "journalctl", const ipc::CancelToken* cancel = nullptr)
         : unit_(std::move(unit)), journalctl_(std::move(journalctl)), cancel_(cancel) {}
-    // Reads the entries written since the last poll (the first poll: the newest 15000 of this boot).
+    // Reads up to kPollEntries entries written since the last poll (the first poll: from the start
+    // of this boot).
     bool poll(int64_t deadlineMs, std::string& error);
-    // Adds journal JSON lines directly (tests, and poll itself).
-    void ingest(const std::string& jsonLines);
+    // Polls until caught up or the deadline.
+    bool pollAll(int64_t deadlineMs, std::string& error);
+    // Adds journal JSON lines directly (tests, and poll itself); returns the entries read.
+    size_t ingest(const std::string& jsonLines);
     // Calls f with the runs, under the lock (f must not call back into this AppLog). No copy unless
     // service-manager lines are still waiting for the next application line (rare: between a stop and
     // the next start).
@@ -53,6 +61,9 @@ public:
     // Entries kept, over all runs and waiting lines.
     size_t entryCount() const;
     bool polled() const;
+    // The last poll reached the end of the journal. Until then the runs are incomplete and are
+    // not judged.
+    bool caughtUp() const;
     const std::string& unit() const { return unit_; }
 
 private:
@@ -68,6 +79,7 @@ private:
     std::vector<logbase::Entry> held_;   // service-manager lines since then
     size_t count_ = 0;                   // entries in runs_ and held_
     bool polled_ = false;
+    bool caughtUp_ = false;
 };
 
 // The executable of a unit (path= of ExecStart, from `systemctl show`); "" if not found.

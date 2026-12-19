@@ -228,12 +228,12 @@ tools::ToolResult InvestigationRunner::runTool(const std::string& tool, const Js
             d = appLogDeviation(runs, b.baseline, pid && pid->isInt() ? static_cast<int>(pid->asInt()) : 0,
                                 ipc::monotonicMs(), config_.probe.procRoot);
         };
-        if (app->log && app->log->polled()) {
+        if (app->log && app->log->caughtUp()) {
             app->log->visitRuns(deviation);  // in place: no copy of the monitor's log
         } else {
             AppLog once(app->config.unit, config_.probe.journalctl, cancel_);
             std::string err;
-            if (!once.poll(deadlineMs, err)) return errResult(err);
+            if (!once.pollAll(deadlineMs, err)) return errResult(err);
             once.visitRuns(deviation);
         }
         if (const Json* e = d.find("error")) return errResult(e->asString());

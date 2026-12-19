@@ -154,7 +154,7 @@ add_test(NAME logbase.core COMMAND test_logbase)
 edgeagent_unit_test(test_investigate test_investigate.cpp)
 edgeagent_unit_test(test_history test_history.cpp)
 add_test(NAME history.store COMMAND test_history)
-add_test(NAME investigate.core COMMAND test_investigate)
+add_test(NAME investigate.core COMMAND test_investigate ${PROJECT_SOURCE_DIR}/tests/integration/fake_journalctl_json.py)
 
 # edgeagent-simapp (only when its dependencies were found)
 if(EDGEAGENT_SIMAPP_BUILT)

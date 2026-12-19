@@ -287,6 +287,11 @@ void appsThread(Shared& s) {
                 continue;
             }
             a.lastError.clear();
+            if (!a.app->log->caughtUp()) {  // after a start: read the rest of the boot before judging
+                setState(a, "catching_up", "");
+                a.nextPollMs = 0;
+                continue;
+            }
             setState(a, "watching", "");
             // The newest two runs: the current one and the one that just ended. Runs that ended before
             // agentd started were already reported (or predate it). Read in place (no copy of the

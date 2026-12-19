@@ -304,7 +304,7 @@ AssessmentOutcome assessInvestigation(const Json& event, const Json& facts, cons
         context.set("event", event);
         context.set("phase", str("assessment"));
         context.set("summary", facts.find("summary") ? *facts.find("summary") : Json());
-        context.set("evidence", investigate::compactEvidence(observations));
+        context.set("evidence", investigate::compactEvidence(event, observations));
         context.set("category_candidates", candidates);
         if (!lastRejection.isNull()) context.set("last_rejection", lastRejection);
         Json req = Json::object();
@@ -528,7 +528,7 @@ Json InvestigationRunner::run(const Json& event, const std::string& taskId) {
             context.set("event", event);
             context.set("phase", str("investigate"));
             context.set("summary", facts.find("summary") ? *facts.find("summary") : Json());
-            context.set("evidence", investigate::compactEvidence(current));
+            context.set("evidence", investigate::compactEvidence(event, current));
             context.set("category_candidates", investigate::categoryCandidates(event, current));
             context.set("open_tools", catalog);
             if (!lastRejection.isNull()) context.set("last_rejection", lastRejection);

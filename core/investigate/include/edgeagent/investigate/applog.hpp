@@ -103,6 +103,12 @@ public:
     // `check` is the logbase check of `run`; returns the event body (type, source, severity,
     // resource_id, data) or null.
     Json feed(const std::string& unit, const logbase::Run& run, bool finished, const Json& check);
+    // What was reported, so that agentd restarted in the same boot does not raise it again
+    // (2026-12-20: each restart raised the same app_anomaly for a run of days, and loaded the
+    // model for it): {"runs":[{"pid":N,"start_ms":N,"ids":["kind|template|key",...]}]}.
+    Json state() const;
+    // Replaces what was reported with `state` (ignores entries that are not well formed).
+    void load(const Json& state);
 
 private:
     std::map<std::pair<int, int64_t>, std::set<std::string>> reported_;

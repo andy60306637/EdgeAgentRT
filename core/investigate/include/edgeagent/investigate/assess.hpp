@@ -61,7 +61,9 @@ Json rdFacts(const Json& event, const Json& observations);
 
 // A small view of the evidence for the model: per observation its id, tool and the facts that
 // matter (status and findings of probes, the check's spine summary and deviations, the
-// connection findings), so the prompt stays near the size of the F08-F11 prompts.
-Json compactEvidence(const Json& observations);
+// connection findings), so the prompt stays near the size of the F08-F11 prompts. For an
+// app_anomaly, connection findings from before the investigated run are left out and counted
+// (findings_before_run).
+Json compactEvidence(const Json& event, const Json& observations);
 
 }  // namespace edgeagent::investigate

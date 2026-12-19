@@ -264,6 +264,31 @@ Json appLogDeviation(const std::vector<logbase::Run>& runs, const Json& baseline
     return d;
 }
 
+Json AppAnomalyDetector::state() const {
+    Json runs = Json::array();
+    for (const auto& [key, ids] : reported_) {
+        Json a = Json::array();
+        for (const auto& id : ids) a.push(str(id));
+        runs.push(Json::object().set("pid", Json::integer(key.first)).set("start_ms", Json::integer(key.second)).set("ids", std::move(a)));
+    }
+    return Json::object().set("runs", std::move(runs));
+}
+
+void AppAnomalyDetector::load(const Json& state) {
+    reported_.clear();
+    const Json* runs = state.find("runs");
+    for (const Json& r : runs && runs->isArray() ? runs->items() : std::vector<Json>{}) {
+        const Json* pid = r.find("pid");
+        const Json* start = r.find("start_ms");
+        const Json* ids = r.find("ids");
+        if (!pid || !pid->isInt() || !start || !start->isInt() || !ids || !ids->isArray()) continue;
+        auto& seen = reported_[{static_cast<int>(pid->asInt()), start->asInt()}];
+        for (const Json& id : ids->items())
+            if (id.isString()) seen.insert(id.asString());
+        if (reported_.size() > 16) reported_.erase(reported_.begin());
+    }
+}
+
 Json AppAnomalyDetector::feed(const std::string& unit, const logbase::Run& run, bool finished, const Json& check) {
     const Json* devs = check.find("deviations");
     if (!devs || !devs->isArray() || devs->items().empty()) return Json();

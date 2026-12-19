@@ -432,7 +432,7 @@ void testFacts() {
     CHECK_EQ(tl[0].find("t_boot_ms")->asInt(), int64_t{12000});  // run start first; untimed entries last
     CHECK(tl.back().find("t_boot_ms")->isNull());
     CHECK(f.find("probes")->find("network") != nullptr);
-    const Json c = compactEvidence(o);
+    const Json c = compactEvidence(event(), o);
     CHECK_EQ(c.items().size(), size_t{3});
     CHECK(c.dump().find("untrusted_log_deviations") != std::string::npos);
 }
@@ -485,6 +485,14 @@ void testAppLogAndDetector() {
     CHECK_EQ(*ev.findString("type"), std::string("app_anomaly"));
     CHECK_EQ(ev.find("data")->find("run_pid")->asInt(), int64_t{200});
     CHECK(det.feed("edgeagent-simapp.service", runs.back(), true, check).isNull());  // same deviations: once
+    // agentd restarted in the same boot: a detector loaded with the saved state does not raise them again.
+    const Json saved = parseJson(det.state().dump()).value;
+    AppAnomalyDetector restarted;
+    restarted.load(saved);
+    CHECK(restarted.feed("edgeagent-simapp.service", runs.back(), true, check).isNull());
+    AppAnomalyDetector fresh;
+    fresh.load(Json::object().set("runs", arr({Json::string("garbage")})));  // ignored
+    CHECK(!fresh.feed("edgeagent-simapp.service", runs.back(), true, check).isNull());
     CHECK(det.feed("x.service", runs[0], true, logbase::check(learned.baseline, runs[0])).isNull());  // normal run
 }
 
@@ -841,12 +849,18 @@ void testSideOrigin() {
     auto proc = [](int pid, const char* comm, double cpu) {
         return Json::object().set("pid", Json::integer(pid)).set("comm", Json::string(comm)).set("cpu_pct_core", Json::number(cpu, 1));
     };
-    const Json obs = arr({ob("t-ev1", "get_app_log_deviation", Json::object().set("unit", Json::string("edgeagent-simapp.service")).set("run_pid", Json::integer(42))),
+    const Json obs = arr({ob("t-ev1", "get_app_log_deviation", Json::object().set("unit", Json::string("edgeagent-simapp.service")).set("run_pid", Json::integer(42))
+                                                                  .set("run_start_boot_ms", Json::integer(300000))),
                           ob("t-ev2", "get_process_stats", Json::object().set("processes", arr({proc(500, "sh", 98.0), proc(42, "edgeagent-simap", 60.0)}))),
                           ob("t-ev3", "get_process_stats", Json::object().set("processes", arr({proc(42, "edgeagent-simap", 99.0), proc(7, "llama-server", 90.0)}))),
                           ob("t-ev4", "get_service_status", Json::object().set("service_id", Json::string("edgeagent-simapp.service")).set("active_state", Json::string("active"))
                                                               .set("drop_ins", arr({Json::string("/run/systemd/system/x.d/limit.conf")}))),
-                          ob("t-ev5", "get_service_dependencies", Json::object().set("dependencies", arr({Json::object().set("unit", Json::string("cam.service")).set("relation", Json::string("after")).set("active_state", Json::string("inactive"))})))});
+                          ob("t-ev5", "get_service_dependencies", Json::object().set("dependencies", arr({Json::object().set("unit", Json::string("cam.service")).set("relation", Json::string("after")).set("active_state", Json::string("inactive"))}))),
+                          // connection findings: one from an earlier run (at 100 s), one from this run (from 300 s)
+                          ob("t-ev6", "get_connection_timeline", Json::object().set("time_base", Json::string("boot"))
+                                                                     .set("findings", arr({Json::object().set("kind", Json::string("peer_reset")).set("peer", Json::string("10.0.0.9:41000")).set("at_s", Json::number(100.0, 3))}))),
+                          ob("t-ev7", "get_connection_timeline", Json::object().set("time_base", Json::string("boot"))
+                                                                     .set("findings", arr({Json::object().set("kind", Json::string("connection_refused")).set("peer", Json::string("10.0.0.9")).set("last_s", Json::number(305.0, 3))})))});
     Json side = Json::array();
     for (const auto& x : sidesFor("app_degraded")) side.push(Json::string(x));
     const Json cands = arr({Json::object().set("category", Json::string("app_degraded")).set("sides", side).set("evidence_ids", arr({Json::string("t-ev1")}))});
@@ -869,13 +883,15 @@ void testSideOrigin() {
     CHECK_EQ(sideOf(reply("local_system", {"t-ev1", "t-ev4"})), std::string("local_system"));  // a drop-in
     CHECK_EQ(sideOf(reply("local_system", {"t-ev1", "t-ev5"})), std::string("local_system"));  // a unit it starts after, inactive
     CHECK_EQ(sideOf(reply("peer", {"t-ev1", "t-ev2"})), std::string("unknown"));  // no connection evidence
+    CHECK_EQ(sideOf(reply("peer", {"t-ev1", "t-ev6"})), std::string("unknown"));  // only an earlier run's finding
+    CHECK_EQ(sideOf(reply("peer", {"t-ev1", "t-ev7"})), std::string("peer"));     // a finding from this run
     CHECK_EQ(sideOf(reply("local_app", {"t-ev1"})), std::string("local_app"));
     const auto c = checkAssessment(reply("environment", {"t-ev1"}), cands, obs);
     bool lowered = false;
     for (const Json& x : c.checks.items()) lowered = lowered || (*x.findString("check") == "side_origin" && *x.findString("result") == "lowered");
     CHECK(lowered);
     // The model sees the limits, drop-ins and dependencies.
-    const std::string ev = compactEvidence(obs).dump();
+    const std::string ev = compactEvidence(Json::object(), obs).dump();
     CHECK(ev.find("limit.conf") != std::string::npos);
     CHECK(ev.find("\"relation\":\"after\"") != std::string::npos);
 }
@@ -897,7 +913,7 @@ void testConnectionFindingsSummary() {
         fs.push(Json::object().set("kind", Json::string("local_reset"))
                     .set("peer", Json::string("192.168.0.177:" + std::to_string(43000 + i))).set("at_s", Json::number(400.0 + i, 3)));
     Json d = Json::object().set("findings", fs).set("connections_total", Json::integer(180));
-    const Json c = compactEvidence(arr({obs("t1", "get_connection_timeline", d)}));
+    const Json c = compactEvidence(Json::object(), arr({obs("t1", "get_connection_timeline", d)}));
     const Json& e = c.items()[0];
     CHECK_EQ(e.find("findings_total")->asInt(), int64_t{175});
     const auto& shown = e.find("findings")->items();
@@ -913,6 +929,36 @@ void testConnectionFindingsSummary() {
     CHECK_EQ(shown[5].find("count")->asInt(), int64_t{5});
     CHECK(e.dump().size() < 1500);
 }
+
+// C2 (2026-12-20): the capture covers the whole boot, so a timeline also holds earlier faults'
+// connections. The rule skipped findings from before the investigated run; the model saw them
+// all. Now the model sees only this run's findings and how many earlier ones there were, and a
+// "peer" side needs a finding from this run.
+void testConnectionFindingsOfThisRunOnly() {
+    Json fs = Json::array();
+    for (int i = 0; i < 50; ++i)  // an earlier fault: 50 peer resets before the run started at 300 s
+        fs.push(Json::object().set("kind", Json::string("peer_reset")).set("peer", Json::string("10.0.0.9:" + std::to_string(41000 + i)))
+                    .set("at_s", Json::number(100.0 + i, 3)));
+    fs.push(Json::object().set("kind", Json::string("stale_connection_reset")).set("peer", Json::string("10.0.0.9"))
+                .set("reset_s", Json::number(120.0, 3)));
+    fs.push(Json::object().set("kind", Json::string("connection_refused")).set("peer", Json::string("10.0.0.9"))
+                .set("count", Json::integer(3)).set("first_s", Json::number(301.0, 3)).set("last_s", Json::number(305.0, 3)));
+    Json d = Json::object().set("time_base", Json::string("boot")).set("findings", fs).set("connections_total", Json::integer(60));
+    Json ev = Json::object().set("type", Json::string("app_anomaly"))
+                  .set("data", Json::object().set("run_start_boot_ms", Json::integer(300000)));
+    const Json o = arr({obs("t1", "get_connection_timeline", d)});
+    const Json c = compactEvidence(ev, o);
+    const Json& e = c.items()[0];
+    CHECK_EQ(e.find("findings_total")->asInt(), int64_t{1});
+    CHECK_EQ(e.find("findings_before_run")->asInt(), int64_t{51});
+    CHECK_EQ(e.find("findings")->items().size(), size_t{1});
+    CHECK_EQ(*e.find("findings")->items()[0].findString("kind"), std::string("connection_refused"));
+    // Without a run start (not an app_anomaly), nothing is left out.
+    const Json c2 = compactEvidence(Json::object(), o);
+    const Json& all = c2.items()[0];
+    CHECK_EQ(all.find("findings_total")->asInt(), int64_t{52});
+    CHECK(all.find("findings_before_run") == nullptr);
+}
 }  // namespace
 
 int main() {
@@ -927,6 +973,7 @@ int main() {
     testAppLogAndDetector();
     testAppLogIncremental();
     testConnectionFindingsSummary();
+    testConnectionFindingsOfThisRunOnly();
     testConnections();
     testRunnerPeer();
     testOpenCatalog();

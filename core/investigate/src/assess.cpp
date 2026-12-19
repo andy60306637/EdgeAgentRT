@@ -227,6 +227,7 @@ bool beforeRun(const Json& timelineData, const Json& finding, int64_t runStartMs
     if (runStartMs < 0 || sval(timelineData, "time_base") != "boot") return false;
     const Json* t = finding.find("reset_s");
     if (!t) t = finding.find("last_s");
+    if (!t) t = finding.find("at_s");
     return t && t->isNumber() && static_cast<int64_t>(t->asDouble() * 1000) < runStartMs;
 }
 
@@ -582,15 +583,17 @@ Json summarizeConnectionFindings(const Json& findings) {
 // The evidence that shows a cause starting on `side`, outside the application: for local_system an
 // abnormal probe, a unit with a drop-in or killed by its memory limit, another unit or a dependency
 // not active, a busy process that is not the application or this agent, low system memory; for
-// environment an abnormal network or time probe; for peer a connection finding about a peer.
+// environment an abnormal network or time probe; for peer a connection finding about a peer, from
+// the investigated run (one from before it is about another run).
 static std::set<std::string> originEvidence(const Json& observations, const std::string& side) {
     std::set<std::string> ids;
     // The application: its unit and the pid of the investigated run, from its log evidence.
     std::string appUnit;
-    int64_t appPid = -1;
+    int64_t appPid = -1, runStart = -1;
     for (const Json* o : obsOf(observations, "get_app_log_deviation")) {
         if (appUnit.empty()) appUnit = sval(dataOf(*o), "unit");
         if (appPid < 0 && dataOf(*o).find("run_pid")) appPid = ival(dataOf(*o), "run_pid");
+        if (runStart < 0 && dataOf(*o).find("run_start_boot_ms")) runStart = ival(dataOf(*o), "run_start_boot_ms");
     }
     const std::string suffix = ".service";
     std::string appComm = appUnit.size() > suffix.size() && appUnit.compare(appUnit.size() - suffix.size(), suffix.size(), suffix) == 0
@@ -639,7 +642,7 @@ static std::set<std::string> originEvidence(const Json& observations, const std:
             if (t == "get_connection_timeline") {
                 const Json* fs = d.find("findings");
                 for (const Json& f : fs && fs->isArray() ? fs->items() : std::vector<Json>{})
-                    yes = yes || !sval(f, "peer").empty();
+                    yes = yes || (!sval(f, "peer").empty() && !beforeRun(d, f, runStart));  // not an earlier run's
             }
         }
         if (yes) ids.insert(idOf(o));
@@ -932,8 +935,9 @@ Json rdFacts(const Json& event, const Json& observations) {
     return facts;
 }
 
-Json compactEvidence(const Json& observations) {
+Json compactEvidence(const Json& event, const Json& observations) {
     Json out = Json::array();
+    const int64_t runStart = runStartBootMs(event, observations);
     for (const Json& o : observations.items()) {
         Json c = Json::object();
         c.set("evidence_id", str(idOf(o))).set("tool", str(toolOf(o)));
@@ -985,10 +989,20 @@ Json compactEvidence(const Json& observations) {
             }
         } else if (t == "get_connection_timeline") {
             if (const Json* f = d.find("findings"); f && f->isArray()) {
-                const size_t total = f->items().size();
-                Json shown = summarizeConnectionFindings(*f);
-                c.set("findings_total", Json::integer(static_cast<int64_t>(total)));
-                c.set("findings", std::move(shown));
+                // Only this run's findings: the capture covers the whole boot, so in C2 nearly every
+                // finding came from an earlier fault. The rule already skipped those; the model now
+                // gets only their count.
+                Json current = Json::array();
+                int64_t earlier = 0;
+                for (const Json& x : f->items()) {
+                    if (beforeRun(d, x, runStart))
+                        ++earlier;
+                    else
+                        current.push(x);
+                }
+                c.set("findings_total", Json::integer(static_cast<int64_t>(current.items().size())));
+                if (earlier > 0) c.set("findings_before_run", Json::integer(earlier));
+                c.set("findings", summarizeConnectionFindings(current));
             }
             c.set("connections_total", Json::integer(ival(d, "connections_total")));
         } else if (t == "get_service_status") {

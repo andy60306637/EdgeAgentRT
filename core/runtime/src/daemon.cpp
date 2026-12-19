@@ -13,6 +13,7 @@
 #include <fstream>
 #include <sstream>
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <set>
@@ -198,6 +199,38 @@ void appsThread(Shared& s) {
     };
     std::vector<App> apps;
     for (auto& a : inv->apps) apps.push_back(App{&a, {}, {}, -1, "starting", {}, 0, 0, {}});
+    // What the detectors reported survives a restart within the same boot (2026-12-20: each restart
+    // re-checked the running app from its start and raised the same app_anomaly again). A file of
+    // another boot is ignored: pids and boot times are only meaningful within one boot.
+    const std::string statePath = s.config.reportDir.empty() ? std::string() : s.config.reportDir + "/app-monitor-state.json";
+    const std::string boot = netcap::currentBootPrefix(s.config.agent.procRoot);
+    if (!statePath.empty() && !boot.empty()) {
+        std::ifstream in(statePath);
+        std::stringstream text;
+        text << in.rdbuf();
+        const JsonParseResult p = in ? parseJson(text.str()) : JsonParseResult{};
+        const std::string* fileBoot = p.ok ? p.value.findString("boot") : nullptr;
+        if (fileBoot && *fileBoot == boot)
+            if (const Json* st = p.value.find("apps"))
+                for (auto& a : apps)
+                    if (const Json* one = st->find(a.app->config.unit)) a.detector.load(*one);
+    }
+    bool stateWriteFailed = false;
+    auto saveState = [&] {
+        if (statePath.empty() || boot.empty()) return;
+        Json st = Json::object();
+        for (const auto& a : apps) st.set(a.app->config.unit, a.detector.state());
+        const std::string tmp = statePath + ".tmp";
+        bool ok = false;
+        {
+            std::ofstream out(tmp, std::ios::trunc);
+            out << Json::object().set("version", Json::integer(1)).set("boot", Json::string(boot)).set("apps", std::move(st)).dump() << "\n";
+            ok = static_cast<bool>(out);
+        }
+        ok = ok && std::rename(tmp.c_str(), statePath.c_str()) == 0;
+        if (!ok && !stateWriteFailed) s.trace("app_state_write_failed", Json::object().set("path", Json::string(statePath)).set("error", Json::string(std::strerror(errno))));
+        stateWriteFailed = !ok;
+    };
     constexpr int64_t kStepMs = 10000;  // journal read, systemctl, hashing: each bounded by this
     int64_t maxPoll = 1000;
     for (const auto& a : apps) maxPoll = std::max<int64_t>(maxPoll, a.app->config.pollS * 1000);
@@ -274,6 +307,7 @@ void appsThread(Shared& s) {
                     if (!ev.isNull()) events.push_back(std::move(ev));
                 }
             });
+            if (!events.empty()) saveState();  // before submitting: a restart right after must not raise them again
             for (auto& ev : events) {
                 ++s.appEvents;
                 s.submit(std::move(ev), "app_monitor");

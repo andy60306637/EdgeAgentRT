@@ -273,7 +273,7 @@ bool loadSampleClock(const std::string& path, SampleClock& out) {
     return mono && real && page && out.page_size > 0;
 }
 
-ProcfsReader::ProcfsReader(std::string procRoot) : root_(std::move(procRoot)) {}
+ProcfsReader::ProcfsReader(std::string procRoot, bool processes) : root_(std::move(procRoot)), processes_(processes) {}
 
 Sample ProcfsReader::read(const SampleClock& clock) const {
     Sample s;
@@ -285,6 +285,7 @@ Sample ProcfsReader::read(const SampleClock& clock) const {
     s.pressure_cpu = readParsed<Pressure>(root_ + "/pressure/cpu", parsePressure);
     s.pressure_memory = readParsed<Pressure>(root_ + "/pressure/memory", parsePressure);
     s.pressure_io = readParsed<Pressure>(root_ + "/pressure/io", parsePressure);
+    if (!processes_) return s;  // processes stays kUnsupported
 
     DIR* dir = ::opendir(root_.c_str());
     if (dir == nullptr) {

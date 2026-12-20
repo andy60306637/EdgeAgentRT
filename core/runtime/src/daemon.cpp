@@ -99,7 +99,9 @@ void monitorThread(Shared& s) {
     // Beat before the first read: a procfs read that never returns must show up as a
     // stalled monitor, not as a thread health has never heard of.
     s.health.beat("monitor", "sampling", budget, monotonicMs());
-    ProcfsReader reader(c.agent.procRoot);
+    // Only the system-wide counters: the per-process stat files were most of agentd's idle
+    // CPU here (2026-12-20: about 0.7 % of a core, mostly system time, for data never used).
+    ProcfsReader reader(c.agent.procRoot, /*processes=*/false);
     Sample prev = reader.read(systemClock());
     int64_t next = monotonicMs() + c.sampleIntervalMs;
     for (;;) {

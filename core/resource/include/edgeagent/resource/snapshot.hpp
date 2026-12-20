@@ -60,11 +60,15 @@ struct Sample {
 
 class ProcfsReader {
 public:
-    explicit ProcfsReader(std::string procRoot = "/proc");
+    // processes = false leaves out the per-process stat files (one read per process, a few
+    // hundred per sample; `processes` is then kUnsupported), for a caller that uses only the
+    // system-wide counters: agentd's CPU and memory monitor, which samples every second.
+    explicit ProcfsReader(std::string procRoot = "/proc", bool processes = true);
     Sample read(const SampleClock& clock) const;
 
 private:
     std::string root_;
+    bool processes_ = true;
 };
 
 struct CpuUsage {

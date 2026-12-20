@@ -65,10 +65,30 @@ static void missingRoot() {
     CHECK(snap.memory.status == Status::kUnsupported);
 }
 
+// The monitor's reader: system-wide counters only, no per-process reads.
+static void withoutProcesses() {
+    const std::string dir = std::string(EDGEAGENT_FIXTURE_DIR) + "/procfs/basic";
+    SampleClock cb, ca;
+    loadSampleClock(dir + "/before/sample.meta", cb);
+    loadSampleClock(dir + "/after/sample.meta", ca);
+    const Sample before = ProcfsReader(dir + "/before", false).read(cb);
+    const Sample after = ProcfsReader(dir + "/after", false).read(ca);
+    CHECK(after.processes.status == Status::kUnsupported);
+    CHECK(after.processes.value.empty());
+    const SystemSnapshot s = computeSnapshot(before, after);
+    const SystemSnapshot full = computeSnapshot(ProcfsReader(dir + "/before").read(cb), ProcfsReader(dir + "/after").read(ca));
+    CHECK(s.cpu.ok());
+    CHECK_NEAR(s.cpu.value.busy_pct, full.cpu.value.busy_pct, 1e-9);
+    CHECK(s.memory.ok());
+    CHECK_EQ(*s.memory.value.available_kb, *full.memory.value.available_kb);
+    CHECK(s.processes.status == Status::kUnsupported);
+}
+
 int main() {
     golden("basic");
     golden("degraded");
     basicSemantics();
     missingRoot();
+    withoutProcesses();
     return edgeagent::test::finish();
 }

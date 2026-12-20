@@ -1,5 +1,7 @@
-# Development overlay: builds agentd from this working tree (externalsrc),
-# adds debug tools and debug-tweaks. Never use for security tests or the demo.
+# Development overlay: builds agentd from this working tree (externalsrc) and
+# adds debug tools. Never use for security tests or the demo. Root login is the
+# same as in the release image (its first login sets the password), so there is
+# no debug-tweaks: that would leave root without a password.
 header:
   version: 11
   includes:
@@ -9,5 +11,5 @@ local_conf_header:
   edgeagentrt-dev: |
     INHERIT += "externalsrc"
     EXTERNALSRC:pn-edgeagentrt = "${EDGEAGENTRT_LAYERDIR}/../.."
-    EXTRA_IMAGE_FEATURES += "debug-tweaks"
+    EXTRA_IMAGE_FEATURES += "post-install-logging"
     CORE_IMAGE_EXTRA_INSTALL += "packagegroup-edgeagentrt-devtools"

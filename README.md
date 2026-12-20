@@ -95,8 +95,8 @@ Threat model: [docs/security/threat-model.md](docs/security/threat-model.md). De
   backported in `meta-edgeagentrt`
   ([write-up](docs/experiments/2026-12-10-host1x-fence-leak-fix.md)). An image without it needs a reboot
   before long runs.
-- **The dev image is not hardened.** It has no root password and includes tcpdump. Release hardening is
-  listed in [docs/security/pre-release-review.md](docs/security/pre-release-review.md).
+- **The dev image is not hardened.** It includes tcpdump, tc and debug tools. In both images, root's
+  first login sets its password ([yocto/README.md](yocto/README.md)); do it right after flashing.
 - **Scope of the evaluation.** One board, one reference application, and small held-out sets (10–50
   cases per experiment). The numbers describe this setup, not agents in general.
 

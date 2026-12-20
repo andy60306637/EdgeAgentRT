@@ -59,8 +59,12 @@ anything on its own.
 
 - **Root compromise of the device by other means.** An attacker with root can do anything. The runtime
   does not defend against it.
-- **The dev image.** It has no root password, includes tcpdump, and runs an ssh server and package
-  management. Release hardening is listed in `pre-release-review.md` and must be done before any deployment.
+- **The dev image.** It includes tcpdump and runs an ssh server and package management. Release
+  hardening must be done before any deployment.
+- **Root's first login (both images).** Root ships with an empty, expired password, and the first login
+  must set one. Until that login, anyone who can reach the board's SSH port or console can do it and
+  choose the password. Do the first login right after flashing, on a trusted network. After it, an empty
+  password is refused (PAM `nullresetok`).
 - **Model supply chain.** The GGUF file is installed by hand. Its sha256 is recorded in the experiment
   write-ups, but the runtime does not verify it at load time (to do).
 - **The helper runs as root.** Its capability bounding set is empty and it is sandboxed (ADR-21), but a

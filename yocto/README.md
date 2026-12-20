@@ -7,7 +7,7 @@ Rationale: [ADR-20](../docs/adr/ADR-20-yocto-headless-platform.md).
 | Path | Content |
 | --- | --- |
 | `kas/edgeagentrt.yml` | base/release config, pinned layer revisions |
-| `kas/dev.yml` | dev overlay: externalsrc from this tree, debug tools, debug-tweaks |
+| `kas/dev.yml` | dev overlay: externalsrc from this tree, debug tools, post-install logging |
 | `meta-edgeagentrt/conf/distro/edgeagentrt-headless.conf` | headless systemd distro |
 | `meta-edgeagentrt/recipes-core/images/edgeagentrt-image.bb` | the image |
 | `meta-edgeagentrt/recipes-ai/llama-cpp` | llama.cpp with CUDA sm_87 (pinned tag) |
@@ -29,6 +29,14 @@ is kept outside the repo on purpose, see `kas-build.sh`; override with `YOCTO_BU
 recovery mode, run `./initrd-flash` (NVMe rootfs), as with any meta-tegra image.
 On a desktop host, close file-manager windows: the board's partitions get
 auto-mounted during flashing; the bundled meta-tegra patch unmounts them.
+
+First login: both images ship root with an empty password that is already
+expired. The first login, on the serial console or over SSH (`ssh root@<board>`,
+press Enter at the password prompt), must set a password; over SSH the session
+then closes, and you log in again with it. Until then, anyone who can reach the
+board can do this first login, so do it right after flashing. Afterwards an
+empty password is refused (PAM `nullresetok`). For key login, run
+`ssh-copy-id root@<board>` once.
 
 Camera: `kas/edgeagentrt.yml` sets the IMX219 CAM1 (CSI-C) overlay in `extlinux.conf`
 (`UBOOT_EXTLINUX_FDTOVERLAYS`, with `UBOOT_EXTLINUX_FDT` = the Super DTB from

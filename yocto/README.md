@@ -31,12 +31,15 @@ On a desktop host, close file-manager windows: the board's partitions get
 auto-mounted during flashing; the bundled meta-tegra patch unmounts them.
 
 First login: both images ship root with an empty password that is already
-expired. The first login, on the serial console or over SSH (`ssh root@<board>`,
-press Enter at the password prompt), must set a password; over SSH the session
-then closes, and you log in again with it. Until then, anyone who can reach the
-board can do this first login, so do it right after flashing. Afterwards an
-empty password is refused (PAM `nullresetok`). For key login, run
-`ssh-copy-id root@<board>` once.
+expired. The first login, on the serial console or with an interactive
+`ssh root@<board>`, must set a password. SSH does not ask for the current
+password: it goes straight to `New password:`. Afterwards the session either
+continues or closes; if it closes, log in again with the new password. Until
+then, anyone who can reach the board can do this first login, so do it right
+after flashing. Afterwards an empty password is refused (PAM `nullresetok`).
+Commands that have no terminal, such as `ssh-copy-id` or `ssh root@<board> cmd`,
+fail with "Password change required but no TTY available" until the first login
+is done. Run `ssh-copy-id root@<board>` after it.
 
 Camera: `kas/edgeagentrt.yml` sets the IMX219 CAM1 (CSI-C) overlay in `extlinux.conf`
 (`UBOOT_EXTLINUX_FDTOVERLAYS`, with `UBOOT_EXTLINUX_FDT` = the Super DTB from

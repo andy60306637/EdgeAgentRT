@@ -1,0 +1,22 @@
+{
+ "version": 1,
+ "note": "P0 smoke after reflash: 60 s, 2 events (harness check, not data)",
+ "traces": {
+  "smoke": {
+   "duration_s": 60,
+   "description": "2 events",
+   "events": [
+    {
+     "at_s": 5,
+     "resource": "edgeagent-demo-worker.service",
+     "symptom": "health probe failed 3 of the last 10 checks"
+    },
+    {
+     "at_s": 30,
+     "resource": "edgeagent-demo-backend.service",
+     "symptom": "request latency p95 above 2 s for 1 min"
+    }
+   ]
+  }
+ }
+}

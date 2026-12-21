@@ -10,6 +10,7 @@ add_library(edgeagent_core
     src/json.cpp
     resource/src/procfs.cpp
     resource/src/snapshot.cpp
+    resource/src/usual_rss.cpp
     event/src/event_queue.cpp
     ipc/src/frame.cpp
     ipc/src/cancel.cpp

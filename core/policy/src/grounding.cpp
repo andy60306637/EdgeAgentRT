@@ -135,6 +135,8 @@ struct Proc {
     std::string comm;
     double cpu = 0;
     double rssKb = 0;
+    double aboveKb = 0;     // rssAboveUsualKb: the RSS when the evidence has no usual size
+    std::string usualText;  // usualRssText
 };
 
 // Process list of one observation: get_process_stats -> data.processes,
@@ -152,6 +154,8 @@ std::vector<Proc> processesOf(const Json& obs) {
         if (const std::string* c = p.findString("comm")) x.comm = *c;
         if (const Json* v = p.find("cpu_pct_core")) x.cpu = v->isNumber() ? v->asDouble() : 0;
         if (const Json* v = p.find("rss_kb")) x.rssKb = v->isNumber() ? v->asDouble() : 0;
+        x.aboveKb = rssAboveUsualKb(p);
+        x.usualText = usualRssText(p);
         out.push_back(std::move(x));
     }
     return out;
@@ -164,9 +168,11 @@ void addCheck(GroundingResult& r, const char* check, const char* result, const s
     if (std::string(result) != "pass" && r.summary.empty()) r.summary = detail;
 }
 
-// The "why" of the process candidates; pickCandidate tells the two kinds apart by it.
+// The "why" of the process candidates; pickCandidate tells the kinds apart by it. A memory holder
+// is kHolderWhy when the evidence has no usual sizes (as before §12.1 H), else kAboveUsualWhy.
 const std::string kBusyWhy = "process at ";
 const std::string kHolderWhy = "largest memory holder outside the agent, ";
+const std::string kAboveUsualWhy = "most memory above its usual outside the agent, ";
 
 const std::vector<std::string>& allowListedUnits() { return tools::allowListedServices(); }
 
@@ -302,22 +308,26 @@ GroundingResult groundHypothesis(const Json& event, const Json& hypothesis, cons
             }
         }
         if (aboutMem && sortedByRss) {
+            // §12.1 H: by memory above the usual size (the RSS when the evidence has none)
             const Proc& top = *std::max_element(procs.begin(), procs.end(),
-                                                [](const Proc& a, const Proc& b) { return a.rssKb < b.rssKb; });
+                                                [](const Proc& a, const Proc& b) { return a.aboveKb < b.aboveKb; });
             if (named.empty()) {
                 addCheck(r, "names_memory_culprit", "unspecific",
-                         "the evidence shows '" + top.comm + "' with the largest RSS (" + fmt1(top.rssKb / 1024.0) +
-                             " MiB), but the cause names no process from the evidence");
+                         "the evidence shows '" + top.comm + "' with the " +
+                             (top.usualText.empty() ? "largest RSS" : "most memory above its usual size") + " (" +
+                             fmt1(top.rssKb / 1024.0) + " MiB" + top.usualText +
+                             "), but the cause names no process from the evidence");
             } else {
                 for (const Proc* p : named) {
                     double best = 0;
                     for (const auto& q : procs) {
-                        if (q.comm == p->comm) best = std::max(best, q.rssKb);
+                        if (q.comm == p->comm) best = std::max(best, q.aboveKb);
                     }
-                    const bool ok = top.rssKb <= 0 || best >= kMinorRssShare * top.rssKb;
+                    const bool ok = top.aboveKb <= 0 || best >= kMinorRssShare * top.aboveKb;
+                    const std::string what = top.usualText.empty() ? " MiB RSS" : " MiB above its usual size";
                     addCheck(r, "named_process_rss", ok ? "pass" : "fail",
-                             "'" + p->comm + "' has " + fmt1(best / 1024.0) + " MiB RSS in the evidence" +
-                                 (ok ? "" : ", while '" + top.comm + "' has " + fmt1(top.rssKb / 1024.0) + " MiB"));
+                             "'" + p->comm + "' has " + fmt1(best / 1024.0) + what + " in the evidence" +
+                                 (ok ? "" : ", while '" + top.comm + "' has " + fmt1(top.aboveKb / 1024.0) + what));
                 }
             }
         }
@@ -549,9 +559,11 @@ GroundingResult groundHypothesis(const Json& event, const Json& hypothesis, cons
                 addCheck(r, "culprit_not_agent", "fail",
                          "'" + id + "' is the agent's own process, not the fault being diagnosed");
             } else {
-                // Support: dominant on CPU in a CPU sample, or the largest non-agent RSS of an RSS ranking.
+                // Support: dominant on CPU in a CPU sample, or the non-agent process holding the most
+                // memory above its usual size in an RSS ranking (§12.1 H; the largest RSS without one).
                 double bestCpu = 0;
                 bool largestRss = false;
+                bool usualSizes = false;  // the cited RSS ranking has usual sizes
                 for (const Json* o : evidence) {
                     const Json* d = o->find("data");
                     const std::string* sortBy = d ? d->findString("sort_by") : nullptr;
@@ -560,9 +572,14 @@ GroundingResult groundHypothesis(const Json& event, const Json& hypothesis, cons
                     if (byRss) {
                         const Proc* top = nullptr;
                         for (const Proc& p : ps) {
-                            if (!isAgentProcess(p.comm) && (!top || p.rssKb > top->rssKb)) top = &p;
+                            if (!isAgentProcess(p.comm) && (!top || p.aboveKb > top->aboveKb)) top = &p;
                         }
-                        largestRss = largestRss || (top && top->comm == id) || (isAgentProcess(id) && !otherPresent);
+                        // Not when every process is within its usual size (nothing above it).
+                        const bool mine = top && top->comm == id && top->aboveKb > 0;
+                        largestRss = largestRss || mine || (isAgentProcess(id) && !otherPresent);
+                        usualSizes = usualSizes || std::any_of(ps.begin(), ps.end(), [](const Proc& p) {
+                                         return !p.usualText.empty();
+                                     });
                     } else {
                         for (const Proc& p : ps) {
                             if (p.comm == id) bestCpu = std::max(bestCpu, p.cpu);
@@ -571,10 +588,15 @@ GroundingResult groundHypothesis(const Json& event, const Json& hypothesis, cons
                 }
                 const bool ok = bestCpu >= kDominantCpuPct || largestRss;
                 addCheck(r, "culprit_supported", ok ? "pass" : "fail",
-                         ok ? "'" + id + "' is " + (largestRss ? "the largest memory holder" : "busy (" + fmt1(bestCpu) + "% of one CPU)") +
+                         ok ? "'" + id + "' is " +
+                                  (largestRss ? (usualSizes ? "the process holding the most memory above its usual size"
+                                                            : "the largest memory holder")
+                                              : "busy (" + fmt1(bestCpu) + "% of one CPU)") +
                                   " in the cited evidence"
-                            : "'" + id + "' is neither busy (it is at " + fmt1(bestCpu) +
-                                  "% of one CPU) nor the largest memory holder outside the agent in the cited evidence");
+                            : "'" + id + "' is neither busy (it is at " + fmt1(bestCpu) + "% of one CPU) nor " +
+                                  (usualSizes ? "the process holding the most memory above its usual size"
+                                              : "the largest memory holder") +
+                                  " outside the agent in the cited evidence");
             }
         } else if (kind == "service") {
             auto it = citedUnits.find(id);
@@ -624,6 +646,25 @@ GroundingResult groundHypothesis(const Json& event, const Json& hypothesis, cons
     return r;
 }
 
+double rssAboveUsualKb(const Json& process) {
+    const Json* rss = process.find("rss_kb");
+    const double kb = rss && rss->isNumber() ? rss->asDouble() : 0.0;
+    const Json* usual = process.find("usual_rss_kb");
+    const double u = usual && usual->isNumber() ? usual->asDouble() : 0.0;
+    return std::max(0.0, kb - u);
+}
+
+std::string usualRssText(const Json& process) {
+    const Json* usual = process.find("usual_rss_kb");
+    if (!usual) return "";
+    if (!usual->isNumber()) return ", not running when the usual sizes were learned";
+    const Json* rss = process.find("rss_kb");
+    const double kb = rss && rss->isNumber() ? rss->asDouble() : 0.0;
+    const double u = usual->asDouble();
+    return kb > u ? ", " + fmt1((kb - u) / 1024.0) + " MiB above its usual " + fmt1(u / 1024.0) + " MiB"
+                  : ", within its usual " + fmt1(u / 1024.0) + " MiB";
+}
+
 Json culpritCandidates(const Json& event, const Json& observations) {
     (void)event;
     std::vector<const Json*> all;
@@ -636,7 +677,7 @@ Json culpritCandidates(const Json& event, const Json& observations) {
         if (st.first == "failed" || st.first == "inactive") add("service", unit, "service " + st.first + "/" + st.second);
     }
     std::map<std::string, double> busy;  // comm -> highest CPU in a CPU sample
-    std::map<std::string, double> holders;  // comm -> RSS (MiB) as the largest outside the agent
+    std::map<std::string, std::pair<double, std::string>> holders;  // comm -> (MiB above usual, why)
     for (const Json* o : all) {
         const Json* d = o->find("data");
         const std::string* sortBy = d ? d->findString("sort_by") : nullptr;
@@ -646,9 +687,16 @@ Json culpritCandidates(const Json& event, const Json& observations) {
         if (sortBy && *sortBy == "rss") {
             const Proc* top = nullptr;
             for (const Proc& p : ps) {
-                if (!isAgentProcess(p.comm) && (!top || p.rssKb > top->rssKb)) top = &p;
+                if (!isAgentProcess(p.comm) && (!top || p.aboveKb > top->aboveKb)) top = &p;
             }
-            if (top && top->rssKb / 1024.0 >= kMemHolderMib) holders[top->comm] = std::max(holders[top->comm], top->rssKb / 1024.0);
+            if (top && top->aboveKb / 1024.0 >= kMemHolderMib) {
+                auto& h = holders[top->comm];
+                if (top->aboveKb / 1024.0 > h.first) {
+                    h.first = top->aboveKb / 1024.0;
+                    h.second = (top->usualText.empty() ? kHolderWhy : kAboveUsualWhy) + fmt1(top->rssKb / 1024.0) +
+                               " MiB RSS" + top->usualText;
+                }
+            }
         } else {
             for (const Proc& p : ps) {
                 if (!isAgentProcess(p.comm) && p.cpu >= kDominantCpuPct) busy[p.comm] = std::max(busy[p.comm], p.cpu);
@@ -656,8 +704,8 @@ Json culpritCandidates(const Json& event, const Json& observations) {
         }
     }
     for (const auto& [comm, cpu] : busy) add("process", comm, kBusyWhy + fmt1(cpu) + "% of one CPU");
-    for (const auto& [comm, mib] : holders) {
-        if (!busy.count(comm)) add("process", comm, kHolderWhy + fmt1(mib) + " MiB RSS");
+    for (const auto& [comm, h] : holders) {
+        if (!busy.count(comm)) add("process", comm, h.second);
     }
     add("none", "", "no culprit in the evidence");
     return out;
@@ -675,7 +723,7 @@ Json pickCandidate(const Json& event, const Json& candidates) {
         const std::string* why = c.findString("why");
         if (!kind || *kind == "none") return kNone;
         if (*kind == "service") return id && *id == own ? kOwnService : kOtherService;
-        return why && why->rfind(kHolderWhy, 0) == 0 ? kHolder : kBusy;
+        return why && (why->rfind(kHolderWhy, 0) == 0 || why->rfind(kAboveUsualWhy, 0) == 0) ? kHolder : kBusy;
     };
     std::vector<Tier> order;
     if (type == "cpu_runaway") {
@@ -720,7 +768,7 @@ Json observedFacts(const Json& observations) {
             const Proc& top = procs.front();
             fact(*id, "top process by " + std::string(byRss ? "RSS" : "CPU") + ": '" + top.comm + "' (pid " +
                           std::to_string(top.pid) + ") " + fmt1(top.cpu) + "% of one CPU, " +
-                          fmt1(top.rssKb / 1024.0) + " MiB RSS");
+                          fmt1(top.rssKb / 1024.0) + " MiB RSS" + top.usualText);
         }
         if (*tool == "get_service_status") {
             const auto g = [&](const char* k) { return d->findString(k) ? *d->findString(k) : std::string("?"); };

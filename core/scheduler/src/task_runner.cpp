@@ -186,6 +186,8 @@ bool cpuDiagnosis(const Observation& o, Json& hyps) {
     return true;
 }
 
+// §12.1 H (2026-12-21): processes are compared by resident memory above their usual size
+// (policy::rssAboveUsualKb), which is their RSS when the evidence has no usual sizes (the rule before).
 bool memoryDiagnosis(const Observation& o, Json& hyps) {
     const Json* list = processList(o);
     if (!list || list->items().empty()) return false;
@@ -200,7 +202,7 @@ bool memoryDiagnosis(const Observation& o, Json& hyps) {
             }
             continue;
         }
-        if (!top) top = &p;
+        if (!top || policy::rssAboveUsualKb(p) > policy::rssAboveUsualKb(*top)) top = &p;
     }
     if (!top) {
         hyps.push(hypothesis("only the agent's own processes hold significant memory" + agentNote, "low",
@@ -208,24 +210,32 @@ bool memoryDiagnosis(const Observation& o, Json& hyps) {
         return true;
     }
     const double mib = top->find("rss_kb") ? static_cast<double>(top->find("rss_kb")->asInt()) / 1024.0 : 0.0;
-    if (mib < 256.0) {
+    const double above = policy::rssAboveUsualKb(*top) / 1024.0;
+    const std::string usual = policy::usualRssText(*top);
+    if (above < 256.0) {
         // Do not blame the largest of small processes (M4-3: after the agent's model was unloaded
-        // for memory pressure, the rule named a 12 MiB script). No process name in the sentence,
-        // as in the quiet-CPU case.
-        hyps.push(hypothesis("no single process holds significant memory (the largest outside the agent holds " +
-                                 fmt1(mib) + " MiB)" + agentNote,
+        // for memory pressure, the rule named a 12 MiB script), nor one holding about its usual size
+        // (§12.1 H). No process name in the sentence, as in the quiet-CPU case.
+        hyps.push(hypothesis(usual.empty() ? "no single process holds significant memory (the largest outside the agent holds " +
+                                                 fmt1(mib) + " MiB)" + agentNote
+                                           : "no single process holds much more memory than usual (the most above its usual "
+                                             "size outside the agent is " + fmt1(above) + " MiB above)" + agentNote,
                              "low", {o.evidence_id}, {"memory growth trend"}));
         return true;
     }
-    hyps.push(hypothesis("process " + procText(*top) + " holds the most resident memory outside the agent, " +
-                             fmt1(mib) + " MiB" + agentNote,
+    hyps.push(hypothesis("process " + procText(*top) +
+                             (usual.empty() ? " holds the most resident memory outside the agent, " + fmt1(mib) + " MiB"
+                                            : " holds the most memory above its usual size outside the agent, " + fmt1(mib) +
+                                                  " MiB" + usual) +
+                             agentNote,
                          "medium", {o.evidence_id}, {"memory growth trend"},
                          culprit("process", top->findString("comm") ? *top->findString("comm") : "")));
     return true;
 }
 
 // Generic fallback for events without a rule (M3 follow-up): a non-agent process that clearly
-// dominates resident memory (>= 256 MiB and >= 2x the next non-agent process).
+// dominates resident memory (>= 256 MiB and >= 2x the next non-agent process), counted above the
+// usual sizes when the evidence has them (§12.1 H).
 bool rssDiagnosis(const Observation& o, Json& hyps) {
     const std::string* sortBy = o.result.data.findString("sort_by");
     const Json* list = processList(o);
@@ -238,11 +248,15 @@ bool rssDiagnosis(const Observation& o, Json& hyps) {
     auto mib = [](const Json* p) {
         return p->find("rss_kb") ? static_cast<double>(p->find("rss_kb")->asInt()) / 1024.0 : 0.0;
     };
-    if (others.empty() || mib(others[0]) < 256.0 || (others.size() > 1 && mib(others[0]) < 2.0 * mib(others[1]))) {
+    auto above = [](const Json* p) { return policy::rssAboveUsualKb(*p) / 1024.0; };
+    std::stable_sort(others.begin(), others.end(), [&](const Json* a, const Json* b) { return above(a) > above(b); });
+    if (others.empty() || above(others[0]) < 256.0 || (others.size() > 1 && above(others[0]) < 2.0 * above(others[1]))) {
         return false;
     }
-    hyps.push(hypothesis("process " + procText(*others[0]) + " holds " + fmt1(mib(others[0])) +
-                             " MiB, the most resident memory outside the agent by far",
+    const std::string usual = policy::usualRssText(*others[0]);
+    hyps.push(hypothesis("process " + procText(*others[0]) + " holds " + fmt1(mib(others[0])) + " MiB" + usual +
+                             (usual.empty() ? ", the most resident memory outside the agent by far"
+                                            : ", the most above its usual size outside the agent by far"),
                          "low", {o.evidence_id}, {"whether this memory use is expected"},
                          culprit("process", others[0]->findString("comm") ? *others[0]->findString("comm") : "")));
     return true;
@@ -357,15 +371,14 @@ std::string renderCause(const Json& event, const Json& h, const std::vector<Obse
         for (const Json& p : list->items()) {
             const std::string comm = p.findString("comm") ? *p.findString("comm") : "";
             const double cpu = p.find("cpu_pct_core") ? p.find("cpu_pct_core")->asDouble() : 0.0;
-            const int64_t rss = p.find("rss_kb") ? p.find("rss_kb")->asInt() : 0;
             if (comm == *id && (!mine || cpu > (mine->find("cpu_pct_core") ? mine->find("cpu_pct_core")->asDouble() : 0.0))) {
                 mine = &p;
             }
             if (!topCpu || cpu > (topCpu->find("cpu_pct_core") ? topCpu->find("cpu_pct_core")->asDouble() : 0.0)) {
                 topCpu = &p;
             }
-            if (!isAgentProcess(comm) && (!topRss || rss > (topRss->find("rss_kb") ? topRss->find("rss_kb")->asInt() : 0))) {
-                topRss = &p;
+            if (!isAgentProcess(comm) && (!topRss || policy::rssAboveUsualKb(p) > policy::rssAboveUsualKb(*topRss))) {
+                topRss = &p;  // §12.1 H: the most above its usual size (the largest RSS without usual sizes)
             }
         }
         if (!mine) continue;
@@ -375,9 +388,10 @@ std::string renderCause(const Json& event, const Json& h, const std::vector<Obse
             return "root cause: process " + procText(*mine) + " uses " + fmt1(cpu) + "% of one CPU, the highest on the system";
         }
         const std::string* sortBy = it->result.data.findString("sort_by");
-        if (mine == topRss && sortBy && *sortBy == "rss") {
-            return "root cause: process " + procText(*mine) + " holds " + fmt1(mib) +
-                   " MiB of resident memory, the most outside the agent";
+        if (mine == topRss && sortBy && *sortBy == "rss" && policy::rssAboveUsualKb(*mine) > 0) {
+            const std::string usual = policy::usualRssText(*mine);
+            return "root cause: process " + procText(*mine) + " holds " + fmt1(mib) + " MiB of resident memory" +
+                   (usual.empty() ? ", the most outside the agent" : usual + ", the most above its usual size outside the agent");
         }
         if (fallback.empty()) {
             fallback = "root cause: process " + procText(*mine) + " (" + fmt1(cpu) + "% of one CPU, " + fmt1(mib) +

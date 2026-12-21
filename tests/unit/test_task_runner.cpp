@@ -663,6 +663,36 @@ static void memoryRuleExcludesAgent() {
     CHECK(field(q.items()[0], "cause").find("python3") == std::string::npos);
 }
 
+// §12.1 H (2026-12-21): with usual sizes in the evidence, the rules weigh memory above them.
+static void memoryRulesUseUsualSizes() {
+    std::vector<scheduler::Observation> obs(1);
+    obs[0].evidence_id = "task-1-ev1";
+    obs[0].tool = "get_process_stats";
+    obs[0].result.status = "ok";
+    // A main workload at its usual size, and a process that grew by 300 MiB.
+    obs[0].result.data = parse(R"({"sort_by":"rss","usual_rss":{"learned_at":"x","names":3},"processes":[
+        {"pid":40,"comm":"visionrt","cpu_pct_core":0.0,"rss_kb":2700000,"usual_rss_kb":2662400},
+        {"pid":41,"comm":"leaker","cpu_pct_core":0.0,"rss_kb":409600,"usual_rss_kb":102400},
+        {"pid":1,"comm":"systemd","cpu_pct_core":0.0,"rss_kb":11000,"usual_rss_kb":11000}]})");
+    Json h = scheduler::ruleDiagnosis(parse(R"({"type":"memory_pressure"})"), obs);
+    CHECK_EQ(field(*h.items()[0].find("culprit"), "id"), std::string("leaker"));
+    CHECK(field(h.items()[0], "cause").find("holds the most memory above its usual size outside the agent, 400.0 MiB, "
+                                            "300.0 MiB above its usual 100.0 MiB") != std::string::npos);
+    // No event rule: the same evidence names the grower, not the largest.
+    const Json degraded = parse(R"({"type":"app_degraded","resource_id":"edgeagent-demo-worker.service"})");
+    h = scheduler::ruleDiagnosis(degraded, obs).items()[0];
+    CHECK_EQ(field(*h.find("culprit"), "id"), std::string("leaker"));
+    // Everyone at their usual size: no culprit, and no name in the sentence.
+    obs[0].result.data = parse(R"({"sort_by":"rss","processes":[
+        {"pid":40,"comm":"visionrt","cpu_pct_core":0.0,"rss_kb":2700000,"usual_rss_kb":2662400},
+        {"pid":21,"comm":"nvargus-daemon","cpu_pct_core":0.0,"rss_kb":217088,"usual_rss_kb":170000}]})");
+    Json q = scheduler::ruleDiagnosis(parse(R"({"type":"memory_pressure"})"), obs);
+    CHECK_EQ(field(*q.items()[0].find("culprit"), "kind"), std::string("none"));
+    CHECK(field(q.items()[0], "cause").find("no single process holds much more memory than usual") == 0);
+    CHECK(field(q.items()[0], "cause").find("visionrt") == std::string::npos);
+    CHECK_EQ(field(*scheduler::ruleDiagnosis(degraded, obs).items()[0].find("culprit"), "kind"), std::string("none"));
+}
+
 static void ruleReadsSnapshotTop() {
     std::vector<scheduler::Observation> obs(1);
     obs[0].evidence_id = "task-1-ev1";
@@ -724,6 +754,7 @@ int main() {
     citationCompleted();
     causeRendered();
     memoryRuleExcludesAgent();
+    memoryRulesUseUsualSizes();
     ruleReadsSnapshotTop();
     ruleDoesNotBlameQuietSystem();
     happyPath();

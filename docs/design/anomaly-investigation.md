@@ -49,7 +49,15 @@ ports = 8443                      # service ports: listening check, connection m
 storage = /var/lib/edgeagent-simapp
 camera_i2c = 9-0010               # optional: the sensor probe_video checks
 poll_s = 5
+high_only = rss_kib               # optional: logged values that deviate only above the learned range
 ```
+
+`high_only` (2026-12-21, owner's choice for plan §12.1 G): simapp's resident size dropped twice by
+5–11 MiB, each time at the moment agentd loaded its model on the 4 GB board, and fell below the range
+learned from short runs. The monitor then raised `app_anomaly` for a drop the agent itself caused,
+and loaded the model again to investigate it. A smaller resident size is not a fault of the app, so
+for the keys listed here a value (or, for a rising key, a rate) below the learned range is not a
+deviation. Values above it still are, and so are the other keys (a low `fps` is still reported).
 
 Every `poll_s` it reads the unit's journal for the current boot (`journalctl -u UNIT -b -o json`,
 fixed argv, a byte cap), splits it into runs, and checks the newest run with `logbase::check` while
@@ -83,6 +91,31 @@ service is ready, or one that never ends in a connection, is raised (`connection
 
 Capture files are readable by agentd through the `edgeagent` group; the capture service writes
 them `0640`.
+
+## Usual resident sizes (memory suspects)
+
+Plan §12.1 H (owner's choice 2026-12-21, option b). The culprit candidates, the rules and the
+recovery re-check used to call "the largest process outside the agent" a memory suspect (from
+200 MiB for the candidates, 256 MiB for the rules). After a reflash, the camera daemon grew from 152
+to 212 MiB because the camera app failed twice, and the model then blamed it in all three
+"nothing wrong" cases; a product's main workload (VisionRT holds about 2.6 GB) would always be the
+largest. The size that matters is how much a process holds **above its usual size**.
+
+```
+edgeagent-ctl baseline learn-memory [--seconds 60]
+edgeagent-ctl baseline show-memory
+```
+
+`learn-memory` runs as root while the system is known to be normal. It samples every process each
+second and keeps the highest RSS of one process of each name, in
+`/var/lib/edgeagent/baselines/usual-rss.json`. `get_process_stats` then adds to each listed process
+its `usual_rss_kb` (`null`: not running when the sizes were learned, so it counts from zero), and to
+the data `usual_rss` {`learned_at`, `names`}. Every check that used the largest RSS now uses the RSS
+above the usual size, with the same thresholds; a process at or below its usual size is never a
+memory suspect, even the largest one. Without the file, or in evidence recorded before it
+(the C1 and C2 traces), the usual size is zero and every result is what it was. Learn again after
+the software changes. Limits: processes are matched by name (two processes with one name share a
+usual size), and only the `limit` largest processes by RSS are listed.
 
 ## Baseline command
 

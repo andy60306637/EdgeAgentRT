@@ -1027,7 +1027,7 @@ Json compactEvidence(const Json& event, const Json& observations) {
                 for (const Json& x : p->items()) {
                     if (ps.items().size() >= 3) break;
                     Json y = Json::object();
-                    for (const char* k : {"pid", "comm", "cpu_pct_core", "rss_kb"})
+                    for (const char* k : {"pid", "comm", "cpu_pct_core", "rss_kb", "usual_rss_kb"})  // usual: §12.1 H
                         if (const Json* v = x.find(k)) y.set(k, *v);
                     ps.push(std::move(y));
                 }

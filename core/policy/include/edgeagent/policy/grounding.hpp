@@ -49,10 +49,20 @@ GroundingResult groundHypothesis(const Json& event, const Json& hypothesis, cons
 // Facts read directly from evidence (no model involved), for the report.
 Json observedFacts(const Json& observations);
 
+// (§12.1 H, owner's choice 2026-12-21) Resident memory above a process's usual size, in KiB:
+// get_process_stats gives usual_rss_kb when the usual sizes were learned (resource/usual_rss.hpp);
+// null means the process was not running then. Such a process counts from zero, as does every
+// process in evidence without the field (then this is its RSS: the rule before H). Never negative.
+double rssAboveUsualKb(const Json& process);
+// ", 60.0 MiB above its usual 152.0 MiB", ", within its usual 152.0 MiB", ", not running when the
+// usual sizes were learned", or "" when the evidence has no usual size.
+std::string usualRssText(const Json& process);
+
 // (E2 v4) The culprits this task's evidence could support, for the model to choose from:
 // [{kind, id, why}]. A service the evidence shows failed or inactive; a process outside the agent
-// at >= 50 % of a core in a CPU sample; the largest process outside the agent in an RSS ranking,
-// if it holds at least kMemHolderMib; and always {"none", ""}. Every entry except "none" is one
+// at >= 50 % of a core in a CPU sample; the process outside the agent holding the most memory above
+// its usual size (rssAboveUsualKb; its RSS when there is none) in an RSS ranking, if that is at
+// least kMemHolderMib; and always {"none", ""}. Every entry except "none" is one
 // that groundHypothesis can accept (it may still call it unspecific: e.g. the event's own service
 // while another unit failed). The model picks; grounding still checks the pick.
 inline constexpr double kMemHolderMib = 200.0;

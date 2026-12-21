@@ -855,7 +855,7 @@ Json check(const Json& baseline, const Run& run, const CheckOptions& o) {
             if (!range) continue;
             const double lo = range->items()[0].asDouble(), hi = range->items()[1].asDouble();
             const double tol = std::max(o.valueMargin * (hi - lo), 0.1 * std::max(std::fabs(lo), std::fabs(hi)));
-            if (v < lo - tol || v > hi + tol) {
+            if ((v < lo - tol && !o.highOnly.count(k)) || v > hi + tol) {
                 auto& e = outOfRange[{s.tmpl, k}];
                 const double worst = e.second ? e.first.first : v;
                 const bool worse = v > hi ? v > worst : v < worst;
@@ -908,7 +908,7 @@ Json check(const Json& baseline, const Run& run, const CheckOptions& o) {
                     const double rate = (v - prev->second.first) * 1000.0 / static_cast<double>(sn.tMs - prev->second.second);
                     const double lo = range->items()[0].asDouble(), hi = range->items()[1].asDouble();
                     const double tol = std::max({o.valueMargin * (hi - lo), std::max(std::fabs(lo), std::fabs(hi)), 1.0});
-                    if (rate > hi + tol || rate < lo - tol) {
+                    if (rate > hi + tol || (rate < lo - tol && !o.highOnly.count(k))) {
                         auto& f = fast[key];
                         if (!f.second || std::fabs(rate) > std::fabs(f.first.first)) f.first.first = rate;
                         if (!f.second) f.first.second = sn.tMs;

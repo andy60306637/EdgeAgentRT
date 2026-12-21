@@ -158,6 +158,39 @@ static void executorDispatch() {
     CHECK_EQ(none.run("get_service_logs", args, soon()).status, std::string("unsupported"));
 }
 
+// §12.1 H (2026-12-21): get_process_stats adds the learned usual sizes to each listed process.
+static void usualSizes() {
+    tools::ToolExecutor ex("/proc", nullptr);
+    const Json args = Json::object().set("sort_by", Json::string("rss")).set("limit", Json::integer(3));
+    const tools::ToolResult plain = ex.run("get_process_stats", args, soon());
+    CHECK_EQ(plain.status, std::string("ok"));
+    CHECK(plain.data.find("usual_rss") == nullptr);  // no file set: evidence as before
+    const std::string comm = *plain.data.find("processes")->items()[0].findString("comm");
+    const std::string path = dir + "/usual-rss.json";
+    writeFile("usual-rss.json", Json::object()
+                                    .set("format", Json::string("edgeagent-usual-rss/1"))
+                                    .set("learned_at", Json::string("2026-12-21T00:00:00Z"))
+                                    .set("usual_rss_kb", Json::object().set(comm, Json::integer(1)))
+                                    .dump());
+    ex.setUsualRssPath(path);
+    const tools::ToolResult r = ex.run("get_process_stats", args, soon());
+    CHECK_EQ(r.status, std::string("ok"));
+    CHECK(r.data.find("usual_rss") && r.data.find("usual_rss")->find("names")->asInt() == 1);
+    for (const Json& p : r.data.find("processes")->items()) {
+        const Json* u = p.find("usual_rss_kb");
+        CHECK(u != nullptr);
+        if (u) CHECK(*p.findString("comm") == comm ? (u->isInt() && u->asInt() == 1) : u->isNull());
+    }
+    // A missing file leaves the evidence as before; a malformed one says so.
+    ex.setUsualRssPath(dir + "/absent.json");
+    CHECK(ex.run("get_process_stats", args, soon()).data.find("usual_rss_error") == nullptr);
+    writeFile("usual-rss.json", R"({"format":"other","usual_rss_kb":{}})");
+    ex.setUsualRssPath(path);
+    const tools::ToolResult bad = ex.run("get_process_stats", args, soon());
+    CHECK(bad.data.find("usual_rss_error") != nullptr);
+    CHECK(bad.data.find("processes")->items()[0].find("usual_rss_kb") == nullptr);
+}
+
 int main() {
     char tmpl[] = "/tmp/edgeagent-test-svc-XXXXXX";
     CHECK(mkdtemp(tmpl) != nullptr);
@@ -169,6 +202,7 @@ int main() {
     statusLimits();
     logs();
     executorDispatch();
+    usualSizes();
     std::string cleanup = "rm -rf " + dir;
     CHECK_EQ(std::system(cleanup.c_str()), 0);
     return edgeagent::test::finish();

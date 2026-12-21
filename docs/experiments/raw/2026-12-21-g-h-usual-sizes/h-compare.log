@@ -1,0 +1,11 @@
+== old agentd f9ee2d1a12ea5477, nvargus 212728 kB
+h5-f11-10      fixed BAD culprit process:nvargus-daemon src=model 10096 ms | root cause: process 'nvargus-daemon' (pid 762) holds 207.7 MiB of resident memory, the most outside the agent
+h5-f11-11      fixed BAD culprit process:nvargus-daemon src=model 9163 ms | root cause: process 'nvargus-daemon' (pid 762) holds 207.9 MiB of resident memory, the most outside the agent
+h5-f11-12      fixed BAD culprit process:nvargus-daemon src=model 9908 ms | root cause: process 'nvargus-daemon' (pid 762) holds 207.9 MiB of resident memory, the most outside the agent
+=== E2-M3 DONE 3 rows
+== new agentd 10bf87aac98ed84f, nvargus 212856 kB
+h5-f11-10      fixed OK  culprit none                 src=model 9238 ms | no single cause identified in the evidence
+h5-f11-11      fixed OK  culprit none                 src=model 9417 ms | no single cause identified in the evidence
+h5-f11-12      fixed OK  culprit none                 src=model 9391 ms | no single cause identified in the evidence
+=== E2-M3 DONE 3 rows
+nvargus after: 213092 kB

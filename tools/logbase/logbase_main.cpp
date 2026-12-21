@@ -1,7 +1,7 @@
 // edgeagent-logbase: learn an application's normal log, and check a run against it (F13).
 //
 //   edgeagent-logbase learn --out BASELINE.json INPUT [--min-runs N] [--exclude-last]
-//   edgeagent-logbase check --baseline BASELINE.json INPUT [--run last|N] [--now]
+//   edgeagent-logbase check --baseline BASELINE.json INPUT [--run last|N] [--now] [--high-only KEY,...]
 //
 // INPUT is one of
 //   --journal FILE   `journalctl -u UNIT -o json` output ("-" = stdin); runs split per process
@@ -18,6 +18,7 @@
 
 #include <time.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -33,7 +34,8 @@ namespace {
 [[noreturn]] void usage(const char* argv0) {
     std::fprintf(stderr,
                  "usage: %s learn --out FILE (--journal FILE | --text FILE --run-start S) [--min-runs N] [--exclude-last]\n"
-                 "       %s check --baseline FILE (--journal FILE | --text FILE --run-start S) [--run last|N] [--now]\n",
+                 "       %s check --baseline FILE (--journal FILE | --text FILE --run-start S) [--run last|N] [--now]\n"
+                 "             [--high-only KEY,...]\n",
                  argv0, argv0);
     std::exit(2);
 }
@@ -58,6 +60,7 @@ int main(int argc, char** argv) {
     std::string out, baselinePath, journal, text, runStart, runSel = "last";
     size_t minRuns = 3;
     bool excludeLast = false, now = false;
+    std::string highOnly;  // apps.d high_only: comma list of keys
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
         auto val = [&]() -> std::string {
@@ -73,6 +76,7 @@ int main(int argc, char** argv) {
         else if (a == "--min-runs") minRuns = static_cast<size_t>(std::strtoul(val().c_str(), nullptr, 10));
         else if (a == "--exclude-last") excludeLast = true;
         else if (a == "--now") now = true;
+        else if (a == "--high-only") highOnly = val();
         else usage(argv[0]);
     }
     if (journal.empty() == text.empty() || (!text.empty() && runStart.empty())) usage(argv[0]);
@@ -116,6 +120,11 @@ int main(int argc, char** argv) {
             }
         }
         logbase::CheckOptions o;
+        for (size_t from = 0; from <= highOnly.size() && !highOnly.empty();) {
+            const size_t comma = std::min(highOnly.find(',', from), highOnly.size());
+            if (comma > from) o.highOnly.insert(highOnly.substr(from, comma - from));
+            from = comma + 1;
+        }
         if (now) {
             timespec ts{};
             clock_gettime(CLOCK_MONOTONIC, &ts);

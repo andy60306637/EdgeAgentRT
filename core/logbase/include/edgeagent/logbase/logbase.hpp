@@ -22,11 +22,12 @@
 // of order, or slow (only steps before the app settles into its periodic routine are timed);
 // templates never seen; counts above the learned range (not for routine lines; the range grows with
 // the run's length at the learned count per minute); values or rates out
-// of range; periodic lines that stopped. It works on a finished run and on one still in progress (`nowMs`).
+// of range (only above it for the keys in CheckOptions::highOnly); periodic lines that stopped. It works on a finished run and on one still in progress (`nowMs`).
 
 #include "edgeagent/json.hpp"
 
 #include <cstdint>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -87,6 +88,10 @@ struct CheckOptions {
     int64_t nowMs = 0;         // 0 = the run is finished; else the current monotonic time
     double valueMargin = 0.2;  // values may exceed the learned range by this fraction of it
     size_t maxNovel = 20;
+    // Keys whose values (or, for rising keys, rates) are deviations only above the learned range
+    // (apps.d high_only, 2026-12-21): an app's resident size drops when another process, such as
+    // agentd's own model, takes the memory, which is not a fault of the app.
+    std::set<std::string> highOnly;
 };
 
 Json check(const Json& baseline, const Run& run, const CheckOptions& options = {});

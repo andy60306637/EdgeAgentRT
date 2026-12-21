@@ -95,6 +95,12 @@ bool parseAppConfig(const std::string& text, AppConfig& out, std::string& error)
             if (v != "yes" && v != "no") return bad("yes or no");
             out.video = v == "yes";
             videoSet = true;
+        } else if (k == "high_only") {
+            out.highOnly.clear();
+            for (const auto& key : splitList(v)) {
+                if (!safeName(key, "-_.")) return bad("not a value key like rss_kib");
+                out.highOnly.push_back(key);
+            }
         } else if (k == "poll_s") {
             const long x = std::strtol(v.c_str(), nullptr, 10);
             if (x < 1 || x > 3600) return bad("1..3600");

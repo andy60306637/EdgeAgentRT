@@ -345,6 +345,74 @@ static void pickByOrder() {
     CHECK_EQ(pick(degraded, Json::array()), std::string("null"));
 }
 
+// §12.1 H (owner's choice 2026-12-21): a memory suspect holds more than its usual size, not just
+// the most. get_process_stats gives usual_rss_kb (null: not running when the sizes were learned).
+static void usualSizes() {
+    const char* degraded = R"({"type":"app_degraded","resource_id":"edgeagent-demo-worker.service"})";
+    auto keys = [](const Json& c) {
+        std::string s;
+        for (const Json& x : c.items()) s += *x.findString("kind") + ":" + *x.findString("id") + ";";
+        return s;
+    };
+    auto ranking = [](const char* procs) {
+        return parse(std::string(R"([{"evidence_id":"t-ev1","tool":"get_process_stats","status":"ok","data":{"sort_by":"rss",
+          "processes":[)") + procs + "]}}]");
+    };
+    // The P0 reflash check's first run: the camera daemon at 212 MiB was offered for "nothing wrong".
+    const char* camera = R"({"pid":20,"comm":"llama-server","cpu_pct_core":0,"rss_kb":1250000%s},
+                            {"pid":21,"comm":"nvargus-daemon","cpu_pct_core":0,"rss_kb":217088%s},
+                            {"pid":22,"comm":"edgeagent-simap","cpu_pct_core":0,"rss_kb":43000%s})";
+    char buf[512];
+    std::snprintf(buf, sizeof buf, camera, "", "", "");
+    CHECK_EQ(keys(policy::culpritCandidates(parse(degraded), ranking(buf))), std::string("process:nvargus-daemon;none:;"));
+    std::snprintf(buf, sizeof buf, camera, R"(,"usual_rss_kb":null)", R"(,"usual_rss_kb":170000)", R"(,"usual_rss_kb":61000)");
+    CHECK_EQ(keys(policy::culpritCandidates(parse(degraded), ranking(buf))), std::string("none:;"));
+    // A new 650 MiB process (F11 mem_hog) counts from zero; its why says so.
+    const Json hog = ranking(R"({"pid":20,"comm":"llama-server","cpu_pct_core":0,"rss_kb":1250000,"usual_rss_kb":null},
+                                {"pid":23,"comm":"demo-hog","cpu_pct_core":0,"rss_kb":674611,"usual_rss_kb":null},
+                                {"pid":21,"comm":"nvargus-daemon","cpu_pct_core":0,"rss_kb":170000,"usual_rss_kb":170000})");
+    const Json c = policy::culpritCandidates(parse(degraded), hog);
+    CHECK_EQ(keys(c), std::string("process:demo-hog;none:;"));
+    CHECK_EQ(*c.items()[0].findString("why"),
+             std::string("most memory above its usual outside the agent, 658.8 MiB RSS, not running when the usual sizes were learned"));
+    CHECK_EQ(*policy::pickCandidate(parse(R"({"type":"memory_pressure","resource_id":"system"})"), c).findString("id"),
+             std::string("demo-hog"));
+    // A large main workload at its usual size is not the suspect; a newcomer that grew is.
+    const Json big = ranking(R"({"pid":40,"comm":"visionrt","cpu_pct_core":0,"rss_kb":2700000,"usual_rss_kb":2662400},
+                                {"pid":41,"comm":"leaker","cpu_pct_core":0,"rss_kb":409600,"usual_rss_kb":102400})");
+    const Json cb = policy::culpritCandidates(parse(degraded), big);
+    CHECK_EQ(keys(cb), std::string("process:leaker;none:;"));
+    CHECK(cb.items()[0].findString("why")->find("300.0 MiB above its usual 100.0 MiB") != std::string::npos);
+    // Grounding agrees: the main workload is not support for a memory culprit, the newcomer is.
+    auto gm = [&](const char* id) {
+        Json h = hyp(std::string("'") + id + "' holds memory");
+        h.set("culprit", Json::object().set("kind", Json::string("process")).set("id", Json::string(id)));
+        h.set("evidence_ids", Json::array().push(Json::string("t-ev1")));
+        return policy::groundHypothesis(parse(degraded), h, big);
+    };
+    CHECK_EQ(gm("visionrt").status, std::string("contradicted"));
+    const auto ok = gm("leaker");
+    CHECK_EQ(ok.status, std::string("consistent"));
+    CHECK(ok.checks.dump().find("the most memory above its usual size") != std::string::npos);
+    // Everyone within their usual size: naming the largest is not support.
+    const Json usualOnly = ranking(R"({"pid":40,"comm":"visionrt","cpu_pct_core":0,"rss_kb":2600000,"usual_rss_kb":2662400},
+                                      {"pid":21,"comm":"nvargus-daemon","cpu_pct_core":0,"rss_kb":170000,"usual_rss_kb":173000})");
+    Json hv = hyp("'visionrt' holds memory");
+    hv.set("culprit", Json::object().set("kind", Json::string("process")).set("id", Json::string("visionrt")));
+    hv.set("evidence_ids", Json::array().push(Json::string("t-ev1")));
+    const auto within = policy::groundHypothesis(parse(degraded), hv, usualOnly);
+    CHECK_EQ(within.status, std::string("contradicted"));
+    CHECK(within.checks.dump().find("nor the process holding the most memory above its usual size") != std::string::npos);
+    // The helpers.
+    CHECK_EQ(policy::rssAboveUsualKb(parse(R"({"rss_kb":1000})")), 1000.0);
+    CHECK_EQ(policy::rssAboveUsualKb(parse(R"({"rss_kb":1000,"usual_rss_kb":null})")), 1000.0);
+    CHECK_EQ(policy::rssAboveUsualKb(parse(R"({"rss_kb":1000,"usual_rss_kb":4000})")), 0.0);
+    CHECK_EQ(policy::usualRssText(parse(R"({"rss_kb":1000})")), std::string(""));
+    CHECK_EQ(policy::usualRssText(parse(R"({"rss_kb":1024,"usual_rss_kb":4096})")), std::string(", within its usual 4.0 MiB"));
+    // The facts show the usual size of the top process.
+    CHECK(policy::observedFacts(big).dump().find("2636.7 MiB RSS, 36.7 MiB above its usual 2600.0 MiB") != std::string::npos);
+}
+
 static void uncitedEvidenceIgnored() {
     // Only cited evidence counts: citing nothing relevant leaves the claim unverifiable.
     Json h = hyp("systemd is consuming the CPU");
@@ -371,6 +439,7 @@ int main() {
     culprit();
     candidates();
     pickByOrder();
+    usualSizes();
     uncitedEvidenceIgnored();
     facts();
     return edgeagent::test::finish();

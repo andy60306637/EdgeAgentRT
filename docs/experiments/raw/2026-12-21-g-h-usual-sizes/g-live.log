@@ -1,0 +1,9 @@
+start 2026-12-21 16:00:27
+{"unit":"edgeagent-simapp.service","state":"watching","kind":"app_monitor_state","mono_ms":382358}
+simapp rss_kib min/max in the 2 min before: 54796 60736 
+Mem:            3602         771        2764           1         225        2831
+model ready after 4 s
+Mem:            3602        2290          77           1        1388        1312
+simapp rss_kib min/max since the start: 54508 60804 
+app_anomaly events since the start: 0
+end 16:03:01

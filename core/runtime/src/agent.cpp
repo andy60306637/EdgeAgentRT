@@ -107,6 +107,7 @@ Agent::Agent(AgentConfig config, Tracer& tracer, const ipc::CancelToken* cancel)
       cancel_(cancel),
       services_(config_.systemctl, cancel, config_.journalctl),
       tools_(config_.procRoot, &services_, cancel) {
+    tools_.setUsualRssPath(config_.usualRssPath);
     timespec ts{};
     clock_gettime(CLOCK_REALTIME, &ts);
     runId_ = base36(static_cast<uint64_t>(ts.tv_sec) * 1000 + static_cast<uint64_t>(ts.tv_nsec / 1000000));

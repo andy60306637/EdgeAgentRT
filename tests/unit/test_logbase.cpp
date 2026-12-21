@@ -74,6 +74,17 @@ void learnsSpineAndRanges() {
     CHECK_EQ(r.baseline.find("counter_keys")->items()[0].asString(), std::string("uptime_s"));
     const Json longRun = check(r.baseline, normalRun(15, 1, 12));
     CHECK_EQ(*longRun.findString("verdict"), std::string("normal"));
+    // a rising key that steps down: its rate is below the learned range, unless the key is high_only
+    Run back = normalRun(16, 1, 8);
+    for (auto& e : back.entries)
+        if (const auto at = e.message.find("uptime_s="); at != std::string::npos && e.tMs - back.startMs >= 5000) {
+            const int i = static_cast<int>((e.tMs - back.startMs) / 1000);
+            e.message.replace(at + 9, e.message.find(' ', at) - at - 9, std::to_string(i - 3));
+        }
+    CHECK(hasKind(check(r.baseline, back), "rate_out_of_range", "H100"));
+    CheckOptions highUptime;
+    highUptime.highOnly = {"uptime_s"};
+    CHECK(!hasKind(check(r.baseline, back, highUptime), "rate_out_of_range"));
     CHECK(!learn({normalRun(1, 0)}).ok);  // too few runs
 
     // a fifth normal run is normal
@@ -257,6 +268,16 @@ void countsScaleWithRunLength() {
     const auto b4 = learn({withRss(31, 20, false, 50000), withRss(32, 20, false, 58000), withRss(33, 20, true, 52600)}).baseline;
     CHECK(!hasKind(check(b4, withRss(34, 20, true, 60000)), "value_out_of_range"));  // above the running runs, inside the family
     CHECK(hasKind(check(b4, withRss(35, 20, true, 90000)), "value_out_of_range", "H100"));
+    // below the range: a deviation unless the key is high_only (apps.d, 2026-12-21: simapp's RSS
+    // drops when agentd loads its model); above it still is
+    CHECK(hasKind(check(b4, withRss(36, 20, true, 30000)), "value_out_of_range", "H100"));
+    CheckOptions highRss;
+    highRss.highOnly = {"rss_kib"};
+    CHECK(!hasKind(check(b4, withRss(37, 20, true, 30000), highRss), "value_out_of_range"));
+    CHECK(hasKind(check(b4, withRss(38, 20, true, 90000), highRss), "value_out_of_range", "H100"));
+    CheckOptions highOther;
+    highOther.highOnly = {"fps"};
+    CHECK(hasKind(check(b4, withRss(39, 20, true, 30000), highOther), "value_out_of_range", "H100"));
 
     // a library's buffered stdout lines (no log code) land at varying places among the app's init
     // lines: the app's coded steps stay in the spine

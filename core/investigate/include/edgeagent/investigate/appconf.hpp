@@ -10,6 +10,9 @@
 //   camera_i2c = 7-0010                  optional sensor for probe_video
 //   video = yes                          whether the application uses video (default: yes if camera_i2c)
 //   poll_s = 5
+//   high_only = rss_kib                  logged values (key=number) that are deviations only above
+//                                        the learned range (comma list): an app's resident size
+//                                        drops when another process takes the memory (2026-12-21)
 //
 // '#' starts a comment. Unknown keys are errors, so a typo is not silently ignored.
 
@@ -28,6 +31,7 @@ struct AppConfig {
     std::string cameraI2c;
     bool video = false;
     int pollS = 5;
+    std::vector<std::string> highOnly;
 };
 
 bool parseAppConfig(const std::string& text, AppConfig& out, std::string& error);

@@ -15,6 +15,14 @@
 //     --out, or the unit's `baseline` in --apps-dir (/etc/edgeagentrt/apps.d), or the default path.
 //     agentd's application monitor picks it up on its next poll.
 //     Options for tests: --journalctl PATH, --systemctl PATH, --proc-root DIR.
+//   edgeagent-ctl baseline learn-memory [--seconds N] [--out FILE]
+//   edgeagent-ctl baseline show-memory [--out FILE]
+//     learn-memory (§12.1 H, 2026-12-21): run it while the system is known to be normal. It samples
+//     every process each second for N seconds (default 60) and keeps the highest RSS of one process
+//     of each name: the usual sizes (resource/usual_rss.hpp; default
+//     /var/lib/edgeagent/baselines/usual-rss.json). agentd then judges memory suspects by how much
+//     a process holds above its usual size; a name not in the file counts from zero. Learn again
+//     after the software changes. Option for tests: --proc-root DIR.
 //   edgeagent-ctl [--socket PATH] [--json] list
 //   edgeagent-ctl [--socket PATH] [--json] approve APPROVAL_ID UNIT [--note TEXT]
 //   edgeagent-ctl [--socket PATH] [--json] deny    APPROVAL_ID UNIT [--note TEXT]
@@ -38,6 +46,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
+#include <map>
 #include <sstream>
 
 #include <cerrno>
@@ -53,6 +62,7 @@
 #include "edgeagent/ipc/frame.hpp"
 #include "edgeagent/json.hpp"
 #include "edgeagent/logbase/logbase.hpp"
+#include "edgeagent/resource/usual_rss.hpp"
 #include "edgeagent/tools/registry.hpp"
 
 using edgeagent::Json;
@@ -67,8 +77,10 @@ void usage(const char* prog) {
                  "       %s [--socket PATH] [--json] investigate UNIT [--note TEXT]\n"
                  "       %s history [--db FILE] [--unit UNIT] [--type EVENT_TYPE] [--last N] [--json]\n"
                  "       %s baseline learn --unit UNIT [--since TIME [--until TIME]] [--runs N] [--out FILE] [--apps-dir DIR] [--skip-unclean] [--force]\n"
-                 "       %s baseline show --unit UNIT [--out FILE] [--apps-dir DIR]\n",
-                 prog, prog, prog, prog, prog, prog, prog);
+                 "       %s baseline show --unit UNIT [--out FILE] [--apps-dir DIR]\n"
+                 "       %s baseline learn-memory [--seconds N] [--out FILE]\n"
+                 "       %s baseline show-memory [--out FILE]\n",
+                 prog, prog, prog, prog, prog, prog, prog, prog, prog);
 }
 
 bool exchange(const std::string& path, const Json& request, Json& reply, std::string& error) {
@@ -145,7 +157,80 @@ std::string uncleanEnd(const edgeagent::logbase::Run& run) {
     return {};
 }
 
+// baseline learn-memory / show-memory: the usual resident sizes (§12.1 H).
+int usualRssCommand(const std::string& sub, int argc, char** argv) {
+    namespace res = edgeagent::resource;
+    std::string out = res::kUsualRssPath, procRoot = "/proc";
+    long seconds = 60;
+    for (int i = 3; i < argc; ++i) {
+        const std::string a = argv[i];
+        auto val = [&]() -> std::string { return i + 1 < argc ? argv[++i] : std::string(); };
+        if (a == "--out") out = val();
+        else if (a == "--proc-root") procRoot = val();
+        else if (a == "--seconds" && sub == "learn-memory") seconds = std::strtol(val().c_str(), nullptr, 10);
+        else {
+            usage(argv[0]);
+            return 2;
+        }
+    }
+    if (sub == "show-memory") {
+        const res::UsualRss u = res::loadUsualRss(out);
+        if (!u.ok) {
+            std::fprintf(stderr, "edgeagent-ctl: %s\n", u.error == "absent" ? (out + ": not learned yet").c_str() : u.error.c_str());
+            return 1;
+        }
+        std::vector<std::pair<int64_t, std::string>> bySize;
+        for (const auto& [comm, kb] : u.kb) bySize.emplace_back(kb, comm);
+        std::sort(bySize.rbegin(), bySize.rend());
+        std::printf("%s: usual sizes of %zu process names, learned at %s; the largest:\n", out.c_str(), u.kb.size(),
+                    u.learnedAt.c_str());
+        for (size_t i = 0; i < bySize.size() && i < 15; ++i)
+            std::printf("  %-20s %9.1f MiB\n", bySize[i].second.c_str(), static_cast<double>(bySize[i].first) / 1024.0);
+        return 0;
+    }
+    if (seconds < 1 || seconds > 3600) {
+        std::fprintf(stderr, "edgeagent-ctl: --seconds is 1..3600\n");
+        return 2;
+    }
+    std::map<std::string, int64_t> usual;
+    const res::ProcfsReader reader(procRoot);
+    int samples = 0;
+    for (long i = 0; i < seconds; ++i) {
+        if (i) ::sleep(1);
+        const res::Sample s = reader.read(res::systemClock());
+        if (!s.processes.ok()) {
+            std::fprintf(stderr, "edgeagent-ctl: cannot read the processes under %s\n", procRoot.c_str());
+            return 1;
+        }
+        res::addUsualRssSample(usual, s);
+        ++samples;
+    }
+    const std::time_t now = std::time(nullptr);
+    char when[32];
+    std::strftime(when, sizeof when, "%Y-%m-%dT%H:%M:%SZ", std::gmtime(&now));
+    const Json b = res::usualRssJson(usual, when, samples);
+    const auto slash = out.rfind('/');
+    if (slash != std::string::npos && slash > 0) mkdir(out.substr(0, slash).c_str(), 0755);
+    const std::string tmp = out + ".tmp";
+    {
+        std::ofstream f(tmp, std::ios::trunc);
+        f << b.dump() << "\n";
+        if (!f) {
+            std::fprintf(stderr, "edgeagent-ctl: cannot write %s\n", tmp.c_str());
+            return 1;
+        }
+    }
+    chmod(tmp.c_str(), 0644);
+    if (std::rename(tmp.c_str(), out.c_str()) != 0) {
+        std::fprintf(stderr, "edgeagent-ctl: cannot write %s: %s\n", out.c_str(), std::strerror(errno));
+        return 1;
+    }
+    std::printf("learned the usual sizes of %zu process names from %d samples -> %s\n", usual.size(), samples, out.c_str());
+    return 0;
+}
+
 int baselineCommand(const std::vector<std::string>& args, int argc, char** argv) {
+    if (args[1] == "learn-memory" || args[1] == "show-memory") return usualRssCommand(args[1], argc, argv);
     namespace inv = edgeagent::investigate;
     namespace lb = edgeagent::logbase;
     std::string unit, out, appsDir = "/etc/edgeagentrt/apps.d", journalctl = "journalctl", systemctl = "systemctl",

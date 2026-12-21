@@ -309,6 +309,7 @@ void appsThread(Shared& s) {
                     if (finished && (run.entries.empty() || run.entries.back().tMs < started - 5000)) continue;
                     logbase::CheckOptions o;
                     o.nowMs = finished ? 0 : monotonicMs();
+                    o.highOnly.insert(cfg.highOnly.begin(), cfg.highOnly.end());
                     const Json check = logbase::check(a.baseline.baseline, run, o);
                     Json ev = a.detector.feed(cfg.unit, run, finished, check);
                     if (!ev.isNull()) events.push_back(std::move(ev));

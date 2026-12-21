@@ -14,6 +14,7 @@
 
 #include "edgeagent/ipc/frame.hpp"
 #include "edgeagent/resource/snapshot.hpp"
+#include "edgeagent/resource/usual_rss.hpp"
 
 namespace edgeagent::tools {
 
@@ -549,6 +550,17 @@ ToolResult ToolExecutor::processStats(const std::string& sortBy, int64_t limit, 
     if (snap.cpu.ok()) r.data.set("cpu_online", Json::integer(snap.cpu.value.online));
     r.data.set("process_count", Json::integer(snap.processes.value.count));
     r.data.set("new_during_interval", Json::integer(snap.processes.value.new_count));
+    resource::UsualRss usual;
+    if (!usualRssPath_.empty()) {
+        usual = resource::loadUsualRss(usualRssPath_);
+        if (usual.ok) {
+            r.data.set("usual_rss", Json::object()
+                                        .set("learned_at", Json::string(usual.learnedAt))
+                                        .set("names", Json::integer(static_cast<int64_t>(usual.kb.size()))));
+        } else if (usual.error != "absent") {
+            r.data.set("usual_rss_error", Json::string(usual.error));
+        }
+    }
     Json list = Json::array();
     for (const auto& p : top) {
         Json e = Json::object();
@@ -559,6 +571,10 @@ ToolResult ToolExecutor::processStats(const std::string& sortBy, int64_t limit, 
         e.set("cpu_pct_core", Json::number(p.cpu_pct_core, 2));
         e.set("cpu_pct_system", Json::number(p.cpu_pct_system, 2));
         e.set("rss_kb", Json::integer(static_cast<int64_t>(p.rss_kb)));
+        if (usual.ok) {
+            const auto it = usual.kb.find(p.comm);
+            e.set("usual_rss_kb", it == usual.kb.end() ? Json() : Json::integer(it->second));
+        }
         e.set("threads", Json::integer(p.threads));
         list.push(std::move(e));
     }

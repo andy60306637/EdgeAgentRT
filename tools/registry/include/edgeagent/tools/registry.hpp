@@ -106,12 +106,17 @@ public:
     virtual ~ToolExecutor() = default;
     // Arguments must already have passed validateCall(). Virtual for test doubles.
     virtual ToolResult run(const std::string& tool, const Json& arguments, int64_t deadlineMs);
+    // The usual resident sizes (resource/usual_rss.hpp), read on each get_process_stats call; when
+    // the file is there, each listed process gets usual_rss_kb (null: not running when the sizes
+    // were learned) and the data gets usual_rss {learned_at, names}. "" = none.
+    void setUsualRssPath(std::string path) { usualRssPath_ = std::move(path); }
 
 private:
     ToolResult systemSnapshot(int64_t sampleMs, int64_t deadlineMs);
     ToolResult processStats(const std::string& sortBy, int64_t limit, int64_t deadlineMs);
 
     std::string procRoot_;
+    std::string usualRssPath_;
     ServiceQuery* services_;
     const ipc::CancelToken* cancel_;
 };

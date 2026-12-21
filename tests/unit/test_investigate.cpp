@@ -254,6 +254,12 @@ void testAppConfig() {
     AppConfig fresh;
     CHECK(!parseAppConfig("interface = sim0\n", fresh, err));  // no unit
     CHECK(!parseAppConfig("unit = a.service\nbaseline = rel/path\n", b, err));
+    AppConfig h;
+    CHECK(parseAppConfig("unit = a.service\nhigh_only = rss_kib, heap_kib\n", h, err));
+    CHECK_EQ(h.highOnly.size(), size_t{2});
+    CHECK_EQ(h.highOnly[1], std::string("heap_kib"));
+    AppConfig h2;
+    CHECK(!parseAppConfig("unit = a.service\nhigh_only = rss kib\n", h2, err));  // not a key
 }
 
 // The scenarios of the pre-registration, as the evidence agentd would gather for them.

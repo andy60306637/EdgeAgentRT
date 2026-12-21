@@ -13,6 +13,7 @@
 #include "edgeagent/ipc/cancel.hpp"
 #include "edgeagent/json.hpp"
 #include "edgeagent/recovery/recovery.hpp"
+#include "edgeagent/resource/usual_rss.hpp"
 #include "edgeagent/runtime/model_lifecycle.hpp"
 #include "edgeagent/scheduler/investigation_runner.hpp"
 #include "edgeagent/scheduler/task_runner.hpp"
@@ -56,6 +57,8 @@ bool normaliseEvent(Json& event, uint64_t seq, std::string& error);
 
 struct AgentConfig {
     std::string procRoot = "/proc";
+    // Usual resident sizes for get_process_stats (§12.1 H); "" = none.
+    std::string usualRssPath = resource::kUsualRssPath;
     std::string worker;  // "" = rule-only
     std::string systemctl = "systemctl";  // also used by the service monitor
     std::string journalctl = "journalctl";  // get_service_logs

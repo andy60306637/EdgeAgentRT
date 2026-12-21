@@ -226,7 +226,7 @@ tools::ToolResult InvestigationRunner::runTool(const std::string& tool, const Js
         Json d;
         auto deviation = [&](const std::vector<logbase::Run>& runs) {
             d = appLogDeviation(runs, b.baseline, pid && pid->isInt() ? static_cast<int>(pid->asInt()) : 0,
-                                ipc::monotonicMs(), config_.probe.procRoot);
+                                ipc::monotonicMs(), config_.probe.procRoot, app->config.highOnly);
         };
         if (app->log && app->log->caughtUp()) {
             app->log->visitRuns(deviation);  // in place: no copy of the monitor's log

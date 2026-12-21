@@ -13,6 +13,7 @@
 #include <sstream>
 
 #include "edgeagent/ipc/frame.hpp"
+#include "edgeagent/policy/grounding.hpp"
 
 namespace edgeagent::recovery {
 
@@ -279,7 +280,8 @@ bool RecoveryManager::processStillDominant(const std::string& comm, const std::s
         const std::string c = p.findString("comm") ? *p.findString("comm") : "";
         if (reason == "memory" && isAgentProcess(c)) continue;
         if (reason == "memory") {
-            if (!top || intField(p, "rss_kb", 0) > intField(*top, "rss_kb", 0)) top = &p;
+            // §12.1 H: the most memory above its usual size (the largest RSS without usual sizes)
+            if (!top || policy::rssAboveUsualKb(p) > policy::rssAboveUsualKb(*top)) top = &p;
         } else {
             const double v = p.find("cpu_pct_core") ? p.find("cpu_pct_core")->asDouble() : 0.0;
             const double t = top && top->find("cpu_pct_core") ? top->find("cpu_pct_core")->asDouble() : -1.0;
@@ -294,10 +296,11 @@ bool RecoveryManager::processStillDominant(const std::string& comm, const std::s
     char buf[160];
     if (reason == "memory") {
         const int64_t kb = intField(*top, "rss_kb", 0);
-        std::snprintf(buf, sizeof(buf), "'%s' (pid %lld) holds %.1f MiB, the most outside the agent", topComm.c_str(),
+        const std::string usual = policy::usualRssText(*top);
+        std::snprintf(buf, sizeof(buf), "'%s' (pid %lld) holds %.1f MiB", topComm.c_str(),
                       static_cast<long long>(intField(*top, "pid", -1)), static_cast<double>(kb) / 1024.0);
-        detail = buf;
-        return topComm == comm && kb >= kRssDominantKb;
+        detail = buf + usual + (usual.empty() ? ", the most outside the agent" : ", the most above its usual size outside the agent");
+        return topComm == comm && policy::rssAboveUsualKb(*top) >= static_cast<double>(kRssDominantKb);
     }
     const double pct = top->find("cpu_pct_core") ? top->find("cpu_pct_core")->asDouble() : 0.0;
     std::snprintf(buf, sizeof(buf), "'%s' (pid %lld) uses %.1f%% of one CPU, the highest", topComm.c_str(),

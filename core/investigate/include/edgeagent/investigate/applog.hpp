@@ -104,9 +104,9 @@ BaselineFile loadBaselineFile(const std::string& path);
 
 // The data of get_app_log_deviation for the run of `pid` (0 = the newest): the check (finished runs
 // in full; a running one as of `nowMs`), and up to 20 raw lines from just before the first deviation.
-// `procRoot` tells whether the run's process still exists.
+// `procRoot` tells whether the run's process still exists; `highOnly` as in logbase::CheckOptions.
 Json appLogDeviation(const std::vector<logbase::Run>& runs, const Json& baseline, int pid, int64_t nowMs,
-                     const std::string& procRoot = "/proc");
+                     const std::string& procRoot = "/proc", const std::vector<std::string>& highOnly = {});
 
 // Decides when a run's deviations raise app_anomaly: on the first deviation of a run, and again
 // only for deviations of a new kind and template in the same run. Pure, no I/O.

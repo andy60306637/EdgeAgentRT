@@ -11,6 +11,8 @@
 //   --trace FILE          append JSONL trace records (default: stderr)
 //   --report-dir DIR      also write each report to DIR/<task_id>.json
 //   --proc-root DIR       procfs root for tools and the monitor (default /proc)
+//   --usual-rss FILE      usual resident sizes for get_process_stats (edgeagent-ctl baseline
+//                         learn-memory; default /var/lib/edgeagent/baselines/usual-rss.json; "" = none)
 //   --max-tool-calls N    --task-deadline-ms N    --step-timeout-ms N
 //   --no-rule-first       let the model choose evidence even for known P0 event types
 //   --no-rule-authoritative  ask the model even when the rule explains a known event (ablation)
@@ -100,7 +102,7 @@ struct Options {
 void printUsage(const char* prog) {
     std::printf(
         "Usage: %s (--event FILE | --daemon | --watch-cpu) [--worker \"CMD ARGS\"] [--trace FILE]\n"
-        "          [--report-dir DIR] [--proc-root DIR] [--max-tool-calls N] [--task-deadline-ms N]\n"
+        "          [--report-dir DIR] [--proc-root DIR] [--usual-rss FILE] [--max-tool-calls N] [--task-deadline-ms N]\n"
         "          [--step-timeout-ms N] [--no-rule-first] [--no-rule-authoritative] [--no-culprit-candidates]\n"
         "          [--culprit-pick model|order] [--react] [--recovery-policy FILE] [--helper-socket PATH]\n"
         "          [--audit-log FILE]\n"
@@ -232,6 +234,8 @@ int main(int argc, char** argv) {
             d.reportDir = next("--report-dir");
         } else if (a == "--proc-root") {
             d.agent.procRoot = next("--proc-root");
+        } else if (a == "--usual-rss") {
+            d.agent.usualRssPath = next("--usual-rss");  // "" = none
         } else if (a == "--no-rule-first") {
             d.agent.task.rule_first_evidence = false;
         } else if (a == "--fixed-workflow") {

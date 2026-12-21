@@ -233,7 +233,7 @@ BaselineFile loadBaselineFile(const std::string& path) {
 }
 
 Json appLogDeviation(const std::vector<logbase::Run>& runs, const Json& baseline, int pid, int64_t nowMs,
-                     const std::string& procRoot) {
+                     const std::string& procRoot, const std::vector<std::string>& highOnly) {
     Json d = Json::object();
     if (runs.empty()) {
         d.set("error", str("no run of the application in this boot's journal"));
@@ -254,6 +254,7 @@ Json appLogDeviation(const std::vector<logbase::Run>& runs, const Json& baseline
     const bool finished = idx + 1 < runs.size() || !processExists(procRoot, run.pid);
     logbase::CheckOptions o;
     o.nowMs = finished ? 0 : nowMs;
+    o.highOnly.insert(highOnly.begin(), highOnly.end());
     Json check = logbase::check(baseline, run, o);
     d.set("run_pid", Json::integer(run.pid));
     d.set("run_start_boot_ms", Json::integer(run.startMs));

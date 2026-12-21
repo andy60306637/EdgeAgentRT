@@ -84,7 +84,10 @@ def compact_observation(obs: dict) -> dict:
         out["error"] = obs.get("error")
     elif obs.get("tool") == "get_process_stats":
         out["sort_by"] = data.get("sort_by")
-        out["processes"] = [{k: p.get(k) for k in ("pid", "comm", "cpu_pct_core", "rss_kb")}
+        # usual_rss_kb only when agentd sent it (§12.1 H: learned usual sizes; null = not running
+        # when they were learned), so prompts without usual sizes stay as they were.
+        out["processes"] = [{k: p.get(k) for k in ("pid", "comm", "cpu_pct_core", "rss_kb", "usual_rss_kb")
+                             if k != "usual_rss_kb" or k in p}
                             for p in data.get("processes", [])]
     elif obs.get("tool") == "get_system_snapshot":
         cpu, mem, load = data.get("cpu") or {}, data.get("memory") or {}, data.get("load") or {}

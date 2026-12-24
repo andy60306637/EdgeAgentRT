@@ -1,7 +1,8 @@
 # Evidence correctness: a manual spot check of the KPI
 
-Date: 2026-12-24 (UTC+8). **Status: pre-registered.** This file and the tool were committed before
-the C2 replay below was run and before the sample was drawn with the registered seed.
+Date: 2026-12-24 (UTC+8). **Status: pre-registered (afccb65); replay done, rating pending.** This
+file and the tool were committed before the C2 replay below was run and before the sample was drawn
+with the registered seed. The sections up to "Commands" are unchanged since then.
 
 ## Why
 
@@ -97,6 +98,21 @@ python3 tools/eval/evidence_spot_check.py score --product DIR --c2 c2-replay.jso
 ```
 
 `DIR` holds `results.jsonl` and `traces/` (unpack `product-final/traces.tgz`).
+
+## Run (2026-12-24)
+
+- **C2 replay**, on the board after afccb65: `edgeagent-c1-replay` `37d6fd5a` (built with agentd
+  `10bf87aa`), `planner.py` `670958eb`, the input's sha256 `c7989d90…`. agentd's daemon stopped,
+  `edgeagent-llm` running. One run, 24/24 records: 23 answered by the model, 1 by the rule after
+  the model's answer was rejected. Raw: `raw/2026-12-24-evidence-spot-check/c2-replay.jsonl`,
+  `c2-replay.log`.
+- **Mechanical check** (`check.txt`), prediction met:
+  - product: 32 claims with citations, 102 references, **0 invalid ids**; 12 of 32 claims cite
+    every observation of their task;
+  - C2 replay: 41 claims with citations, 57 references, **0 invalid ids**; 7 of 41 cite every
+    observation.
+- **Sheet:** 20 reports, 54 units, built with the registered seed in `~/evidence-check/`; handed
+  to the owner.
 
 ## Results
 

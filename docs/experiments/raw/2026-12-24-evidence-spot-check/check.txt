@@ -1,0 +1,2 @@
+product: 32 reports, 32 claims with citations, 102 references, 0 invalid ids, 12 claims cite every observation
+c2: 24 reports, 41 claims with citations, 57 references, 0 invalid ids, 7 claims cite every observation

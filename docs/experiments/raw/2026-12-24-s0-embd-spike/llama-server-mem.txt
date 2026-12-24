@@ -1,0 +1,4 @@
+server reply: When a camera service fails, there are several steps you can take to diagnose an
+timings: {'prompt_per_token_ms': 3.3, 'prompt_per_second': 306.8, 'predicted_per_token_ms': 42.2, 'predicted_per_second': 23.7}
+llama-server: MemAvailable 2338 -> 1259 MiB (-1078), VmRSS 423888 kB, VmHWM 423992 kB
+active inactive active 

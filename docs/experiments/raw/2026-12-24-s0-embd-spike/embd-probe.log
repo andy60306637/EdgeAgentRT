@@ -1,0 +1,21 @@
+model: n_embd_inp 1536, n_embd 1536, vocab 151936, load 2496 ms
+memory: MemAvailable 2272 -> 1043 MiB (-1229), VmRSS 125 -> 320 MiB
+token_embd.weight: q4_K, 151936 rows of 864 bytes
+
+equivalence (50 prompt tokens; mixed: tokens [0,16) + embeddings [16,33) + tokens [33,50))
+  all embeddings: argmax same, top-5 5/5, max |diff| 0 (max |logit| 24.8), cosine 1.000000
+  mixed:          argmax same, top-5 4/5, max |diff| 0.5084, cosine 0.999499
+  split control:  argmax same, top-5 4/5, max |diff| 0.5084, cosine 0.999499  (three token batches vs one)
+  mixed vs split: argmax same, top-5 5/5, max |diff| 0, cosine 1.000000  (same batches, middle as embeddings)
+  greedy (tokens):     When a camera service fails to start after a restart and the memory usage has grown to 212 MiB,
+  greedy (embeddings): When a camera service fails to start after a restart and the memory usage has grown to 212 MiB,  [same]
+  greedy (mixed):      When a camera service fails to start after a restart and the memory usage has grown to 212 MiB,  [same]
+
+cost (mean token-row norm 1.015; prefix 22, suffix 16 tokens; median of 3)
+     K     embd ms     text ms  suffix ms     ms/token    finite
+    16        42.0        41.7       48.3         42.5       yes
+    32        57.8        57.7       48.3         42.5       yes
+    64        83.8        83.7       48.4         42.4       yes
+   128       135.7       135.2       48.6         42.5       yes
+
+memory at the end: MemAvailable 1025 MiB (start 2272), VmRSS 410 MiB, VmHWM 410 MiB

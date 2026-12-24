@@ -70,7 +70,12 @@
 ### S0 可行性（約 2 週）
 - [ ] 文獻調查，確認亮點是否成立：Time-LLM、LLM4TS、Chronos（時間序列）、DeepLog、LogBERT（log 異常偵測）、LLaVA 的投影層做法，以及 LLM 用在 AIOps 的邊緣部署
 - [ ] 修好主機的 NVIDIA 驅動，確認 6 GB VRAM 能訓練（先用 0.5B）
-- [ ] 板上打通：用固定的 embedding 經 `llama_batch.embd` 餵 1.5B Q4_K_M 模型，量延遲和記憶體
+- [x] 板上打通：用固定的 embedding 經 `llama_batch.embd` 餵 1.5B Q4_K_M 模型，量延遲和記憶體（2026/12/24，`docs/experiments/2026-12-24-s0-embd-spike.md`）
+  - 這版 llama.cpp 改用 `llama_batch_ext_add_embd` + `llama_process`（舊的 batch API 已標 deprecated），和 llama.cpp 多模態（mtmd）送影像向量的路徑相同
+  - 用模型自己的 token 向量（從 GGUF 讀 `token_embd.weight` 再反量化）餵進去：logits 和 token 路徑逐位元相同；夾在文字中間也和「同樣分批的 token」逐位元相同
+  - 成本和文字一樣：64 個 soft token 84 ms，生成每 token 42.5 ms 不變
+  - 記憶體比 llama-server 多約 150 MiB（MemAvailable −1,229 vs −1,078 MiB），原因未歸因，S3 取代 llama-server 前要對齊
+  - 教訓：第一次量時沒等 GPU 算完（llama_process 是非同步），時間全算錯
 - [ ] 定義遙測格式：固定形狀的張量（時間 × 實體 × 特徵），加上 log 模板計數和服務狀態轉換
 - [ ] 對照組「文字事實表」：前處理把比較、時間先後、沒看到的事寫成文字。先用 C2 的 H01、H04、H06 和 H 的 3 題重播（開發數字）
 - [ ] **閘門：**板上路徑可行，主機能訓練 → 進 S1

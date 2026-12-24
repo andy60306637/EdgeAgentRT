@@ -1,0 +1,20 @@
+load: control-looking token: 128247 '</s>' was not control-type; this is probably a bug in the model. its type will be overridden
+model: n_embd_inp 1536, n_embd 1536, vocab 151936, load 1144 ms
+memory: MemAvailable 2281 -> 1037 MiB (-1244), VmRSS 125 -> 320 MiB
+token_embd.weight: q4_K, 151936 rows of 864 bytes
+
+equivalence (50 prompt tokens; mixed: tokens [0,16) + embeddings [16,33) + tokens [33,50))
+  all embeddings: argmax same, top-5 5/5, max |diff| 0 (max |logit| 24.8), cosine 1.000000
+  mixed:          argmax same, top-5 4/5, max |diff| 0.5084, cosine 0.999499
+  greedy (tokens):     When a camera service fails to start after a restart and the memory usage has grown to 212 MiB,
+  greedy (embeddings): When a camera service fails to start after a restart and the memory usage has grown to 212 MiB,  [same]
+  greedy (mixed):      When a camera service fails to start after a restart and the memory usage has grown to 212 MiB,  [same]
+
+cost (mean token-row norm 1.015; prefix 22, suffix 16 tokens; median of 3)
+     K     embd ms     text ms  suffix ms     ms/token    finite
+    16        44.4        48.8       42.5         42.4       yes
+    32        44.9        46.9       57.5         42.5       yes
+    64        47.3        49.0       81.2         42.3       yes
+   128        47.1        48.4      132.2         42.4       yes
+
+memory at the end: MemAvailable 1042 MiB (start 2281), VmRSS 409 MiB, VmHWM 409 MiB

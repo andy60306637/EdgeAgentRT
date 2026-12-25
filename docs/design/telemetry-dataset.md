@@ -1,7 +1,7 @@
 # The telemetry data set (S1)
 
-Date: 2026-12-26. **Status: draft. Normal recording has started; the fault runs have not, and wait for the owner's yes**
-(they occupy the board for whole nights). Format: `docs/design/telemetry-format.md`.
+Date: 2026-12-26. **Status: draft. Normal recording has started. The owner agreed to the fault runs on
+2026-12-26, a pilot of ten episodes first (`docs/experiments/2026-12-26-s1-pilot.md`).** Format: `docs/design/telemetry-format.md`.
 
 ## What it is for
 

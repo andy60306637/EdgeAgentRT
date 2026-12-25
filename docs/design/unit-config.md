@@ -154,6 +154,8 @@ and have to be confirmed on the board.
 - **By value, whatever the key:** a PEM block, `scheme://user:password@host` (only the password part),
   and `Bearer …`.
 - **How it looks:** `{"key": "mqtt_password", "masked": true, "changed": true}`. No length, no prefix.
+- **When the visible parts are equal** (a changed password inside a URL, or a long value cut off), the
+  change carries `"note": "changed in a part that is masked or cut off"`.
 - **How "changed" is known:** the snapshot keeps an HMAC-SHA256 with a random key made at each learn,
   not the value and not a plain hash. The snapshot is `0640 root:edgeagent`. This does not protect a
   weak password from someone who can already read the snapshot as `edgeagent`; that user can read the

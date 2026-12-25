@@ -153,6 +153,7 @@ by F08–F11 is unchanged.
 | `probe_video {}` | `/dev/video*` present, the sensor's driver bound (`/sys/class/video4linux/*/name`), the camera's I2C device present |
 | `probe_kernel_log {area}` | kernel messages of the current boot (`journalctl -k -b`), filtered by area (`net`, `storage`, `video`, `memory`, `any`), at most 30 lines, untrusted |
 | `probe_time {}` | NTP synchronised, RTC present, the offset between RTC and system time, time since boot |
+| `get_unit_config {service_id, part}` | (P1) what changed in the configuration since the snapshot of the normal state, the units added since, and systemd's own messages about the unit; secrets masked. See `unit-config.md` |
 
 The existing `get_system_snapshot`, `get_process_stats`, `get_service_status` and `get_service_logs`
 are also used.
@@ -178,7 +179,8 @@ are built into agentd.
 
 `app_anomaly` always runs `get_app_log_deviation`, `get_service_status` and the area probes;
 `peer_connection_anomaly` always runs `get_connection_timeline`, `probe_network` and, when an
-application is configured for the port, `get_app_log_deviation` for it. That is at most 8 tool calls.
+application is configured for the port, `get_app_log_deviation` for it. Both also run `get_unit_config`
+for the application (P1). That is at most 9 tool calls.
 
 ## Report
 

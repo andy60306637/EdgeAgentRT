@@ -273,6 +273,22 @@ void testOddFiles() {
     CHECK(has(v.dump(), "6 of 30") && has(v.dump(), "the full list is in the report"));
 }
 
+// Two values that look the same once masked or cut must say that they differ.
+void testSameText() {
+    Rig r;
+    const std::string tail(200, 'a');
+    put(r.d + "/etc/app.conf", "url = mqtt://u:CANARY15@h/\nlist = " + tail + "1\nfps = 1\n");
+    r.learn();
+    put(r.d + "/etc/app.conf", "url = mqtt://u:CANARY16@h/\nlist = " + tail + "2\nfps = 2\n");
+    const Json e = r.get();
+    for (const std::string& s : {e.dump(), compactUnitConfig(e).dump()}) {
+        CHECK(has(s, "\"was\":\"mqtt://u:***@h/\",\"now\":\"mqtt://u:***@h/\",\"note\":\"changed in a part that is masked or cut off\""));
+        CHECK(has(s, "\"was\":\"1\",\"now\":\"2\"") && !has(s, "\"now\":\"2\",\"note\""));
+        CHECK(!has(s, "CANARY"));
+    }
+    CHECK(has(compactUnitConfig(e).dump(), "aa\",\"note\"") || has(compactUnitConfig(e).dump(), "...\",\"note\""));
+}
+
 // The whole workflow with secrets in every place one can be: none may come out.
 void testNoLeak() {
     Rig r;
@@ -338,6 +354,7 @@ int main() {
     testMessages();
     testCompare();
     testOddFiles();
+    testSameText();
     testNoLeak();
     testAppsKeys();
     return edgeagent::test::finish();

@@ -340,6 +340,13 @@ std::vector<std::pair<std::string, Shown>> byKey(const std::vector<Json>& settin
     return out;
 }
 
+// A changed setting whose two texts look the same differs where the reader cannot see it.
+void noteSameText(Json& change) {
+    const Json *w = change.find("was"), *n = change.find("now");
+    if (w && n && w->isString() && n->isString() && w->asString() == n->asString())
+        change.set("note", str("changed in a part that is masked or cut off"));
+}
+
 Json changesOf(const std::vector<Json>& was, const std::vector<Json>& now, bool withFile) {
     const auto a = byKey(was), b = byKey(now);
     auto in = [](const auto& v, const std::string& k) {
@@ -353,6 +360,7 @@ Json changesOf(const std::vector<Json>& was, const std::vector<Json>& now, bool 
         } else {
             c.set("was", w ? str(clean(w->value, kMaxValue)) : Json());
             c.set("now", n ? str(clean(n->value, kMaxValue)) : Json());
+            noteSameText(c);
         }
         if (withFile && n && !n->file.empty()) c.set("file", str(n->file));
         out.push(std::move(c));
@@ -1062,6 +1070,7 @@ Json compactUnitConfig(const Json& d) {
                         const Json* v = ch.find(k);
                         x.set(k, v && v->isString() ? str(clean(v->asString(), kClip)) : Json());
                     }
+                    noteSameText(x);
                 }
                 out.push(std::move(x));
             }

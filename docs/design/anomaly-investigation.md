@@ -70,9 +70,24 @@ The event carries the run (pid, start), the verdict summary (spine reached, last
 deviation) and at most 5 deviations. The full check is evidence, fetched by the tool below.
 
 **The baseline must match the binary.** The baseline records the SHA-256 of the unit's `ExecStart`
-executable at learning time. If the running binary differs (an update), the monitor raises no
-anomalies for that unit and writes one `app_baseline_stale` trace record and health note, until the
-baseline is learned again.
+executable at learning time and compares it every 60 s. If it differs, the log can no longer be judged:
+the monitor stops checking it (`app_monitor_state: baseline_stale` in the trace) until the baseline is
+learned again.
+
+It says so once, with an `app_anomaly` whose data is `program_changed` (`learned_from`, `now`, and
+whether the path or only the content differs). Until 2026-12-25 it only went silent, and C2's H06, a drop-in
+that changes `ExecStart`, raised nothing. The investigation is the usual one, so the report has the
+configuration differences (`get_unit_config`), and its summary starts with the changed program.
+
+- The same other program must be seen twice, 10 s apart: an update may be writing the file.
+- It is raised once per program, also over a restart of agentd or a reboot (`programs` in
+  `app-monitor-state.json`). When the baseline's program is back, or a new baseline is learned, it is armed
+  again.
+- **The price (owner's choice, 2026-12-25):** every software update raises it once, until the baseline is learned
+  again. The log deviations in that report compare the new program with the old one's baseline
+  (`baseline_stale` in the evidence).
+- An executable that cannot be read raises nothing here; the service then fails to start, which the log and
+  systemd's messages show.
 
 Without a baseline the monitor raises nothing for the unit and says so in the health record.
 

@@ -126,4 +126,24 @@ private:
     std::map<std::pair<int, int64_t>, std::set<std::string>> reported_;
 };
 
+// Notices that a unit runs another program than the one its baseline was learned from: an update, or
+// an ExecStart changed by a drop-in. The log cannot be judged then, so the monitor stops; this says so
+// once instead of going silent (2026-12-25: C2's H06 changed ExecStart and raised nothing). Pure, no I/O.
+class ProgramWatch {
+public:
+    // One check: the unit's executable now and its SHA-256. Returns the event body when the same
+    // other program is seen twice in a row (an update may be writing the file during the first look)
+    // and was not reported before; null otherwise. A program that is the baseline's again re-arms it.
+    Json feed(const std::string& unit, const BaselineFile& baseline, const std::string& exe, const std::string& sha256);
+    // Seen once, not yet confirmed: check again soon.
+    bool pending() const { return !seen_.empty() && seen_ != reported_; }
+    // What was reported. Unlike the runs, it stays valid over a reboot.
+    const std::string& reported() const { return reported_; }
+    void load(const std::string& reported) { reported_ = reported; }
+
+private:
+    std::string seen_;
+    std::string reported_;
+};
+
 }  // namespace edgeagent::investigate

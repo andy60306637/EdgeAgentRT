@@ -349,4 +349,26 @@ Json AppAnomalyDetector::feed(const std::string& unit, const logbase::Run& run, 
     return ev;
 }
 
+Json ProgramWatch::feed(const std::string& unit, const BaselineFile& baseline, const std::string& exe,
+                        const std::string& sha256) {
+    if (sha256.empty()) return Json();  // not readable now: says nothing about the program
+    if (sha256 == baseline.binarySha256) {
+        seen_.clear();
+        reported_.clear();
+        return Json();
+    }
+    const std::string key = baseline.binarySha256 + "|" + exe + "|" + sha256;
+    const bool confirmed = key == seen_;
+    seen_ = key;
+    if (!confirmed || key == reported_) return Json();
+    reported_ = key;
+    Json p = Json::object();
+    p.set("learned_from", str(baseline.binaryPath)).set("now", str(exe));
+    p.set("what", str(exe == baseline.binaryPath ? "content" : "path"));
+    Json ev = Json::object();
+    ev.set("type", str("app_anomaly")).set("source", str("app_monitor")).set("severity", str("warning"));
+    ev.set("resource_id", str(unit)).set("data", Json::object().set("program_changed", std::move(p)));
+    return ev;
+}
+
 }  // namespace edgeagent::investigate

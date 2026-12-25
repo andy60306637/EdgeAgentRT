@@ -504,6 +504,47 @@ void testAppLogAndDetector() {
     CHECK(det.feed("x.service", runs[0], true, logbase::check(learned.baseline, runs[0])).isNull());  // normal run
 }
 
+// 2026-12-25: a unit that runs another program than its baseline's is reported once.
+void testProgramWatch() {
+    BaselineFile b;
+    b.ok = true;
+    b.binaryPath = "/usr/bin/app";
+    b.binarySha256 = "aaa";
+    ProgramWatch w;
+    CHECK(w.feed("app.service", b, "/usr/bin/app", "aaa").isNull());
+    CHECK(!w.pending());
+    CHECK(w.feed("app.service", b, "/bin/sh", "bbb").isNull());  // seen once: an update may be under way
+    CHECK(w.pending());
+    CHECK(w.feed("app.service", b, "/bin/sh", "").isNull());  // unreadable: neither confirms nor clears
+    const Json ev = w.feed("app.service", b, "/bin/sh", "bbb");
+    CHECK(!ev.isNull());
+    CHECK(!w.pending());
+    CHECK_EQ(*ev.findString("type"), std::string("app_anomaly"));
+    CHECK_EQ(*ev.findString("resource_id"), std::string("app.service"));
+    CHECK_EQ(*ev.find("data")->find("program_changed")->findString("what"), std::string("path"));
+    CHECK(w.feed("app.service", b, "/bin/sh", "bbb").isNull());  // once
+    ProgramWatch restarted;  // agentd restarted, or the board rebooted
+    restarted.load(w.reported());
+    CHECK(restarted.feed("app.service", b, "/bin/sh", "bbb").isNull());
+    CHECK(restarted.feed("app.service", b, "/bin/sh", "bbb").isNull());
+    // A partly written update: two different contents, then the final one twice.
+    ProgramWatch u;
+    CHECK(u.feed("app.service", b, "/usr/bin/app", "c1").isNull());
+    CHECK(u.feed("app.service", b, "/usr/bin/app", "c2").isNull());
+    const Json up = u.feed("app.service", b, "/usr/bin/app", "c2");
+    CHECK(!up.isNull());
+    CHECK_EQ(*up.find("data")->find("program_changed")->findString("what"), std::string("content"));
+    // Back to the baseline's program: armed again.
+    CHECK(w.feed("app.service", b, "/usr/bin/app", "aaa").isNull());
+    CHECK(w.reported().empty());
+    CHECK(w.feed("app.service", b, "/bin/sh", "bbb").isNull());
+    CHECK(!w.feed("app.service", b, "/bin/sh", "bbb").isNull());
+    // The report's summary says it first, also when the log shows nothing.
+    const std::string sum = *rdFacts(ev, Json::array()).findString("summary");
+    CHECK(sum.find("/bin/sh") != std::string::npos && sum.find("/usr/bin/app") != std::string::npos);
+    CHECK(sum.find("not watched until") != std::string::npos);
+}
+
 // 2026-12-20: after a restart, a run older than the first poll's window (the newest 15000
 // entries) was seen without its start. The log is now read from the start of the boot in chunks,
 // and is caught up only when a poll comes back short.
@@ -1024,6 +1065,7 @@ int main(int argc, char** argv) {
     testAppLogIncremental();
     testConnectionFindingsSummary();
     testConnectionFindingsOfThisRunOnly();
+    testProgramWatch();
     testAppLogChunkedPoll(fakeJournalctl);
     testConnections();
     testRunnerPeer();

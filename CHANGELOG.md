@@ -7,6 +7,8 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
 ## [Unreleased]
 
 ### Added
+- agentd raises `app_anomaly` once when a unit runs another program than the one its baseline was learned from
+  (an update, or an `ExecStart` changed by a drop-in). Before, the monitor stopped watching without an event.
 - Repository skeleton: C++17 core / agentd stub, Python ai-worker package, schemas,
   systemd unit draft, Yocto layer `meta-edgeagentrt` with kas configuration.
 - `edgeagentrt-image` builds and boots on the Orin Nano 4GB.

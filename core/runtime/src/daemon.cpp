@@ -183,14 +183,16 @@ void servicesThread(Shared& s, std::vector<std::string> units) {
 // ---- application monitor thread (C1, F13) ---------------------------------------
 
 // Reads each configured application's journal, checks its runs against the baseline, raises
-// app_anomaly (investigate::AppAnomalyDetector). No baseline, or one learned from another binary:
-// nothing is raised for that application, and the state is traced once per change.
+// app_anomaly (investigate::AppAnomalyDetector). No baseline: nothing is raised for that application,
+// and the state is traced once per change. A baseline learned from another binary: its log is not
+// judged until the baseline is learned again, and that is raised once (investigate::ProgramWatch).
 void appsThread(Shared& s) {
     const auto& inv = s.config.agent.investigation;
     const int64_t started = monotonicMs();
     struct App {
         scheduler::InvestigatedApp* app;
         investigate::AppAnomalyDetector detector;
+        investigate::ProgramWatch program;
         investigate::BaselineFile baseline;
         int64_t baselineMtime = -1;
         std::string state = "starting";
@@ -200,7 +202,7 @@ void appsThread(Shared& s) {
         std::string lastError;
     };
     std::vector<App> apps;
-    for (auto& a : inv->apps) apps.push_back(App{&a, {}, {}, -1, "starting", {}, 0, 0, {}});
+    for (auto& a : inv->apps) apps.push_back(App{&a, {}, {}, {}, -1, "starting", {}, 0, 0, {}});
     // What the detectors reported survives a restart within the same boot (2026-12-20: each restart
     // re-checked the running app from its start and raised the same app_anomaly again). A file of
     // another boot is ignored: pids and boot times are only meaningful within one boot.
@@ -211,6 +213,10 @@ void appsThread(Shared& s) {
         std::stringstream text;
         text << in.rdbuf();
         const JsonParseResult p = in ? parseJson(text.str()) : JsonParseResult{};
+        if (p.ok)  // another program than the baseline's: reported once, not once per boot
+            if (const Json* pr = p.value.find("programs"))
+                for (auto& a : apps)
+                    if (const std::string* one = pr->findString(a.app->config.unit)) a.program.load(*one);
         const std::string* fileBoot = p.ok ? p.value.findString("boot") : nullptr;
         if (fileBoot && *fileBoot == boot)
             if (const Json* st = p.value.find("apps"))
@@ -221,12 +227,17 @@ void appsThread(Shared& s) {
     auto saveState = [&] {
         if (statePath.empty() || boot.empty()) return;
         Json st = Json::object();
-        for (const auto& a : apps) st.set(a.app->config.unit, a.detector.state());
+        Json programs = Json::object();
+        for (const auto& a : apps) {
+            st.set(a.app->config.unit, a.detector.state());
+            if (!a.program.reported().empty()) programs.set(a.app->config.unit, Json::string(a.program.reported()));
+        }
         const std::string tmp = statePath + ".tmp";
+        mkdir(s.config.reportDir.c_str(), 0755);  // the first event comes before the first report
         bool ok = false;
         {
             std::ofstream out(tmp, std::ios::trunc);
-            out << Json::object().set("version", Json::integer(1)).set("boot", Json::string(boot)).set("apps", std::move(st)).dump() << "\n";
+            out << Json::object().set("version", Json::integer(1)).set("boot", Json::string(boot)).set("apps", std::move(st)).set("programs", std::move(programs)).dump() << "\n";
             ok = static_cast<bool>(out);
         }
         ok = ok && std::rename(tmp.c_str(), statePath.c_str()) == 0;
@@ -276,6 +287,14 @@ void appsThread(Shared& s) {
                 a.nextHashMs = now + 60000;
                 const std::string exe = investigate::unitExecutable(s.config.agent.systemctl, cfg.unit, now + kStepMs, &s.stop);
                 a.exeHash = exe.empty() ? std::string() : investigate::sha256File(exe);
+                const std::string before = a.program.reported();
+                Json ev = a.program.feed(cfg.unit, a.baseline, exe, a.exeHash);
+                if (a.program.pending()) a.nextHashMs = now + 10000;
+                if (a.program.reported() != before) saveState();  // before submitting, as below
+                if (!ev.isNull()) {
+                    ++s.appEvents;
+                    s.submit(std::move(ev), "app_monitor");
+                }
             }
             if (!a.exeHash.empty() && a.exeHash != a.baseline.binarySha256) {
                 setState(a, "baseline_stale", "the unit's binary differs from the one the baseline was learned from");

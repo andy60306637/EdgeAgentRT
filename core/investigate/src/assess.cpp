@@ -821,6 +821,13 @@ Json rdFacts(const Json& event, const Json& observations) {
     Json probes = Json::object();
     const std::string unit = sval(event, "resource_id");
 
+    const Json* evData = event.find("data");
+    if (const Json* pc = evData ? evData->find("program_changed") : nullptr) {
+        const std::string was = sval(*pc, "learned_from"), now = sval(*pc, "now");
+        summary.push_back((was == now ? "the program " + clip(now, 80) + " is not the one the baseline was learned from"
+                                      : "the unit runs " + clip(now, 80) + ", the baseline was learned from " + clip(was, 80)) +
+                          "; its log is not watched until the baseline is learned again");
+    }
     for (const Json* o : obsOf(observations, "get_app_log_deviation")) {
         const Json& d = dataOf(*o);
         const Json* check = d.find("check");

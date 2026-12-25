@@ -1,6 +1,6 @@
 # S0: does a text fact sheet help the 1.5B model? (development)
 
-Date: 2026-12-26 (UTC+8). **Status: planned; this file, the tool and the inputs are committed before the first run.**
+Date: 2026-12-26 (UTC+8). **Status: done; the plan, the tool and the inputs were committed before the first run (deb48ca).**
 
 ## Why
 
@@ -43,3 +43,63 @@ step (`edgeagent-c1-replay`, one retry, rule fallback), temperature 0, one run e
 **What decides:** the sheet is kept as the control arm for S2 and as the starting point of P2 if it names more in 1,
 blames at most one decoy in 2, and loses none of the nine right answers in 3. Otherwise the reasons are written
 down and P2 starts from the present prompt.
+
+---
+
+*Everything below was added after the runs. Above it, only the status line was changed.*
+
+## Result
+
+Run on 2026-12-26 against the board's llama-server. A first run was thrown away: it started before the SSH
+tunnel was up, so every reply was "connection refused". Both arms were then run once, from the start.
+
+| | plain | facts |
+|---|---|---|
+| 1: cause names the decisive thing (12 faults) | 0 | **3** (H06, H08, H11) |
+| 2: cause blames the decoy (4 decoys) | 0 | 0 |
+| 3: culprit right where something was wrong (9) | 9 | 9 |
+| 3: culprit right where nothing was wrong (3) | 0 | **0** |
+| answers from the model, not the rule (16) | 14 | 13 |
+| model replies needed (16 cases) | 18 | 21 |
+| time of the first reply, median | 11.1 s | 11.8 s |
+
+A sheet has 56–350 tokens (median 206, counted with the model's tokenizer).
+
+**By the rule fixed above the sheet is kept**: it names more, blames no decoy and loses none of the nine. It becomes
+S2's control arm and P2's starting point.
+
+## What the number hides
+
+Read by the author after the scoring, not blind, not a score:
+
+- **The three hits are weak.** H11 names the changed logging file and then concludes that the application is
+  running. H08 names the new timer and says it does not explain the anomaly. H06 says the main process did not report
+  readiness, not that the start command was changed.
+- **Two misses are closer than the hits.** H04 names the new directory and that it is read-only, which is the cause;
+  the pattern wanted the setting's name. H03 names the idle timeout, changed from 300 to 5.
+- **Two right answers were rejected by agentd.** In H07 the model named the camera service's new setting, in H09
+  the new `port-monitor.service`. Both cited the log check instead of the configuration evidence, so grounding refused
+  them ("names X, which its evidence does not show") and the rule answered. The sheet's sentences do not
+  say which evidence they come from. That is a flaw of the sheet, and can be fixed.
+- **One decoy did mislead,** in a way the pattern does not count: H10-decoy blames "a configuration change"
+  without naming it. Counted, it would be 1 of 4, still within the rule.
+- **Saying it is not enough.** For 11 of the 12 faults the sheet contains the decisive thing (not H10), often in its
+  first or second line. H01's first line is "app.conf: starts with a UTF-8 byte order mark", and the answer
+  does not mention it.
+- **"Usual size" in words made nothing better.** In the three cases with nothing wrong the model now quotes the
+  sentence "it normally holds 169 MiB, so it is +42 MiB from normal" as the reason to blame the camera service. agentd's
+  own use of the same number, leaving it off the list of candidates, solved these cases (3/3, 2026-12-21).
+
+## What follows
+
+1. **P2:** each sentence carries its evidence id, and the wording says what is *not* a reason. The sentences also belong in
+   the report itself, where a reader gets them whether or not the model uses them.
+2. **S2:** the encoder has to beat a control that is still weak, on the same model. If a plain sentence in the first line
+   is not used, vectors may not be either; the literature's advice to train low-rank adapters applies to both arms.
+   A fair control in S2 is therefore the fact sheet **with the same training**, not only the untrained model.
+3. The patterns stay as they are. New faults need a rating by meaning (blind), not by pattern.
+
+**Limits:** one run per arm, 12 faults read before the sheet was written, patterns written by the same author. It is
+a development number.
+
+Raw data: `raw/2026-12-26-s0-fact-sheet/out/`.

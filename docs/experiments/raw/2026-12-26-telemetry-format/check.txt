@@ -1,0 +1,21 @@
+system 15x15, entity 15x16x10; holes 0/225 and 6/2400; services seen 21, used 16
+NaN, infinite or negative: 0
+  cpu_busy                 0.063 ..      0.091
+  cpu_iowait               0.000 ..      0.003
+  mem_available_mib     2583.344 ..   2592.324
+  stall_cpu                0.008 ..      0.011
+  stall_memory             0.000 ..      0.000
+  stall_io                 0.000 ..      0.006
+  disk_read_mib_s          0.000 ..      0.038
+  disk_write_mib_s         0.000 ..      0.451
+  disk_busy                0.000 ..      0.021
+  net_rx_kib_s             0.012 ..      0.332
+  net_tx_kib_s             0.000 ..      0.051
+  net_errors_s             0.000 ..      0.000
+  tcp_resets_s             0.000 ..      0.000
+  temp_max_c              51.000 ..     51.625
+  processes              222.000 ..    222.000
+  edgeagent-simapp.service: cpu_cores 0.129, cpu_system_cores 0.11, anon_mib 19.6, file_mib 0.00781, majfault_s 0, tasks 17, stall_cpu 0.00161, stall_memory 0, stall_io 0, present 1
+  agentd.service: cpu_cores 0.0128, cpu_system_cores 0.00557, anon_mib 3.22, file_mib 0.0469, majfault_s 0, tasks 8, stall_cpu 9.36e-05, stall_memory 0, stall_io 0, present 1
+  nvargus-daemon.service: cpu_cores 0.123, cpu_system_cores 0.0419, anon_mib 176, file_mib 37.5, majfault_s 0, tasks 31, stall_cpu 0.0042, stall_memory 0, stall_io 0, present 1
+  systemd-udevd.service: cpu_cores 0.00304, cpu_system_cores 0.00253, anon_mib 13.2, file_mib 19.7, majfault_s 0, tasks 29, stall_cpu 0, stall_memory 0, stall_io 0, present 1

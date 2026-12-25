@@ -145,8 +145,8 @@ class Session:
                 *[rate(a, b, dt, 1e6) for a, b in zip(x[6:], y[6:])], 1]
 
 
-def load(files):
-    """Sessions in the order of the files. A cut-off last line (power loss) is skipped, any other bad line is an error."""
+def load(files, step_ms=None):
+    """Sessions in the order of the files; step_ms: coarser steps than recorded (the last sample of each is kept). A cut-off last line (power loss) is skipped, any other bad line is an error."""
     sessions = {}
     for path in files:
         cur = None
@@ -164,6 +164,7 @@ def load(files):
             if r["k"] == "h":
                 if r["format"] != "edgeagent-telemetry/0":
                     raise ValueError(f"{path}: format {r['format']}")
+                r["step_ms"] = max(r["step_ms"], step_ms or 0)
                 cur = sessions.setdefault((r["boot"], r["step_ms"]), Session(r))
             elif cur is None:
                 raise ValueError(f"{path}: no header")

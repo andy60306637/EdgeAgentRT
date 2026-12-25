@@ -12,6 +12,11 @@ add_executable(demo-worker fault_injection/demo_worker.cpp)
 target_link_libraries(demo-worker PRIVATE Threads::Threads)
 edgeagent_set_warnings(demo-worker)
 
+# S1 (telemetry data set): an ordinary service that turns bad on a signal. Built, not installed.
+add_executable(episode-worker fault_injection/episode_worker.cpp)
+target_link_libraries(episode-worker PRIVATE Threads::Threads)
+edgeagent_set_warnings(episode-worker)
+
 # F14: connection timeline from capture files (no privileges, no libpcap).
 add_executable(edgeagent-conntrace capture/conntrace_main.cpp)
 target_link_libraries(edgeagent-conntrace PRIVATE edgeagent_core)

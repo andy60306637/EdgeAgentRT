@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Does an episode's fault leave a trace in the recorded numbers?   visible.py LOG.jsonl TELEMETRY... [--step-ms N]
+
+For each episode of episodes.py: the values its family should move, from one minute after the application was ready
+until the onset, against the minutes after the onset.
+  levels: the median of each minute after the onset; |difference| / max(1.4826 * MAD before, floor) of the largest one
+  counts: the sum of each minute; (largest after - largest before) / sqrt(largest before + 1)
+An episode is visible when one of its values reaches 5. The same is done for the units that nothing was done to: that
+is how often the rule fires by itself. Stdlib only.
+"""
+import argparse
+import json
+import statistics
+import sys
+
+import windows
+
+APP = "edgeagent-simapp.service"
+CAMERA = "nvargus-daemon.service"
+Z = 5
+# the smallest spread worth calling noise, in the feature's own unit
+FLOOR = {"cpu_cores": 0.01, "anon_mib": 0.25, "tasks": 0.2, "present": 0.1, "disk_write_mib_s": 0.2, "disk_busy": 0.01, "mem_available_mib": 5,
+         "stall_io": 0.005, "net_rx_kib_s": 0.5}
+UNIT_ALL = ("cpu_cores", "anon_mib", "tasks", "present", "warnings", "new_templates", "failures")
+EXPECT = {
+    "cpu_hog": [("unit", "cpu_cores")], "mem_leak": [("unit", "anon_mib")], "io_hog": [("system", "disk_write_mib_s"), ("system", "disk_busy")],
+    "crash_loop": [("unit", "failures")], "dead_dependency": [("unit", "failures"), ("unit", "present")],
+    "app_leak": [("app", "anon_mib")], "app_hang": [("app", f) for f in UNIT_ALL], "app_crash": [("app", "failures")],
+    "app_slow": [("app", f) for f in UNIT_ALL], "net_down": [("app", f) for f in UNIT_ALL], "volume_full": [("app", f) for f in UNIT_ALL],
+    "camera_down": [("camera", "present"), ("app", "warnings"), ("app", "failures")],
+}
+
+
+def series(session, slots, name, feature, known):
+    out = []
+    for s in slots:
+        p, c = session.samples.get(s - 1), session.samples.get(s)
+        if feature in windows.SYSTEM and name == "system":
+            v = session._system(p, c)[windows.SYSTEM.index(feature)]
+        elif feature in windows.ENTITY:
+            v = session._entity(p, c, name)[windows.ENTITY.index(feature)]
+        else:
+            u = session.logs.get(s, {}).get(name, {"n": 0, "w": 0, "tmpl": {}, "state": {}})
+            if not any(a <= s < b for a, b in session.read):
+                v = None
+            elif feature == "warnings":
+                v = u["w"]
+            elif feature == "new_templates":
+                v = sum(n for t, n in u["tmpl"].items() if t not in known.get(name, ()))
+            else:
+                v = sum(n for k, n in u["state"].items() if windows.STATES.get(k) == 2)
+        out.append(v)
+    return out
+
+
+def minutes(values, per):
+    blocks = [[v for v in values[i:i + per] if v is not None] for i in range(0, len(values) - per // 2, per)]
+    return [b for b in blocks if b]
+
+
+def score(before, after, feature, per):
+    b, a = minutes(before, per), minutes(after, per)
+    if not b or not a:
+        return None
+    if feature in FLOOR:
+        flat = [v for x in b for v in x]
+        mid = statistics.median(flat)
+        spread = max(1.4826 * statistics.median(abs(v - mid) for v in flat), FLOOR[feature])
+        return max((statistics.median(x) - mid for x in a), key=abs) / spread
+    most = max(map(sum, b))
+    return (max(map(sum, a)) - most) / (most + 1) ** 0.5
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("log")
+    ap.add_argument("telemetry", nargs="+")
+    ap.add_argument("--plan", required=True)
+    ap.add_argument("--step-ms", type=int)
+    a = ap.parse_args()
+    plan = {e["id"]: e for e in map(json.loads, open(a.plan))}
+    sessions = {s.boot: s for s in windows.load(a.telemetry, a.step_ms)}
+    boot, ep = None, {}
+    for r in map(json.loads, open(a.log)):
+        if r["k"] == "run":
+            boot = r["boot"]
+        elif r["k"] in ("start", "onset", "end"):
+            if r["k"] == "start":
+                ep[r["id"]] = {"boot": boot}
+            ep[r["id"]].update({k: v for k, v in r.items() if k != "k"})
+    seen = faults = fired = tried = 0
+    for i, e in ep.items():
+        if "onset_ms" not in e or "end_ms" not in e or e.get("error"):
+            print(f"{i} {e['family']}: not finished: {e.get('error')}")
+            continue
+        s = next(v for k, v in sessions.items() if k.startswith(e["boot"]) or e["boot"].startswith(k))
+        per = 60000 // s.step
+        first, onset, end = (e["ready_ms"] + 60000) // s.step, e["onset_ms"] // s.step, e["end_ms"] // s.step
+        before, after = range(first, onset), range(onset + 1, end)
+        holes = sum(x not in s.samples for x in range(first, end))
+        known = s.templates(e["mono_ms"] // s.step, onset)
+        units = plan[i]["units"]
+        actor = units[plan[i]["actor"]]["name"]
+        who = {"unit": actor, "app": APP, "camera": CAMERA, "system": "system"}
+
+        def z(name, f):
+            return score(series(s, before, name, f, known), series(s, after, name, f, known), f, per)
+
+        got = {f"{w}.{f}": z(who[w], f) for w, f in EXPECT.get(e["family"], [])}
+        ok = any(v is not None and abs(v) >= Z for v in got.values())
+        idle = [u["name"] for u in units if u["name"] != actor]
+        by = {f"{n.split('.')[0]}.{f}": z(n, f) for n in idle for f in UNIT_ALL}
+        loud = {k: round(v, 1) for k, v in by.items() if v is not None and abs(v) >= Z}
+        tried += len(idle)
+        fired += len({k.split(".")[0] for k in loud})
+        if e["label"] == "fault":
+            faults += 1
+            seen += ok
+        print(f"{i} {e['family']:16}{'visible' if ok else 'fine' if e['label'] == 'fine' else 'NOT VISIBLE':12} missing steps {holes:3}  "
+              + " ".join(f"{k}={'-' if v is None else format(v, '.1f')}" for k, v in got.items()) + (f"   bystanders: {loud}" if loud else ""))
+    print(f"visible: {seen} of {faults} faults; bystander units that fire: {fired} of {tried}; step {next(iter(sessions.values())).step} ms")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

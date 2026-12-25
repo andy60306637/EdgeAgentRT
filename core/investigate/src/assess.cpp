@@ -828,6 +828,14 @@ Json rdFacts(const Json& event, const Json& observations) {
                                       : "the unit runs " + clip(now, 80) + ", the baseline was learned from " + clip(was, 80)) +
                           "; its log is not watched until the baseline is learned again");
     }
+    if (const Json* cc = evData ? evData->find("config_changed") : nullptr) {
+        std::string s = "the unit was started with a configuration that differs from the snapshot of " + sval(*cc, "snapshot_learned_at");
+        const Json* ds = cc->find("differences");
+        const int64_t total = ival(*cc, "total");
+        if (ds && ds->isArray() && !ds->items().empty() && ds->items().front().isString()) s += ": " + clip(ds->items().front().asString(), 160);
+        if (total > 1) s += " (and " + std::to_string(total - 1) + " more)";
+        summary.push_back(s);
+    }
     for (const Json* o : obsOf(observations, "get_app_log_deviation")) {
         const Json& d = dataOf(*o);
         const Json* check = d.find("check");

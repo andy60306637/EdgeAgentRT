@@ -172,15 +172,36 @@ bool AppLog::polled() const {
     return polled_;
 }
 
+namespace {
+// path= of an ExecStart value as systemctl prints it.
+std::string execPath(const std::string& execStart) {
+    const auto p = execStart.find("path=");
+    if (p == std::string::npos) return {};
+    const auto e = execStart.find_first_of(" ;}", p + 5);
+    return execStart.substr(p + 5, e == std::string::npos ? std::string::npos : e - p - 5);
+}
+}  // namespace
+
 std::string unitExecutable(const std::string& systemctl, const std::string& unit, int64_t deadlineMs,
                            const ipc::CancelToken* cancel) {
     const auto r = tools::runCapture({systemctl, "show", unit, "--no-pager", "-p", "ExecStart", "--value"}, deadlineMs,
                                      cancel, 8192);
     if (!r.exited || r.exit_code != 0) return {};
-    const auto p = r.out.find("path=");
-    if (p == std::string::npos) return {};
-    const auto e = r.out.find_first_of(" ;}", p + 5);
-    return r.out.substr(p + 5, e == std::string::npos ? std::string::npos : e - p - 5);
+    return execPath(r.out);
+}
+
+UnitProgram unitProgram(const std::string& systemctl, const std::string& unit, int64_t deadlineMs,
+                        const ipc::CancelToken* cancel) {
+    UnitProgram u;
+    const auto r = tools::runCapture({systemctl, "show", unit, "--no-pager", "-p", "ExecStart", "-p", "ExecMainStartTimestampMonotonic"},
+                                     deadlineMs, cancel, 8192);
+    if (!r.exited || r.exit_code != 0) return u;
+    const auto props = tools::parseSystemctlShow(r.out);
+    if (props.empty()) return u;
+    if (const auto e = props.front().find("ExecStart"); e != props.front().end()) u.exe = execPath(e->second);
+    if (const auto s = props.front().find("ExecMainStartTimestampMonotonic"); s != props.front().end())
+        u.startMs = std::strtoll(s->second.c_str(), nullptr, 10) / 1000;
+    return u;
 }
 
 long unitUid(const std::string& systemctl, const std::string& unit, int64_t deadlineMs, const ipc::CancelToken* cancel) {

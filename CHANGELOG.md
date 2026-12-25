@@ -7,6 +7,8 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
 ## [Unreleased]
 
 ### Added
+- agentd compares an application's configuration with its snapshot once per start of the unit and raises
+  `app_anomaly` once per difference, so a changed setting that leaves the log normal is reported too.
 - agentd raises `app_anomaly` once when a unit runs another program than the one its baseline was learned from
   (an update, or an `ExecStart` changed by a drop-in). Before, the monitor stopped watching without an event.
 - Repository skeleton: C++17 core / agentd stub, Python ai-worker package, schemas,
@@ -287,6 +289,8 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
   - On C2's 12 faults (a development number): all key facts in the evidence for 7/12, from 0/24 before.
 
 ### Fixed
+- A unit that had used more than a minute of CPU time raised a false `app_anomaly` when it was stopped normally:
+  systemd then writes "Consumed 23min 33.9s CPU time" instead of "21.5s", which no short baseline run contains.
 - agentd's RSS grew with the app's journal (about 1 KiB a line, up to about 26 MB), found in E5. The app
   monitor's `AppLog` now builds its runs as lines arrive and lends them out without copying. `logbase::check`
   no longer copies each raw line. A long run keeps 3,000 lines instead of 10,000

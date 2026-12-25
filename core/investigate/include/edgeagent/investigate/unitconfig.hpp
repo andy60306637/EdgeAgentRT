@@ -87,8 +87,42 @@ Json systemdMessagesFromJournal(const std::string& jsonLines, int64_t sinceBootM
 
 // The data of get_unit_config, summary part: the state against the snapshot, and the findings.
 // `runStartWallMs`: when the investigated run started (0: not known).
+// `differences`: also gets the findings that say something differs from the snapshot now, without the
+// units added elsewhere (they may have nothing to do with this one).
 Json unitConfigEvidence(const std::string& unit, const ConfigSnapshot& snapshot, const Json& state, Json messages,
-                        int64_t runStartWallMs);
+                        int64_t runStartWallMs, std::vector<std::string>* differences = nullptr);
+
+// What differs from the snapshot, for the monitor: the findings, and a key that is the same as long as
+// the difference is. Both empty: no difference.
+struct ConfigDifference {
+    std::vector<std::string> findings;
+    std::string key;
+};
+ConfigDifference configDifference(const std::string& unit, const ConfigSnapshot& snapshot, const Json& state);
+
+// Notices that a unit was started with a configuration that differs from the snapshot. A fault like that
+// can leave the log normal, and then nothing else looks (2026-12-25: C2's H02 was not detected). One
+// comparison per start of the unit, not a poll of the files; the same difference is raised once. Pure, no I/O.
+class ConfigWatch {
+public:
+    // This start of the unit (ms since boot; <= 0: never started) was not compared yet.
+    bool due(int64_t startMs) const { return startMs > 0 && startMs != checkedStart_; }
+    // One comparison. Returns the event body when the same difference is seen twice in a row (files may
+    // be being written during the first look) and was not reported before; null otherwise. `covered`:
+    // this start already raised an event, whose report has the configuration too. No difference
+    // re-arms it.
+    Json feed(const std::string& unit, int64_t startMs, const std::string& learnedAt, const ConfigDifference& d, bool covered);
+    // Nothing to compare with.
+    void skip(int64_t startMs) { checkedStart_ = startMs; }
+    // {"start_ms": N, "reported": KEY}. What was reported stays valid over a reboot, the start does not.
+    Json state() const;
+    void load(const Json& state, bool sameBoot);
+
+private:
+    int64_t checkedStart_ = 0;
+    std::string seen_;
+    std::string reported_;
+};
 
 // Everything together, as the tool runs it. `part`: summary | app_config | unit_files | systemd_messages.
 Json getUnitConfig(const AppConfig& app, const UnitConfigEnv& env, const std::string& part, int64_t sinceBootMs,

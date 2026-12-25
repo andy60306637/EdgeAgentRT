@@ -350,6 +350,18 @@ void countsScaleWithRunLength() {
     const Json longCheck = check(b2, longRun, running);
     CHECK_EQ(*longCheck.findString("verdict"), std::string("normal"));
     CHECK(hasKind(check(b2, run(15, 20, true)), "spine_stopped", "S900"));
+
+    // 2026-12-26: systemd's CPU time of a stopped unit has more parts after a minute; not a deviation
+    auto stopped = [&](int pid, int seconds, const std::string& cpu) {
+        Run r = withEnd(pid, seconds);
+        r.entries.push_back(Entry{r.startMs + 1000 * seconds + 300, 1, true, "app.service: Consumed " + cpu + " CPU time."});
+        return r;
+    };
+    const auto b7 = learn({stopped(61, 20, "812ms"), stopped(62, 25, "21.5s"), stopped(63, 30, "33.938s")}).baseline;
+    for (const char* cpu : {"5s", "23min 33.938s", "1h 2min 3.4s", "2d 1h 5min 7s"}) {
+        const Json c = check(b7, stopped(64, 25, cpu));
+        CHECK_EQ(*c.findString("verdict"), std::string("normal"));
+    }
 }
 
 int main() {

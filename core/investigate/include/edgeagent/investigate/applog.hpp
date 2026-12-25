@@ -86,6 +86,14 @@ private:
 std::string unitExecutable(const std::string& systemctl, const std::string& unit, int64_t deadlineMs,
                            const ipc::CancelToken* cancel = nullptr);
 
+// The same, and when the unit's main process was last started (ms since boot; 0: never, or not known).
+struct UnitProgram {
+    std::string exe;
+    int64_t startMs = 0;
+};
+UnitProgram unitProgram(const std::string& systemctl, const std::string& unit, int64_t deadlineMs,
+                        const ipc::CancelToken* cancel = nullptr);
+
 // The uid a unit's process runs as (its User=, resolved through the passwd database; root when
 // unset), or -1 if it cannot be found (DynamicUser, an unknown name, systemctl failed).
 long unitUid(const std::string& systemctl, const std::string& unit, int64_t deadlineMs, const ipc::CancelToken* cancel);

@@ -780,11 +780,12 @@ Json systemdMessages(const std::string& unit, const UnitConfigEnv& env, int64_t 
 }
 
 Json unitConfigEvidence(const std::string& unit, const ConfigSnapshot& snapshot, const Json& state, Json messages,
-                        int64_t runStartWallMs) {
+                        int64_t runStartWallMs, std::vector<std::string>* changed) {
     const bool have = snapshot.status == "ok";
     std::vector<std::string> findings;
     size_t differences = 0;
-    auto say = [&](std::string s, bool difference = true) {
+    auto say = [&](std::string s, bool difference = true, bool fromSnapshot = true) {
+        if (changed && difference && fromSnapshot) changed->push_back(s);
         findings.push_back(std::move(s));
         if (difference) ++differences;
     };
@@ -799,9 +800,10 @@ Json unitConfigEvidence(const std::string& unit, const ConfigSnapshot& snapshot,
         if (f.findString("link_target")) out.set("link_target", *f.find("link_target"));
         bool show = status != "ok" && status != "absent";
         if (have && !w) say(name + ": not in the snapshot (declared in apps.d after it was taken)", false);
-        if (status == "unreadable") say(name + ": agentd has no permission to read it", false);
-        if (status == "too_large" || status == "not_regular") say(name + ": not read (" + status + ")", false);
         const std::string wasStatus = w ? sval(*w, "status") : "";
+        const std::string since = wasStatus == "ok" ? "; it could be read when the snapshot was taken" : "";
+        if (status == "unreadable") say(name + ": agentd has no permission to read it" + since, !since.empty());
+        if (status == "too_large" || status == "not_regular") say(name + ": not read (" + status + ")" + since, !since.empty());
         if (w && wasStatus == "ok" && status == "absent") {
             say(name + ": the file is gone; it existed when the snapshot was taken");
             show = true;
@@ -876,7 +878,7 @@ Json unitConfigEvidence(const std::string& unit, const ConfigSnapshot& snapshot,
         } else if (touched) {
             out.set("changed", str("written or replaced since the snapshot; the content is not read"));
         }
-        if (dangling) say(path + ": a link to " + sval(f, "target") + ", which does not exist", have);
+        if (dangling) say(path + ": a link to " + sval(f, "target") + ", which does not exist", have, touched || !what.empty());
         else if (sval(f, "status") == "absent") say(path + ": is gone");
         else say(path + ": changed since the snapshot (" + (what.empty() ? "written or replaced" : what.front()) + ")");
         priv.push(std::move(out));
@@ -941,7 +943,8 @@ Json unitConfigEvidence(const std::string& unit, const ConfigSnapshot& snapshot,
             if (u.find("exec")) out.set("exec", std::move(ex));
             if (w) out.set("changed", Json::boolean(true));
             say(sval(u, "unit") + (w ? ": this unit was changed since the snapshot" : ": this unit was added since the snapshot") +
-                " (it may have nothing to do with the problem)");
+                    " (it may have nothing to do with the problem)",
+                true, false);
             added.push(std::move(out));
         }
 
@@ -984,6 +987,67 @@ Json unitConfigEvidence(const std::string& unit, const ConfigSnapshot& snapshot,
     }
     d.set("systemd_messages", std::move(messages));
     return d;
+}
+
+ConfigDifference configDifference(const std::string& unit, const ConfigSnapshot& snapshot, const Json& state) {
+    ConfigDifference d;
+    if (snapshot.status != "ok") return d;
+    const Json e = unitConfigEvidence(unit, snapshot, state, Json::array(), 0, &d.findings);
+    if (d.findings.empty()) return d;
+    std::string all;
+    for (const auto& f : d.findings) all += f + "\n";
+    all += e.find("private_files")->dump();
+    // The values too. A masked or cut one looks the same after a second change, so a file or unit that
+    // differs also counts with all it holds.
+    for (const Json& f : list(e, "app_config")) {
+        all += f.dump();
+        if (const Json* s = entry(state, "config", "file", sval(f, "file"))) all += sval(*s, "hmac");
+    }
+    for (const Json& u : list(e, "unit_files")) {
+        all += u.dump();
+        if (const Json* s = entry(state, "units", "unit", sval(u, "unit")))
+            if (const Json* set = s->find("settings")) all += set->dump();
+    }
+    d.key = sha256Hex(all);
+    return d;
+}
+
+Json ConfigWatch::feed(const std::string& unit, int64_t startMs, const std::string& learnedAt, const ConfigDifference& d,
+                       bool covered) {
+    if (d.key.empty()) {
+        seen_.clear();
+        reported_.clear();
+        checkedStart_ = startMs;
+        return Json();
+    }
+    const std::string key = learnedAt + "|" + d.key;
+    const bool confirmed = key == seen_;
+    seen_ = key;
+    if (!confirmed) return Json();
+    checkedStart_ = startMs;
+    if (key == reported_) return Json();
+    reported_ = key;
+    if (covered) return Json();
+    Json what = Json::array();
+    for (const auto& f : d.findings)
+        if (what.items().size() < 5) what.push(str(clean(f, 240)));
+    Json c = Json::object().set("snapshot_learned_at", str(learnedAt)).set("differences", std::move(what));
+    c.set("total", Json::integer(static_cast<int64_t>(d.findings.size())));
+    return Json::object()
+        .set("type", str("app_anomaly"))
+        .set("source", str("app_monitor"))
+        .set("severity", str("warning"))
+        .set("resource_id", str(unit))
+        .set("data", Json::object().set("config_changed", std::move(c)));
+}
+
+Json ConfigWatch::state() const {
+    return Json::object().set("start_ms", Json::integer(checkedStart_)).set("reported", str(reported_));
+}
+
+void ConfigWatch::load(const Json& state, bool sameBoot) {
+    reported_ = sval(state, "reported");
+    checkedStart_ = sameBoot ? ival(state, "start_ms") : 0;
 }
 
 Json getUnitConfig(const AppConfig& app, const UnitConfigEnv& env, const std::string& part, int64_t sinceBootMs,

@@ -189,7 +189,8 @@ and `learned_at`.
 - **No snapshot:** the tool still returns the current notes, drop-ins, private files' metadata and
   systemd's messages, with `"snapshot": "absent"`. It then never says that something changed or did
   not change.
-- **After an intended change** every report shows the difference until someone learns again. This is
+- **After an intended change** the monitor raises one event, and every report shows the difference, until
+  someone learns again. This is
   deliberate, and the evidence shows `learned_at` so a reader can judge it.
 
 ## What the evidence looks like
@@ -249,7 +250,9 @@ and `learned_at`.
 - **The rule does not change in P1.** Categories, sides and the rule's assessment stay as they are.
   P1 adds evidence; how the report uses it is P2. This also keeps the replays of C1 and C2 identical,
   since they contain no such observation.
-- **No polling.** The tool runs only during an investigation, so agentd's idle CPU does not change.
+- **No polling of files.** The tool runs during an investigation, and since 2026-12-26 the application monitor
+  makes the same comparison once per start of the unit and raises an event on a difference
+  (`docs/design/anomaly-investigation.md`).
 - **Reading safely:** open with `O_NONBLOCK`, accept only a regular file (`fstat`), at most 64 KiB, and
   honour the tool's deadline. A FIFO or a huge file cannot hang agentd.
 - **Untrusted text.** Values and messages are data written by others. They are marked `untrusted`,

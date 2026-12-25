@@ -177,12 +177,26 @@ struct Seen {
     std::vector<std::pair<std::string, double>> values;
 };
 
+// systemd writes the CPU time of a stopped unit as a span: "812ms", "21.5s", "23min 33.9s", "1h 2min 3s". The
+// number of parts depends only on how long the unit ran; one form for all (2026-12-26: a run that used more than
+// a minute of CPU raised app_anomaly when it was stopped normally).
+void oneTimeSpan(std::string& tmpl) {
+    static const std::string kBefore = ": Consumed ", kAfter = " CPU time";
+    const size_t b = tmpl.find(kBefore);
+    if (b == std::string::npos) return;
+    const size_t s = b + kBefore.size(), e = tmpl.find(kAfter, s);
+    if (e != std::string::npos) tmpl.replace(s, e - s, "<n>s");
+}
+
 std::vector<Seen> templatesOf(const Run& run) {
     std::vector<Seen> out;
     out.reserve(run.entries.size());
     for (const Entry& e : run.entries) {
         Normalized n = normalize(e.message);
-        if (e.supervisor) n.tmpl = "[supervisor] " + n.tmpl;
+        if (e.supervisor) {
+            oneTimeSpan(n.tmpl);
+            n.tmpl = "[supervisor] " + n.tmpl;
+        }
         out.push_back({std::move(n.tmpl), e.tMs - run.startMs, &e.message, e.supervisor, std::move(n.values)});
     }
     return out;

@@ -23,6 +23,7 @@
 #include "edgeagent/investigate/applog.hpp"
 #include "edgeagent/investigate/connwatch.hpp"
 #include "edgeagent/investigate/sha256.hpp"
+#include "edgeagent/investigate/unitconfig.hpp"
 #include "edgeagent/netcap/capture_dir.hpp"
 #include "edgeagent/ipc/frame.hpp"
 #include "edgeagent/resource/snapshot.hpp"
@@ -186,6 +187,8 @@ void servicesThread(Shared& s, std::vector<std::string> units) {
 // app_anomaly (investigate::AppAnomalyDetector). No baseline: nothing is raised for that application,
 // and the state is traced once per change. A baseline learned from another binary: its log is not
 // judged until the baseline is learned again, and that is raised once (investigate::ProgramWatch).
+// Each start of the application's unit is also compared once with its configuration snapshot
+// (investigate::ConfigWatch), with or without a log baseline.
 void appsThread(Shared& s) {
     const auto& inv = s.config.agent.investigation;
     const int64_t started = monotonicMs();
@@ -193,16 +196,18 @@ void appsThread(Shared& s) {
         scheduler::InvestigatedApp* app;
         investigate::AppAnomalyDetector detector;
         investigate::ProgramWatch program;
+        investigate::ConfigWatch config;
+        int64_t raisedMs = 0;  // the newest moment (ms since boot) an event of this monitor is about
         investigate::BaselineFile baseline;
         int64_t baselineMtime = -1;
         std::string state = "starting";
         std::string exeHash;
-        int64_t nextHashMs = 0;
+        int64_t nextUnitMs = 0;
         int64_t nextPollMs = 0;
         std::string lastError;
     };
     std::vector<App> apps;
-    for (auto& a : inv->apps) apps.push_back(App{&a, {}, {}, {}, -1, "starting", {}, 0, 0, {}});
+    for (auto& a : inv->apps) apps.push_back(App{&a, {}, {}, {}, 0, {}, -1, "starting", {}, 0, 0, {}});
     // What the detectors reported survives a restart within the same boot (2026-12-20: each restart
     // re-checked the running app from its start and raised the same app_anomaly again). A file of
     // another boot is ignored: pids and boot times are only meaningful within one boot.
@@ -218,6 +223,9 @@ void appsThread(Shared& s) {
                 for (auto& a : apps)
                     if (const std::string* one = pr->findString(a.app->config.unit)) a.program.load(*one);
         const std::string* fileBoot = p.ok ? p.value.findString("boot") : nullptr;
+        if (const Json* cs = p.ok ? p.value.find("configs") : nullptr)
+            for (auto& a : apps)
+                if (const Json* one = cs->find(a.app->config.unit)) a.config.load(*one, fileBoot && *fileBoot == boot);
         if (fileBoot && *fileBoot == boot)
             if (const Json* st = p.value.find("apps"))
                 for (auto& a : apps)
@@ -228,26 +236,28 @@ void appsThread(Shared& s) {
         if (statePath.empty() || boot.empty()) return;
         Json st = Json::object();
         Json programs = Json::object();
+        Json configs = Json::object();
         for (const auto& a : apps) {
             st.set(a.app->config.unit, a.detector.state());
             if (!a.program.reported().empty()) programs.set(a.app->config.unit, Json::string(a.program.reported()));
+            configs.set(a.app->config.unit, a.config.state());
         }
         const std::string tmp = statePath + ".tmp";
         mkdir(s.config.reportDir.c_str(), 0755);  // the first event comes before the first report
         bool ok = false;
         {
             std::ofstream out(tmp, std::ios::trunc);
-            out << Json::object().set("version", Json::integer(1)).set("boot", Json::string(boot)).set("apps", std::move(st)).set("programs", std::move(programs)).dump() << "\n";
+            out << Json::object().set("version", Json::integer(1)).set("boot", Json::string(boot)).set("apps", std::move(st)).set("programs", std::move(programs)).set("configs", std::move(configs)).dump() << "\n";
             ok = static_cast<bool>(out);
         }
         ok = ok && std::rename(tmp.c_str(), statePath.c_str()) == 0;
         if (!ok && !stateWriteFailed) s.trace("app_state_write_failed", Json::object().set("path", Json::string(statePath)).set("error", Json::string(std::strerror(errno))));
         stateWriteFailed = !ok;
     };
-    constexpr int64_t kStepMs = 10000;  // journal read, systemctl, hashing: each bounded by this
+    constexpr int64_t kStepMs = 10000;  // journal read, systemctl, hashing, configuration: each bounded by this
     int64_t maxPoll = 1000;
     for (const auto& a : apps) maxPoll = std::max<int64_t>(maxPoll, a.app->config.pollS * 1000);
-    const int64_t budget = maxPoll + 4 * kStepMs + 5000;
+    const int64_t budget = maxPoll + 5 * kStepMs + 5000;
     auto setState = [&](App& a, const std::string& st, const std::string& detail) {
         if (st == a.state) return;
         a.state = st;
@@ -273,28 +283,59 @@ void appsThread(Shared& s) {
             if (mtime != a.baselineMtime) {
                 a.baselineMtime = mtime;
                 a.baseline = investigate::loadBaselineFile(cfg.baseline);
-                a.nextHashMs = 0;
+                a.nextUnitMs = 0;
                 if (a.baseline.ok && a.baseline.unit != cfg.unit) {
                     a.baseline.ok = false;
                     a.baseline.error = "baseline was learned for " + a.baseline.unit;
                 }
             }
-            if (!a.baseline.ok) {
-                setState(a, "no_baseline", a.baseline.error);
-                continue;
-            }
-            if (now >= a.nextHashMs) {  // the binary may be replaced by an update
-                a.nextHashMs = now + 60000;
-                const std::string exe = investigate::unitExecutable(s.config.agent.systemctl, cfg.unit, now + kStepMs, &s.stop);
-                a.exeHash = exe.empty() ? std::string() : investigate::sha256File(exe);
-                const std::string before = a.program.reported();
-                Json ev = a.program.feed(cfg.unit, a.baseline, exe, a.exeHash);
-                if (a.program.pending()) a.nextHashMs = now + 10000;
-                if (a.program.reported() != before) saveState();  // before submitting, as below
-                if (!ev.isNull()) {
+            if (now >= a.nextUnitMs) {
+                a.nextUnitMs = now + 60000;
+                const auto unit = investigate::unitProgram(s.config.agent.systemctl, cfg.unit, now + kStepMs, &s.stop);
+                std::vector<Json> events;
+                bool save = false;
+                if (a.baseline.ok) {  // the binary may be replaced by an update
+                    a.exeHash = unit.exe.empty() ? std::string() : investigate::sha256File(unit.exe);
+                    const std::string before = a.program.reported();
+                    Json ev = a.program.feed(cfg.unit, a.baseline, unit.exe, a.exeHash);
+                    if (a.program.pending()) a.nextUnitMs = now + 10000;
+                    save = a.program.reported() != before;
+                    if (!ev.isNull()) {
+                        a.raisedMs = monotonicMs();
+                        events.push_back(std::move(ev));
+                    }
+                }
+                if (a.config.due(unit.startMs)) {
+                    const auto snap = investigate::loadConfigSnapshot(cfg.configSnapshot, cfg.unit);
+                    if (snap.status != "ok") {
+                        a.config.skip(unit.startMs);
+                    } else {
+                        investigate::UnitConfigEnv env;
+                        env.systemctl = s.config.agent.systemctl;
+                        env.journalctl = s.config.agent.journalctl;
+                        if (!inv->unitDirs.empty()) env.unitDirs = inv->unitDirs;
+                        env.cancel = &s.stop;
+                        std::string err;
+                        const Json st = investigate::captureConfigState(cfg, env, snap.hmacKey, monotonicMs() + kStepMs, err);
+                        // Not readable now (systemctl failed): looked at again at the next check.
+                        if (err.empty()) {
+                            Json ev = a.config.feed(cfg.unit, unit.startMs, snap.learnedAt,
+                                                    investigate::configDifference(cfg.unit, snap, st), a.raisedMs >= unit.startMs);
+                            if (!ev.isNull()) events.push_back(std::move(ev));
+                            if (a.config.due(unit.startMs)) a.nextUnitMs = now + 10000;
+                            else save = true;
+                        }
+                    }
+                }
+                if (save) saveState();  // before submitting, as below
+                for (auto& ev : events) {
                     ++s.appEvents;
                     s.submit(std::move(ev), "app_monitor");
                 }
+            }
+            if (!a.baseline.ok) {
+                setState(a, "no_baseline", a.baseline.error);
+                continue;
             }
             if (!a.exeHash.empty() && a.exeHash != a.baseline.binarySha256) {
                 setState(a, "baseline_stale", "the unit's binary differs from the one the baseline was learned from");
@@ -331,7 +372,9 @@ void appsThread(Shared& s) {
                     o.highOnly.insert(cfg.highOnly.begin(), cfg.highOnly.end());
                     const Json check = logbase::check(a.baseline.baseline, run, o);
                     Json ev = a.detector.feed(cfg.unit, run, finished, check);
-                    if (!ev.isNull()) events.push_back(std::move(ev));
+                    if (ev.isNull()) continue;
+                    if (!run.entries.empty()) a.raisedMs = std::max(a.raisedMs, run.entries.back().tMs);
+                    events.push_back(std::move(ev));
                 }
             });
             if (!events.empty()) saveState();  // before submitting: a restart right after must not raise them again

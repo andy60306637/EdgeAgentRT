@@ -242,6 +242,87 @@ void testCompare() {
     CHECK(has(r.get(0, "systemd_messages").dump(), "start_limit"));
 }
 
+// 2026-12-26: a unit started with a configuration that differs from the snapshot is reported once.
+void testConfigWatch() {
+    Rig r;
+    r.learn();
+    const ConfigSnapshot snap = loadConfigSnapshot(r.app.configSnapshot, r.app.unit);
+    auto diff = [&] {
+        std::string err;
+        const Json st = captureConfigState(r.app, r.env, snap.hmacKey, r.deadline(), err);
+        CHECK_EQ(err, std::string());
+        return configDifference(r.app.unit, snap, st);
+    };
+    const std::string conf = r.d + "/etc/app.conf";
+    const std::string normal = r.slurp(conf);
+    auto same = [&] {
+        const ConfigDifference d = diff();
+        return d.key.empty() && d.findings.empty();
+    };
+    CHECK(same());
+    // Not a difference of this unit: a unit added elsewhere, a comment, a daemon-reload's worth of nothing.
+    put(r.d + "/units/other.service", "[Service]\nExecStart=/bin/true\n");
+    CHECK(same());
+    put(conf, "# a comment\n" + normal);
+    CHECK(same());
+
+    put(conf, "fps = 30\nidle_s = 5\nlisten = any\nmqtt_password = CANARY1\nsite_code = CANARY2\n");
+    const ConfigDifference a = diff();
+    CHECK_EQ(a.findings.size(), size_t{1});
+    CHECK(has(a.findings.front(), "app.conf: 1 setting differs"));
+    CHECK_EQ(diff().key, a.key);
+    put(conf, "fps = 30\nidle_s = 6\nlisten = any\nmqtt_password = CANARY1\nsite_code = CANARY2\n");
+    CHECK(diff().key != a.key);  // another value
+    put(conf, "fps = 30\nidle_s = 300\nlisten = any\nmqtt_password = CANARY7\nsite_code = CANARY2\n");
+    const ConfigDifference secret = diff();
+    put(conf, "fps = 30\nidle_s = 300\nlisten = any\nmqtt_password = CANARY8\nsite_code = CANARY2\n");
+    CHECK(!secret.key.empty() && diff().key != secret.key);  // a masked value changed twice
+    put(conf, normal);
+    CHECK(same());
+    put(r.d + "/units/dep.service.d/h.conf", "[Service]\nPrivateTmp=yes\n");
+    CHECK(has(diff().findings.front(), "dep.service: 1 setting differs"));
+    unlink((r.d + "/units/dep.service.d/h.conf").c_str());
+    put(r.d + "/etc/tls/key", "CANARY9");
+    CHECK(has(diff().findings.front(), "/etc/tls/key: changed since the snapshot"));
+    unlink(conf.c_str());
+    CHECK(has(diff().findings.front(), "app.conf: the file is gone"));
+    CHECK(configDifference(r.app.unit, ConfigSnapshot{}, Json::object()).key.empty());  // no snapshot
+
+    // The decision: once per difference, and only for a start that was not compared yet.
+    const std::string u = "app.service", when = "2026-12-25T00:00:00Z";
+    ConfigDifference b = a;
+    b.key = "other";
+    ConfigWatch w;
+    CHECK(!w.due(0) && w.due(100));
+    CHECK(w.feed(u, 100, when, {}, false).isNull());
+    CHECK(!w.due(100) && w.due(200));
+    CHECK(w.feed(u, 200, when, a, false).isNull());  // seen once: the files may be being written
+    CHECK(w.due(200));
+    const Json ev = w.feed(u, 200, when, a, false);
+    CHECK_EQ(*ev.findString("type"), std::string("app_anomaly"));
+    CHECK_EQ(*ev.findString("resource_id"), u);
+    CHECK(!w.due(200));
+    auto twice = [&](ConfigWatch& x, int64_t start, const ConfigDifference& d, bool covered) {
+        x.feed(u, start, when, d, covered);
+        return !x.feed(u, start, when, d, covered).isNull();
+    };
+    CHECK(!twice(w, 300, a, false));  // restarted with the same difference
+    CHECK(twice(w, 400, b, false));   // another one
+    ConfigWatch restarted, rebooted;
+    restarted.load(parseJson(w.state().dump()).value, true);
+    rebooted.load(parseJson(w.state().dump()).value, false);
+    CHECK(!restarted.due(400) && rebooted.due(400));
+    CHECK(!twice(rebooted, 50, b, false));
+    CHECK(w.feed(u, 500, when, {}, false).isNull());  // back to the snapshot: armed again
+    CHECK(twice(w, 600, b, false));
+    ConfigWatch c;  // the start already raised an event: its report has the configuration
+    CHECK(!twice(c, 100, a, true));
+    CHECK(!twice(c, 200, a, false));
+    // The report's summary says it first, also when the log shows nothing.
+    const std::string sum = *rdFacts(ev, Json::array()).findString("summary");
+    CHECK(has(sum, "differs from the snapshot of 2026-12-25T00:00:00Z: app.conf: 1 setting differs"));
+}
+
 void testOddFiles() {
     Rig r;
     r.learn();
@@ -353,6 +434,7 @@ int main() {
     testParsers();
     testMessages();
     testCompare();
+    testConfigWatch();
     testOddFiles();
     testSameText();
     testNoLeak();

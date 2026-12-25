@@ -89,7 +89,25 @@ configuration differences (`get_unit_config`), and its summary starts with the c
 - An executable that cannot be read raises nothing here; the service then fails to start, which the log and
   systemd's messages show.
 
-Without a baseline the monitor raises nothing for the unit and says so in the health record.
+**A changed configuration that leaves the log normal** (2026-12-26, owner's choice). C2's H02 makes the service
+listen on the wrong address: a normal start, a normal log, and nobody looked. So each start of the unit is
+compared once with the configuration snapshot of `baseline learn` (`docs/design/unit-config.md`), and a
+difference raises one `app_anomaly` whose data is `config_changed`. The report's summary starts with the
+first difference.
+
+- One comparison per start, not a poll of the files. The monitor asks systemd once a minute which start is the
+  current one, so the event comes at most about 70 s after it.
+- The same difference must be seen twice, 10 s apart, and is raised once, also over a restart of agentd or a
+  reboot (`configs` in `app-monitor-state.json`). A start with the snapshot's configuration, or a new
+  snapshot, arms it again.
+- Nothing is raised when this start already raised an event: that report has the same configuration evidence.
+- **Not a difference here:** a comment-only edit, and units added since that have no relation to the application.
+  They are still listed in a report that something else asked for. So a fault caused only by a new unrelated
+  unit, with a normal log, is still silent.
+- **The price:** every intended change of the configuration raises it once, until `baseline learn-config`.
+- It works without a log baseline.
+
+Without a log baseline the monitor does not judge the unit's log and says so in the health record.
 
 ### `peer_connection_anomaly`
 

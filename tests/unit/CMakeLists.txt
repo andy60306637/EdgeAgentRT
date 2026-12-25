@@ -162,7 +162,10 @@ if(EDGEAGENT_PYTHON3)
     add_test(NAME investigate.program_watch COMMAND ${EDGEAGENT_PYTHON3} ${PROJECT_SOURCE_DIR}/tests/integration/program_watch.py
              $<TARGET_FILE:agentd> ${PROJECT_SOURCE_DIR}/tests/integration/fake_systemctl.sh
              ${PROJECT_SOURCE_DIR}/tests/integration/fake_journalctl_json.py ${PROJECT_SOURCE_DIR})
-    set_tests_properties(investigate.program_watch PROPERTIES TIMEOUT 120)
+    add_test(NAME investigate.config_watch COMMAND ${EDGEAGENT_PYTHON3} ${PROJECT_SOURCE_DIR}/tests/integration/config_watch.py
+             $<TARGET_FILE:agentd> $<TARGET_FILE:edgeagent-ctl> ${PROJECT_SOURCE_DIR}/tests/integration/fake_systemctl.sh
+             ${PROJECT_SOURCE_DIR}/tests/integration/fake_journalctl_json.py ${PROJECT_SOURCE_DIR})
+    set_tests_properties(investigate.program_watch investigate.config_watch PROPERTIES TIMEOUT 120)
 endif()
 add_test(NAME investigate.core COMMAND test_investigate ${PROJECT_SOURCE_DIR}/tests/integration/fake_journalctl_json.py)
 

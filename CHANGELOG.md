@@ -276,6 +276,13 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
     grounding, detectors, the runner with a scripted model) and `investigate.simapp` (real simapp
     runs: baseline learning, six faults, rejected model answers, the daemon detecting a crash).
     Clean under ASan, UBSan and TSan.
+- Configuration evidence, `get_unit_config` (P1, `docs/design/unit-config.md`), for investigations only:
+  - what differs from a snapshot of the normal state in the files `apps.d` names (`config`), in the
+    unit files of the application and its related units, and which units were added;
+  - systemd's own messages about the unit, merged by kind;
+  - certificates and keys (`private_files`) by metadata only; secret-looking values masked;
+  - `edgeagent-ctl baseline learn-config|show-config`; `baseline learn` takes the snapshot too.
+
 ### Fixed
 - agentd's RSS grew with the app's journal (about 1 KiB a line, up to about 26 MB), found in E5. The app
   monitor's `AppLog` now builds its runs as lines arrive and lends them out without copying. `logbase::check`

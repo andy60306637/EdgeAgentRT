@@ -25,6 +25,7 @@ add_library(edgeagent_core
     investigate/src/applog.cpp
     investigate/src/connwatch.cpp
     investigate/src/sha256.cpp
+    investigate/src/unitconfig.cpp
     runtime/src/detectors.cpp
     runtime/src/health.cpp
     runtime/src/agent.cpp

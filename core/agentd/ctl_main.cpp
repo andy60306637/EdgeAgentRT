@@ -15,6 +15,14 @@
 //     --out, or the unit's `baseline` in --apps-dir (/etc/edgeagentrt/apps.d), or the default path.
 //     agentd's application monitor picks it up on its next poll.
 //     Options for tests: --journalctl PATH, --systemctl PATH, --proc-root DIR.
+//     For an application in apps.d, learn also takes the configuration snapshot (learn-config).
+//   edgeagent-ctl baseline learn-config --unit UNIT [--force]
+//   edgeagent-ctl baseline show-config --unit UNIT
+//     learn-config (P1, docs/design/unit-config.md): the configuration as it is now becomes the
+//     normal state get_unit_config compares with: the files apps.d names, the unit files, and the
+//     metadata of private files. Run it after an intended change, once the service works with it. It
+//     refuses a configuration the service has not started with. Secrets are masked; the files are
+//     read as agentd's user, not as root, so the snapshot holds nothing agentd could not read.
 //   edgeagent-ctl baseline learn-memory [--seconds N] [--out FILE]
 //   edgeagent-ctl baseline show-memory [--out FILE]
 //     learn-memory (§12.1 H, 2026-12-21): run it while the system is known to be normal. It samples
@@ -37,9 +45,13 @@
 // decides who may decide (root only, never agentd's own user); this tool only asks.
 // Exit status: 0 ok, 1 refused or failed, 2 usage or connection error.
 
+#include <fcntl.h>
+#include <grp.h>
+#include <pwd.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -59,6 +71,7 @@
 #include "edgeagent/investigate/appconf.hpp"
 #include "edgeagent/investigate/applog.hpp"
 #include "edgeagent/investigate/sha256.hpp"
+#include "edgeagent/investigate/unitconfig.hpp"
 #include "edgeagent/ipc/frame.hpp"
 #include "edgeagent/json.hpp"
 #include "edgeagent/logbase/logbase.hpp"
@@ -78,9 +91,11 @@ void usage(const char* prog) {
                  "       %s history [--db FILE] [--unit UNIT] [--type EVENT_TYPE] [--last N] [--json]\n"
                  "       %s baseline learn --unit UNIT [--since TIME [--until TIME]] [--runs N] [--out FILE] [--apps-dir DIR] [--skip-unclean] [--force]\n"
                  "       %s baseline show --unit UNIT [--out FILE] [--apps-dir DIR]\n"
+                 "       %s baseline learn-config --unit UNIT [--apps-dir DIR] [--force]\n"
+                 "       %s baseline show-config --unit UNIT [--apps-dir DIR]\n"
                  "       %s baseline learn-memory [--seconds N] [--out FILE]\n"
                  "       %s baseline show-memory [--out FILE]\n",
-                 prog, prog, prog, prog, prog, prog, prog, prog, prog);
+                 prog, prog, prog, prog, prog, prog, prog, prog, prog, prog, prog);
 }
 
 bool exchange(const std::string& path, const Json& request, Json& reply, std::string& error) {
@@ -229,6 +244,162 @@ int usualRssCommand(const std::string& sub, int argc, char** argv) {
     return 0;
 }
 
+// The current state of the unit's configuration, read in a child that has dropped to `user` (agentd's):
+// this command runs as root and could read files agentd cannot, and the snapshot reaches reports.
+bool captureAsUser(const edgeagent::investigate::AppConfig& app, const std::string& systemctl, const std::string& user,
+                   const std::string& key, Json& state, gid_t& gid, std::string& error) {
+    namespace inv = edgeagent::investigate;
+    const struct passwd* pw = geteuid() == 0 ? getpwnam(user.c_str()) : nullptr;
+    if (geteuid() == 0 && !pw) {
+        error = "no user " + user + " (agentd's)";
+        return false;
+    }
+    gid = pw ? pw->pw_gid : getegid();
+    int fds[2];
+    if (pipe(fds) != 0) {
+        error = "pipe failed";
+        return false;
+    }
+    const pid_t pid = fork();
+    if (pid < 0) {
+        close(fds[0]);
+        close(fds[1]);
+        error = "fork failed";
+        return false;
+    }
+    if (pid == 0) {
+        close(fds[0]);
+        if (pw && (initgroups(user.c_str(), pw->pw_gid) != 0 || setgid(pw->pw_gid) != 0 || setuid(pw->pw_uid) != 0)) _exit(3);
+        inv::UnitConfigEnv env;
+        env.systemctl = systemctl;
+        std::string err;
+        const Json s = inv::captureConfigState(app, env, key, edgeagent::ipc::monotonicMs() + 10000, err);
+        if (!err.empty()) _exit(4);
+        const std::string text = s.dump();
+        for (size_t at = 0; at < text.size();) {
+            const ssize_t n = write(fds[1], text.data() + at, text.size() - at);
+            if (n <= 0) _exit(5);
+            at += static_cast<size_t>(n);
+        }
+        _exit(0);
+    }
+    close(fds[1]);
+    std::string text;
+    char buf[8192];
+    ssize_t n;
+    while ((n = read(fds[0], buf, sizeof buf)) > 0) text.append(buf, static_cast<size_t>(n));
+    close(fds[0]);
+    int status = 0;
+    waitpid(pid, &status, 0);
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        error = WIFEXITED(status) && WEXITSTATUS(status) == 3 ? "cannot become user " + user : "cannot read the unit (systemctl show)";
+        return false;
+    }
+    const auto p = edgeagent::parseJson(text, edgeagent::JsonLimits{32, 1 << 16});
+    if (!p.ok) {
+        error = "internal: " + p.error;
+        return false;
+    }
+    state = p.value;
+    return true;
+}
+
+int learnConfig(const edgeagent::investigate::AppConfig& app, const std::string& systemctl, const std::string& user, bool force) {
+    namespace inv = edgeagent::investigate;
+    const std::string key = inv::randomHex(32);
+    Json state;
+    gid_t gid = 0;
+    std::string error;
+    if (key.empty() || !captureAsUser(app, systemctl, user, key, state, gid, error)) {
+        std::fprintf(stderr, "edgeagent-ctl: configuration snapshot: %s\n", key.empty() ? "no random numbers" : error.c_str());
+        return 1;
+    }
+    // Only a configuration the service has started with is known to work.
+    std::vector<std::string> problems;
+    const auto r = edgeagent::tools::runCapture({systemctl, "show", app.unit, "--no-pager", "-p", "ActiveState", "-p", "Result", "-p",
+                                                 "ExecMainStartTimestampMonotonic"},
+                                                edgeagent::ipc::monotonicMs() + 10000, nullptr, 4096);
+    const auto props = edgeagent::tools::parseSystemctlShow(r.out);
+    auto prop = [&](const char* k) {
+        if (props.empty()) return std::string();
+        const auto it = props.front().find(k);
+        return it == props.front().end() ? std::string() : it->second;
+    };
+    const int64_t startMs = std::strtoll(prop("ExecMainStartTimestampMonotonic").c_str(), nullptr, 10) / 1000;
+    if (startMs <= 0) problems.push_back("the service has not run in this boot");
+    if (prop("ActiveState") != "active") problems.push_back("the service is " + (prop("ActiveState").empty() ? "unknown" : prop("ActiveState")) + ", not active");
+    struct timespec now {};
+    clock_gettime(CLOCK_REALTIME, &now);
+    const int64_t startWall = static_cast<int64_t>(now.tv_sec) * 1000 + now.tv_nsec / 1000000 - (edgeagent::ipc::monotonicMs() - startMs);
+    auto newer = [&](const Json& e, const std::string& name) {
+        const Json* c = e.find("ctime_ms");
+        if (startMs > 0 && c && c->isInt() && c->asInt() > startWall) problems.push_back(name + " changed after the service started");
+    };
+    for (const Json& f : state.find("config")->items()) {
+        const std::string st = *f.findString("status"), name = *f.findString("file");
+        newer(f, name);
+        std::printf("  %s: %s%s\n", name.c_str(), st.c_str(),
+                    f.find("settings") ? (", " + std::to_string(f.find("settings")->items().size()) + " settings").c_str() : "");
+    }
+    for (const Json& f : state.find("private_files")->items()) {
+        newer(f, *f.findString("path"));
+        std::printf("  %s: %s (metadata only)\n", f.findString("path")->c_str(), f.findString("status")->c_str());
+    }
+    for (const Json& u : state.find("units")->items()) {
+        if (u.find("needs_daemon_reload")->asBool()) problems.push_back(*u.findString("unit") + " needs a daemon-reload");
+        if (*u.findString("relation") == "self")
+            for (const Json& f : u.find("files")->items()) newer(f, *f.findString("path"));
+    }
+    for (const auto& p : problems) std::fprintf(stderr, "edgeagent-ctl: %s\n", p.c_str());
+    if (!problems.empty() && !force) {
+        std::fprintf(stderr, "edgeagent-ctl: configuration snapshot refused: this configuration is not known to work (--force to take it anyway)\n");
+        return 1;
+    }
+    char when[32];
+    std::strftime(when, sizeof when, "%Y-%m-%dT%H:%M:%SZ", std::gmtime(&now.tv_sec));
+    const std::string& out = app.configSnapshot;
+    const auto slash = out.rfind('/');
+    if (slash != std::string::npos && slash > 0) mkdir(out.substr(0, slash).c_str(), 0755);
+    const std::string tmp = out + ".tmp", text = inv::configSnapshotJson(app.unit, when, key, state).dump() + "\n";
+    unlink(tmp.c_str());
+    const int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0640);
+    bool ok = fd >= 0 && write(fd, text.data(), text.size()) == static_cast<ssize_t>(text.size());
+    if (ok && geteuid() == 0) ok = fchown(fd, 0, gid) == 0;
+    if (ok) ok = fchmod(fd, 0640) == 0;
+    if (fd >= 0) close(fd);
+    if (!ok || std::rename(tmp.c_str(), out.c_str()) != 0) {
+        std::fprintf(stderr, "edgeagent-ctl: cannot write %s: %s\n", out.c_str(), std::strerror(errno));
+        return 1;
+    }
+    std::printf("configuration snapshot of %s: %zu configuration file(s), %zu private file(s), %zu unit(s) -> %s\n", app.unit.c_str(),
+                state.find("config")->items().size(), state.find("private_files")->items().size(), state.find("units")->items().size(),
+                out.c_str());
+    return 0;
+}
+
+int showConfig(const edgeagent::investigate::AppConfig& app) {
+    const auto s = edgeagent::investigate::loadConfigSnapshot(app.configSnapshot, app.unit);
+    if (s.status != "ok") {
+        std::fprintf(stderr, "edgeagent-ctl: %s: %s\n", app.configSnapshot.c_str(), s.status == "absent" ? "not learned yet" : "cannot be read");
+        return 1;
+    }
+    std::printf("%s: %s, learned at %s\n", app.configSnapshot.c_str(), app.unit.c_str(), s.learnedAt.c_str());
+    auto settings = [](const Json* list) {
+        if (!list) return;
+        for (const Json& x : list->items())
+            std::printf("    %s = %s\n", x.findString("key")->c_str(), x.find("masked") ? "(masked)" : x.findString("value")->c_str());
+    };
+    for (const Json& f : s.state.find("config")->items()) {
+        std::printf("  %s: %s\n", f.findString("file")->c_str(), f.findString("status")->c_str());
+        settings(f.find("settings"));
+    }
+    for (const Json& u : s.state.find("units")->items()) {
+        std::printf("  %s (%s): %zu file(s)\n", u.findString("unit")->c_str(), u.findString("relation")->c_str(), u.find("files")->items().size());
+        if (*u.findString("relation") == "self") settings(u.find("settings"));
+    }
+    return 0;
+}
+
 int baselineCommand(const std::vector<std::string>& args, int argc, char** argv) {
     if (args[1] == "learn-memory" || args[1] == "show-memory") return usualRssCommand(args[1], argc, argv);
     namespace inv = edgeagent::investigate;
@@ -236,7 +407,7 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
     std::string unit, out, appsDir = "/etc/edgeagentrt/apps.d", journalctl = "journalctl", systemctl = "systemctl",
                 procRoot = "/proc";
     size_t want = 0;
-    std::string since, until;
+    std::string since, until, user = "edgeagent";
     bool force = false, skipUnclean = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -250,6 +421,7 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
         else if (a == "--runs") want = static_cast<size_t>(std::strtoul(val().c_str(), nullptr, 10));
         else if (a == "--since") since = val();
         else if (a == "--until") until = val();
+        else if (a == "--as-user") user = val();
         else if (a == "--force") force = true;
         else if (a == "--skip-unclean") skipUnclean = true;
     }
@@ -257,10 +429,20 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
         usage(argv[0]);
         return 2;
     }
+    std::vector<std::string> errors;
+    std::vector<inv::AppConfig> apps;
+    for (auto& c : inv::loadAppConfigs(appsDir, errors))
+        if (c.unit == unit) apps.push_back(std::move(c));
+    for (const auto& e : errors) std::fprintf(stderr, "edgeagent-ctl: %s: %s\n", appsDir.c_str(), e.c_str());
+    if (args[1] == "learn-config" || args[1] == "show-config") {
+        if (apps.empty()) {
+            std::fprintf(stderr, "edgeagent-ctl: %s is not an application in %s\n", unit.c_str(), appsDir.c_str());
+            return 1;
+        }
+        return args[1] == "learn-config" ? learnConfig(apps.front(), systemctl, user, force) : showConfig(apps.front());
+    }
     if (out.empty()) {
-        std::vector<std::string> errors;
-        for (const auto& c : inv::loadAppConfigs(appsDir, errors))
-            if (c.unit == unit) out = c.baseline;
+        if (!apps.empty()) out = apps.front().baseline;
         if (out.empty()) out = inv::defaultBaselinePath(unit);
     }
     if (args[1] == "show") {
@@ -437,6 +619,10 @@ int baselineCommand(const std::vector<std::string>& args, int argc, char** argv)
     }
     std::printf("learned %s from %zu runs: %zu init steps, %zu line templates -> %s\n", unit.c_str(), runs.size(),
                 b.find("spine")->items().size(), b.find("vocabulary")->items().size(), out.c_str());
+    // The log baseline stands on its own: a refused snapshot is reported, not an error.
+    if (!apps.empty() && out == apps.front().baseline && learnConfig(apps.front(), systemctl, user, force) != 0)
+        std::fprintf(stderr, "edgeagent-ctl: the log baseline is learned; take the configuration snapshot with: baseline learn-config --unit %s\n",
+                     unit.c_str());
     return 0;
 }
 

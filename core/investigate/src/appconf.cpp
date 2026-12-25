@@ -101,6 +101,15 @@ bool parseAppConfig(const std::string& text, AppConfig& out, std::string& error)
                 if (!safeName(key, "-_.")) return bad("not a value key like rss_kib");
                 out.highOnly.push_back(key);
             }
+        } else if (k == "config" || k == "private_files") {
+            auto& paths = k == "config" ? out.configFiles : out.privateFiles;
+            paths = splitList(v);
+            if (paths.size() > 8) return bad("at most 8 files");
+            for (const auto& p : paths)
+                if (p[0] != '/' || p.find_first_of("*?") != std::string::npos || p.back() == '/')
+                    return bad("absolute file paths, no wildcards");
+        } else if (k == "config_mask") {
+            out.configMask = splitList(v);
         } else if (k == "poll_s") {
             const long x = std::strtol(v.c_str(), nullptr, 10);
             if (x < 1 || x > 3600) return bad("1..3600");
@@ -114,6 +123,12 @@ bool parseAppConfig(const std::string& text, AppConfig& out, std::string& error)
         return false;
     }
     if (out.baseline.empty()) out.baseline = defaultBaselinePath(out.unit);
+    out.configSnapshot = out.baseline.substr(0, out.baseline.rfind('/') + 1) + out.unit + ".config.json";
+    for (const auto& p : out.configFiles)
+        if (std::find(out.privateFiles.begin(), out.privateFiles.end(), p) != out.privateFiles.end()) {
+            error = p + " is in both config and private_files";
+            return false;
+        }
     if (!videoSet) out.video = !out.cameraI2c.empty();
     if (std::find(out.storage.begin(), out.storage.end(), "/") == out.storage.end()) out.storage.insert(out.storage.begin(), "/");
     return true;

@@ -5,6 +5,7 @@
 
 #include "edgeagent/investigate/assess.hpp"
 #include "edgeagent/investigate/sha256.hpp"
+#include "edgeagent/investigate/unitconfig.hpp"
 #include "edgeagent/ipc/frame.hpp"
 #include "edgeagent/netcap/capture_dir.hpp"
 #include "edgeagent/version.hpp"
@@ -15,7 +16,7 @@ namespace {
 
 Json str(const std::string& s) { return Json::string(s); }
 
-constexpr size_t kMaxTools = 8;
+constexpr size_t kMaxTools = 9;  // 8 until get_unit_config: an investigation of every area must still fit
 constexpr size_t kRequestBudgetBytes = 60000;
 
 tools::ToolResult okResult(Json data) {
@@ -126,6 +127,9 @@ Json openToolCatalog(const InvestigatedApp* app, const Json& observations) {
         offerProbe("probe_network", "the application's interface, address, route and listening ports");
     if (app) offerProbe("probe_storage", "space, inodes and read-only state of the application's paths");
     if (app && app->config.video) offerProbe("probe_video", "the camera's device nodes and sensor");
+    if (app)
+        offer("get_unit_config", "all of one part of the unit's configuration evidence, when its summary was cut", "part",
+              {"app_config", "unit_files", "systemd_messages"});
     if (app && !app->config.ports.empty()) {
         Json pv = Json::array();
         for (int p : app->config.ports)
@@ -191,6 +195,8 @@ bool resolveOpenCall(const Json& catalog, const std::string& tool, const Json& a
         args = Json::object().set("camera_i2c", str(app ? app->config.cameraI2c : ""));
     } else if (tool == "probe_kernel_log") {
         args = Json::object().set("area", *arguments.find("area")).set("since_boot_ms", Json::integer(sinceBootMs));
+    } else if (tool == "get_unit_config" && app) {
+        args = Json::object().set("service_id", str(app->config.unit)).set("part", *arguments.find("part")).set("since_boot_ms", Json::integer(sinceBootMs));
     } else if (tool == "probe_time") {
         args = Json::object();
     } else {
@@ -266,6 +272,18 @@ tools::ToolResult InvestigationRunner::runTool(const std::string& tool, const Js
     }
     if (tool == "probe_video") return okResult(probeVideo(config_.probe, args.find("camera_i2c")->asString()));
     if (tool == "probe_time") return okResult(probeTime(config_.probe, config_.minWallS));
+    if (tool == "get_unit_config") {
+        if (!app) return errResult("no application configured for this event");
+        UnitConfigEnv env;
+        env.systemctl = config_.systemctl;
+        env.journalctl = config_.probe.journalctl;
+        if (!config_.unitDirs.empty()) env.unitDirs = config_.unitDirs;
+        env.cancel = cancel_;
+        std::string err;
+        Json d = getUnitConfig(app->config, env, args.find("part")->asString(), args.find("since_boot_ms")->asInt(), deadlineMs, err);
+        if (!err.empty()) return errResult(err);
+        return okResult(std::move(d));
+    }
     if (tool == "probe_kernel_log") {
         Json d = probeKernelLog(config_.probe, args.find("area")->asString(), 30, args.find("since_boot_ms")->asInt(),
                                 deadlineMs);
@@ -429,6 +447,9 @@ Json InvestigationRunner::run(const Json& event, const std::string& taskId) {
             for (int x : app->config.ports) p.push(Json::integer(x));
         return p;
     };
+    auto unitConfig = [&](int64_t since) {
+        execute("get_unit_config", Json::object().set("service_id", str(unit)).set("part", str("summary")).set("since_boot_ms", Json::integer(since)));
+    };
     if (type == "peer_connection_anomaly") {
         int port = 0;
         if (data)
@@ -455,6 +476,9 @@ Json InvestigationRunner::run(const Json& event, const std::string& taskId) {
             execute("probe_network", Json::object().set("interface", str(app->config.interface)).set("ports", portsJson()));
             execute("get_service_status", Json::object().set("service_id", str(unit)));
             execute("get_app_log_deviation", Json::object().set("service_id", str(unit)).set("run_pid", Json::integer(0)));
+            if (const Json* d = lastData())
+                if (const Json* s = d->find("run_start_boot_ms"); s && s->isInt()) sinceMs = s->asInt();
+            unitConfig(sinceMs);
         }
         execute("probe_time", Json::object());
     } else {
@@ -469,6 +493,7 @@ Json InvestigationRunner::run(const Json& event, const std::string& taskId) {
             areas = investigate::areasToProbe(d->find("check"));
         }
         execute("get_service_status", Json::object().set("service_id", str(unit)));
+        if (app) unitConfig(sinceMs);
         auto wants = [&](const char* a) { return std::find(areas.begin(), areas.end(), a) != areas.end(); };
         if (app && wants("network")) {
             execute("probe_network", Json::object().set("interface", str(app->config.interface)).set("ports", portsJson()));
@@ -631,7 +656,7 @@ Json InvestigationRunner::run(const Json& event, const std::string& taskId) {
 
     Json rd = Json::object();
     rd.set("version", Json::integer(1));
-    for (const char* k : {"summary", "timeline", "deviations", "probes"})
+    for (const char* k : {"summary", "timeline", "deviations", "probes", "config"})
         if (const Json* v = facts.find(k)) rd.set(k, *v);
     rd.set("category_candidates", candidates);
     rd.set("assessment", assessment);

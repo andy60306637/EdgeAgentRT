@@ -7,6 +7,7 @@
 #include <set>
 
 #include "edgeagent/investigate/probes.hpp"
+#include "edgeagent/investigate/unitconfig.hpp"
 
 namespace edgeagent::investigate {
 
@@ -890,6 +891,17 @@ Json rdFacts(const Json& event, const Json& observations) {
             }
         }
     }
+    // What the unit is configured to do and what changed (P1). The rule's assessment does not use it.
+    for (const Json* o : obsOf(observations, "get_unit_config")) {
+        const Json& d = dataOf(*o);
+        if (!facts.find("config") && d.find("findings"))
+            facts.set("config", Json::object().set("evidence_id", str(idOf(*o))).set("snapshot", *d.find("snapshot")).set("findings", *d.find("findings")));
+        if (const Json* ms = d.find("systemd_messages"))
+            for (const Json& m : ms->items()) {
+                const int64_t n = ival(m, "count");
+                at(ival(m, "last_boot_ms", -1), "systemd", sval(m, "text") + (n > 1 ? " (" + std::to_string(n) + " times)" : ""), idOf(*o));
+            }
+    }
     std::vector<std::string> abnormal;
     for (const Json& o : observations.items()) {
         if (!isProbe(o) || !ok(o)) continue;
@@ -1041,6 +1053,9 @@ Json compactEvidence(const Json& event, const Json& observations) {
             }
             if (const Json* cpu = d.find("cpu"))
                 if (const Json* b = cpu->find("busy_pct")) c.set("cpu_busy_pct", *b);
+        } else if (t == "get_unit_config") {
+            const Json view = compactUnitConfig(d);
+            for (const auto& [k, v] : view.members()) c.set(k, v);
         } else if (t == "get_service_logs") {
             c.set("untrusted_log_lines", d.find("lines") ? *d.find("lines") : Json::array());
         }

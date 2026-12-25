@@ -13,6 +13,12 @@
 //   high_only = rss_kib                  logged values (key=number) that are deviations only above
 //                                        the learned range (comma list): an app's resident size
 //                                        drops when another process takes the memory (2026-12-21)
+//   config = /etc/app/app.conf           configuration files get_unit_config reads and compares with the
+//                                        snapshot (comma list, at most 8; one that does not exist yet
+//                                        is fine). Naming a file here means its values may appear in
+//                                        reports; values with a secret-looking name are masked
+//   private_files = /etc/app/server.key  certificates and keys: only path, mode, owner, link target
+//   config_mask = site_code              more key names to mask, for secrets with an innocent name
 //
 // '#' starts a comment. Unknown keys are errors, so a typo is not silently ignored.
 
@@ -32,6 +38,10 @@ struct AppConfig {
     bool video = false;
     int pollS = 5;
     std::vector<std::string> highOnly;
+    std::vector<std::string> configFiles;
+    std::vector<std::string> privateFiles;
+    std::vector<std::string> configMask;
+    std::string configSnapshot;  // <unit>.config.json beside the baseline (edgeagent-ctl baseline learn)
 };
 
 bool parseAppConfig(const std::string& text, AppConfig& out, std::string& error);

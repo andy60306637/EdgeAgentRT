@@ -43,6 +43,7 @@ struct InvestigationConfig {
     std::string captureDir = "/var/lib/edgeagent-capture";
     std::string systemctl = "systemctl";
     investigate::ProbeEnv probe;
+    std::vector<std::string> unitDirs;  // get_unit_config: where added units live (empty: the default)
     int64_t minWallS = 0;            // probe_time: a clock before this is wrong (the build time)
     bool modelAssesses = true;       // false: the rule writes the assessment (no worker exchange)
     int64_t taskDeadlineMs = 120000;

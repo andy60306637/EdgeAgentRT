@@ -48,7 +48,8 @@ get_unit_config {service_id, part}
   part: summary (default) | app_config | unit_files | systemd_messages
 ```
 
-- `service_id` must be the unit of a configured application. Paths are never arguments.
+- `service_id` must be the unit of a configured application. Paths are never arguments. agentd adds the
+  start of the investigated run (`since_boot_ms`); the model does not choose it.
 - The fixed workflow always calls `summary`. The other parts exist for the open mode, to see a list
   that `summary` cut short.
 - Like the other investigation tools, it is used only for `app_anomaly` and
@@ -109,6 +110,8 @@ and is whole again looks innocent.
   `NotifyAccess`, `Restart`, `WatchdogUSec`, `TimeoutStartUSec`, `StartLimitBurst`,
   `StartLimitIntervalUSec`, `User`, `ProtectSystem`, `ReadWritePaths`, `PrivateTmp`, and `ExecStart`
   (the arguments only, not its pid and times).
+  The report always holds this set for the application's unit, changed or not, because an unchanged
+  sandbox can be half of the cause. The model's view leaves it out.
 - **`NeedDaemonReload=yes`** is a finding: the files on disk are not what systemd is using.
 - `EnvironmentFile=` is shown as a path. The file is read only if `config` names it.
 
@@ -155,6 +158,10 @@ and have to be confirmed on the board.
   not the value and not a plain hash. The snapshot is `0640 root:edgeagent`. This does not protect a
   weak password from someone who can already read the snapshot as `edgeagent`; that user can read the
   configuration file too.
+- **After an embedded name everything is hidden** (`--password x`, `API_TOKEN=x`, `user=a password=b`):
+  where such a value ends is not known for certain. Something harmless after it may be hidden too.
+- **Not covered: logs.** If the application prints a secret into its own log, the existing log tools
+  quote that line, as they did before P1.
 - **Limit:** a secret under an innocent name (`x = hunter2`) is not recognised. Declaring the file in
   `config` is the real decision to expose it, and `config_mask` is the fix. The apps.d documentation has to say so.
 
@@ -167,9 +174,13 @@ and `learned_at`.
 - `edgeagent-ctl baseline learn` writes it together with the log baseline.
 - `edgeagent-ctl baseline learn-config --unit UNIT` writes only the snapshot, for an intended
   configuration change that does not need new log runs. `show-config` prints it.
-- **It refuses** if a declared file or unit file changed after the newest finished normal run began,
-  or if `NeedDaemonReload=yes`: that configuration has not been shown to work. `--force` overrides,
-  as in `learn`.
+- **It refuses** if the service is not active, if a declared file or one of the unit's files changed
+  after the service last started, or if `NeedDaemonReload=yes`: that configuration has not been shown
+  to work. `--force` overrides, as in `learn`. (The draft compared with the newest finished run. The
+  running service is the simpler and stricter reference.) A refused snapshot does not undo the log
+  baseline `learn` has just written.
+- **Change times are ctime, not mtime.** A tool that restores a file with its old mtime (`cp -p`)
+  still changes the ctime.
 - **It reads as agentd's user, not as root.** The command runs as root, so it could read files agentd
   cannot, and their content would then reach reports through the snapshot. The files are read in a
   child process that has dropped to `edgeagent`. What agentd cannot read is `unreadable` in both.
@@ -227,8 +238,10 @@ and `learned_at`.
 - **Fixed workflow:** called right after `get_service_status`, for both investigation events.
   `kMaxTools` goes from 8 to 9. Otherwise the new call would push the last probe out of a full
   investigation.
-- **Report:** `rd_report` gets a `config` section (deterministic). File changes and systemd messages
-  with a time since boot also go into the timeline.
+- **Prompt:** one rule about `get_unit_config` is added to the assessment prompt, only when that
+  evidence is present. Without it the prompt is what it was.
+- **Report:** `rd_report` gets a `config` section (deterministic): the findings and the evidence id.
+  systemd's messages also go into the timeline.
 - **Grounding:** the observation can be cited like any other. It cannot be used to rule something out,
   because only a normal probe can.
 - **The rule does not change in P1.** Categories, sides and the rule's assessment stay as they are.

@@ -183,6 +183,11 @@ class LlmPlannerTest(unittest.TestCase):
         r = self.planner.decide(request("assessment", extra={"evidence": ctx["evidence"], "category_candidates": cands}))
         self.assertEqual(r["type"], "assessment")
         self.assertIn("- other: offered", _FakeLlama.bodies[-1]["messages"][0]["content"])
+        # The configuration rule comes only with configuration evidence.
+        self.assertNotIn("get_unit_config", _FakeLlama.bodies[-1]["messages"][0]["content"])
+        conf = ctx["evidence"] + [{"evidence_id": "t-ev2", "tool": "get_unit_config", "findings": []}]
+        self.planner.decide(request("assessment", extra={"evidence": conf, "category_candidates": cands}))
+        self.assertIn("- get_unit_config compares", _FakeLlama.bodies[-1]["messages"][0]["content"])
         r = self.planner.decide(request("assessment", extra={"evidence": ctx["evidence"], "category_candidates": cands[1:]}))
         self.assertNotIn("- other: offered", _FakeLlama.bodies[-1]["messages"][0]["content"])
 

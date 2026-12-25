@@ -97,14 +97,15 @@ def make_plan(seed, which, count, prefix):
             block = [FAULTS[(30 * b + i) % len(FAULTS)] for i in range(30)] + [FINE[(10 * b + i) % len(FINE)] for i in range(10)]
             rng.shuffle(block)
             kinds += block
-    out = []
+    out, turn = [], {k: i % 2 for i, k in enumerate(FAMILIES)}
     for i, k in enumerate(kinds):
+        turn[k] += 1  # the model in every other episode of each family, so that it does not go with a label
         names = rng.sample(NAMES, rng.choice([2, 3]))
         units = [{"name": n + ".service", "mib": rng.randint(4, 120), "pct": rng.randint(0, 6), "log_s": rng.randint(5, 60)} for n in names]
         actor = rng.randrange(len(units))
         out.append({"id": f"{prefix}{i + 1:03d}", "family": k, "label": FAMILIES[k][0], "units": units, "actor": actor,
                     "params": draw(k, rng, which == "pilot"), "pre_s": rng.randint(180, 300), "post_s": POST_S,
-                    "agentd_model": bool(i % 2)})
+                    "agentd_model": bool((i if which == "pilot" else turn[k]) % 2)})
     return out
 
 

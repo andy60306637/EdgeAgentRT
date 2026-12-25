@@ -25,6 +25,14 @@ class Plan(unittest.TestCase):
             self.assertEqual(e["post_s"], episodes.POST_S)
             self.assertEqual(episodes.culprit(e) is None, e["label"] == "fine")
 
+    def test_every_night_has_every_family_and_the_model_goes_with_none(self):
+        plan = episodes.make_plan(1, "full", 400, "")
+        for b in range(0, 400, episodes.BLOCK):
+            self.assertEqual({e["family"] for e in plan[b:b + episodes.BLOCK]}, set(episodes.FAMILIES))
+        for k in episodes.FAMILIES:
+            on = [e["agentd_model"] for e in plan if e["family"] == k]
+            self.assertLessEqual(abs(2 * sum(on) - len(on)), 1)
+
     def test_pilot_has_ten_different_families(self):
         self.assertEqual(len({e["family"] for e in episodes.make_plan(20261227, "pilot", 0, "p")}), 10)
 

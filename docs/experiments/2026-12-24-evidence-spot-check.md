@@ -1,6 +1,7 @@
 # Evidence correctness: a manual spot check of the KPI
 
-Date: 2026-12-24 (UTC+8). **Status: pre-registered (afccb65); replay done, rating pending.** This
+Date: 2026-12-24 (UTC+8). **Status: done; the KPI is not met (83.3 %).** Pre-registered in afccb65; the rater
+changed, see "Deviation". This
 file and the tool were committed before the C2 replay below was run and before the sample was drawn
 with the registered seed. The sections up to "Commands" are unchanged since then.
 
@@ -114,6 +115,53 @@ python3 tools/eval/evidence_spot_check.py score --product DIR --c2 c2-replay.jso
 - **Sheet:** 20 reports, 54 units, built with the registered seed in `~/evidence-check/`; handed
   to the owner.
 
+## Deviation from the plan: an AI agent rated, not the owner
+
+The plan names the owner as the rater and the KPI says "manual". On 2026-12-25 the owner decided to
+have another AI agent rate the sheet and did so. The decision came before the rating, but it was written
+down here only after the scoring. So:
+
+- this is an **AI-rated** spot check. It does not replace a manual one, and nothing here measures how
+  well this rater agrees with a person;
+- which model rated, and whether it could see more than the sheet, is not recorded;
+- the labels, the sample, the pass mark and the scorer are the registered ones. The ratings were scored
+  as received and not changed (`ratings.json`, SHA-256 `c2ec61df…`).
+
 ## Results
 
-(after the rating)
+2026-12-25, 54 of 54 units rated, no "?":
+
+| | Units | S | N | C | X | S share | Wilson 95 % |
+|---|---|---|---|---|---|---|---|
+| **All** | 54 | 45 | 9 | 0 | 0 | **83.3 %** | 71.3–91.0 % |
+| Product (service and resource events) | 30 | 21 | 9 | 0 | 0 | 70.0 % | 52.1–83.3 % |
+| C2 (application anomalies) | 24 | 24 | 0 | 0 | 0 | 100 % | 86.2–100 % |
+
+**The KPI (≥ 95 %) is not met.** The upper end of the interval is below 95 % as well.
+
+**What the 9 units are.** All are "not relevant": no evidence contradicts its sentence and no citation is
+invalid. All are in reports answered by the model, on the service and resource path:
+
+| Cited evidence | Units | What it shows |
+|---|---|---|
+| `get_service_dependencies` | 5 | an empty dependency list |
+| `get_service_status` | 3 | another service, running normally |
+| `get_service_logs` | 1 | normal lines of the service the event is about |
+
+**Reading it.** The model cites evidence that was gathered but does not carry the sentence. The mechanical
+check had already shown that 12 of 32 product claims cite every observation of their task. Grounding
+checks the facts of a claim against what it cites; it does not ask whether each citation is needed.
+
+**After the fact, not the KPI:** each of the 28 claims has at least one citation rated S (28/28), and 22 of
+28 have only such citations. The sentences are supported; the citation lists are padded.
+
+**How far the rater matters.** Seven of the nine N would have to become S to reach 95 % (52/54). In the other
+direction, the rater marked two C2 units as borderline in its notes: S15 `1-E2`, where the probe says "normal"
+but also that nothing listens on port 8443, and S17 `1-E1`, where part of the sentence has no support. A
+stricter rater could label them C or N, so C2's 100 % is the lenient end.
+
+## What follows
+
+Not fixed here. As registered, a fix is a later change and is measured on new data. The candidate for
+P2: agentd keeps only the citations that carry a fact of the sentence and lists the rest as "also
+checked".

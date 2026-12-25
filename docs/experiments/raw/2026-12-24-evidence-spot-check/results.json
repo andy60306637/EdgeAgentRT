@@ -1,0 +1,370 @@
+{
+ "seed": 20261224,
+ "all": {
+  "units": 54,
+  "counts": {
+   "S": 45,
+   "N": 9,
+   "C": 0,
+   "X": 0,
+   "?": 0
+  },
+  "supported": 0.8333333333333334,
+  "wilson95": [
+   0.7126323220121027,
+   0.9097571001338961
+  ]
+ },
+ "by_population": {
+  "c2": {
+   "units": 24,
+   "counts": {
+    "S": 24,
+    "N": 0,
+    "C": 0,
+    "X": 0,
+    "?": 0
+   },
+   "supported": 1.0,
+   "wilson95": [
+    0.8620194241710247,
+    1.0000000000000002
+   ]
+  },
+  "product": {
+   "units": 30,
+   "counts": {
+    "S": 21,
+    "N": 9,
+    "C": 0,
+    "X": 0,
+    "?": 0
+   },
+   "supported": 0.7,
+   "wilson95": [
+    0.5212387898833981,
+    0.8333543735604106
+   ]
+  }
+ },
+ "by_source": {
+  "model": {
+   "units": 50,
+   "counts": {
+    "S": 41,
+    "N": 9,
+    "C": 0,
+    "X": 0,
+    "?": 0
+   },
+   "supported": 0.82,
+   "wilson95": [
+    0.6920368054529739,
+    0.902299172675462
+   ]
+  },
+  "rule": {
+   "units": 4,
+   "counts": {
+    "S": 4,
+    "N": 0,
+    "C": 0,
+    "X": 0,
+    "?": 0
+   },
+   "supported": 1.0,
+   "wilson95": [
+    0.5100999795960008,
+    1.0
+   ]
+  }
+ },
+ "by_tool": {
+  "get_app_log_deviation": {
+   "units": 9,
+   "counts": {
+    "S": 9,
+    "N": 0,
+    "C": 0,
+    "X": 0,
+    "?": 0
+   },
+   "supported": 1.0,
+   "wilson95": [
+    0.7008472464490406,
+    1.0
+   ]
+  },
+  "get_process_stats": {
+   "units": 4,
+   "counts": {
+    "S": 4,
+    "N": 0,
+    "C": 0,
+    "X": 0,
+    "?": 0
+   },
+   "supported": 1.0,
+   "wilson95": [
+    0.5100999795960008,
+    1.0
+   ]
+  },
+  "get_service_dependencies": {
+   "units": 6,
+   "counts": {
+    "S": 1,
+    "N": 5,
+    "C": 0,
+    "X": 0,
+    "?": 0
+   },
+   "supported": 0.16666666666666666,
+   "wilson95": [
+    0.030052585871730285,
+    0.563509436563646
+   ]
+  },
+  "get_service_logs": {
+   "units": 6,
+   "counts": {
+    "S": 5,
+    "N": 1,
+    "C": 0,
+    "X": 0,
+    "?": 0
+   },
+   "supported": 0.8333333333333334,
+   "wilson95": [
+    0.4364905634363539,
+    0.9699474141282696
+   ]
+  },
+  "get_service_status": {
+   "units": 15,
+   "counts": {
+    "S": 12,
+    "N": 3,
+    "C": 0,
+    "X": 0,
+    "?": 0
+   },
+   "supported": 0.8,
+   "wilson95": [
+    0.5481406466534955,
+    0.9295257935638959
+   ]
+  },
+  "get_system_snapshot": {
+   "units": 1,
+   "counts": {
+    "S": 1,
+    "N": 0,
+    "C": 0,
+    "X": 0,
+    "?": 0
+   },
+   "supported": 1.0,
+   "wilson95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "probe_kernel_log": {
+   "units": 3,
+   "counts": {
+    "S": 3,
+    "N": 0,
+    "C": 0,
+    "X": 0,
+    "?": 0
+   },
+   "supported": 1.0,
+   "wilson95": [
+    0.4384939195509822,
+    1.0
+   ]
+  },
+  "probe_network": {
+   "units": 5,
+   "counts": {
+    "S": 5,
+    "N": 0,
+    "C": 0,
+    "X": 0,
+    "?": 0
+   },
+   "supported": 1.0,
+   "wilson95": [
+    0.565508505247919,
+    1.0000000000000002
+   ]
+  },
+  "probe_storage": {
+   "units": 1,
+   "counts": {
+    "S": 1,
+    "N": 0,
+    "C": 0,
+    "X": 0,
+    "?": 0
+   },
+   "supported": 1.0,
+   "wilson95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "probe_time": {
+   "units": 3,
+   "counts": {
+    "S": 3,
+    "N": 0,
+    "C": 0,
+    "X": 0,
+    "?": 0
+   },
+   "supported": 1.0,
+   "wilson95": [
+    0.4384939195509822,
+    1.0
+   ]
+  },
+  "probe_video": {
+   "units": 1,
+   "counts": {
+    "S": 1,
+    "N": 0,
+    "C": 0,
+    "X": 0,
+    "?": 0
+   },
+   "supported": 1.0,
+   "wilson95": [
+    0.20654329147389294,
+    1.0
+   ]
+  }
+ },
+ "not_supported": [
+  {
+   "item": "S01",
+   "unit": "1-E1",
+   "label": "N",
+   "note": "僅為 edgeagent-demo-worker.service 連線至 demo-backend 的背景日誌，未提及 demo-hog 或記憶體使用",
+   "population": "product",
+   "case": "h5-f11-05",
+   "source": "model",
+   "grounding": "consistent",
+   "claim": "root cause: process 'demo-hog' (pid 4719) holds 386.6 MiB of resident memory, not running when the usual sizes were learned, the most above its usual size outside the agent",
+   "tool": "get_service_logs",
+   "valid_id": true
+  },
+  {
+   "item": "S01",
+   "unit": "1-E2",
+   "label": "N",
+   "note": "僅顯示 edgeagent-demo-backend.service 正常運行，未支持 demo-hog 佔用記憶體的結論",
+   "population": "product",
+   "case": "h5-f11-05",
+   "source": "model",
+   "grounding": "consistent",
+   "claim": "root cause: process 'demo-hog' (pid 4719) holds 386.6 MiB of resident memory, not running when the usual sizes were learned, the most above its usual size outside the agent",
+   "tool": "get_service_status",
+   "valid_id": true
+  },
+  {
+   "item": "S02",
+   "unit": "1-E2",
+   "label": "N",
+   "note": "僅顯示 systemd 相依清單為空，未支持任何服務失敗或因果關係",
+   "population": "product",
+   "case": "h5-f08-08",
+   "source": "model",
+   "grounding": "consistent",
+   "claim": "root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 13); affected: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 9)",
+   "tool": "get_service_dependencies",
+   "valid_id": true
+  },
+  {
+   "item": "S11",
+   "unit": "1-E1",
+   "label": "N",
+   "note": "僅顯示 systemd 相依清單為空，未支持任何結論事實",
+   "population": "product",
+   "case": "h5-f11-08",
+   "source": "model",
+   "grounding": "consistent",
+   "claim": "root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 6); affected: service edgeagent-demo-worker.service is active/running (result success, exit status 0)",
+   "tool": "get_service_dependencies",
+   "valid_id": true
+  },
+  {
+   "item": "S12",
+   "unit": "1-E2",
+   "label": "N",
+   "note": "僅顯示 systemd 相依清單為空，未支持任何服務失敗或因果關係",
+   "population": "product",
+   "case": "h5-f09-01",
+   "source": "model",
+   "grounding": "consistent",
+   "claim": "root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 9); affected: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 6)",
+   "tool": "get_service_dependencies",
+   "valid_id": true
+  },
+  {
+   "item": "S16",
+   "unit": "1-E1",
+   "label": "N",
+   "note": "僅顯示 systemd 相依清單為空，未支持任何服務失敗或因果關係",
+   "population": "product",
+   "case": "h5-f10-06",
+   "source": "model",
+   "grounding": "consistent",
+   "claim": "root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 10); affected: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 2)",
+   "tool": "get_service_dependencies",
+   "valid_id": true
+  },
+  {
+   "item": "S16",
+   "unit": "1-E4",
+   "label": "N",
+   "note": "僅顯示干擾項 systemd-networkd.service 正常運行，結論未提及該服務，屬背景排除資料",
+   "population": "product",
+   "case": "h5-f10-06",
+   "source": "model",
+   "grounding": "consistent",
+   "claim": "root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 10); affected: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 2)",
+   "tool": "get_service_status",
+   "valid_id": true
+  },
+  {
+   "item": "S20",
+   "unit": "1-E2",
+   "label": "N",
+   "note": "僅顯示 systemd 相依清單為空，未直接支持結論中關於 worker 失敗的事實",
+   "population": "product",
+   "case": "h5-f10-03",
+   "source": "model",
+   "grounding": "consistent",
+   "claim": "root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 4)",
+   "tool": "get_service_dependencies",
+   "valid_id": true
+  },
+  {
+   "item": "S20",
+   "unit": "1-E4",
+   "label": "N",
+   "note": "僅顯示 edgeagent-demo-backend.service 正常運行（屬背景排除資料），結論未提及 backend，亦未直接支持 worker 失敗事實",
+   "population": "product",
+   "case": "h5-f10-03",
+   "source": "model",
+   "grounding": "consistent",
+   "claim": "root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 4)",
+   "tool": "get_service_status",
+   "valid_id": true
+  }
+ ],
+ "notes": "已完成 S01–S20 共 54 個『結論 × 證據』項目評分（S: 45、N: 9、C: 0、X: 0、?: 0）。評分嚴格依 README 規則判斷證據是否支持該句主要事實且無矛盾，不評斷根因推論是否為真實原因。少數邊界項目（如 S15 1-E2 的 port 8443 findings、S17 1-E1 未被證據支持但未矛盾的 peer 子句、S20 1-E4 作為背景排除項）均已在個別 note 說明。",
+ "pass": false
+}

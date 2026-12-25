@@ -1,0 +1,259 @@
+{
+ "S01": {
+  "1-E1": {
+   "label": "N",
+   "note": "僅為 edgeagent-demo-worker.service 連線至 demo-backend 的背景日誌，未提及 demo-hog 或記憶體使用"
+  },
+  "1-E2": {
+   "label": "N",
+   "note": "僅顯示 edgeagent-demo-backend.service 正常運行，未支持 demo-hog 佔用記憶體的結論"
+  },
+  "1-E3": {
+   "label": "S",
+   "note": "直接顯示 demo-hog (pid 4719) rss_kb=395916 (386.6 MiB)、usual_rss_kb=null，且為 llama-server 之外高於常態最多者"
+  }
+ },
+ "S02": {
+  "1-E1": {
+   "label": "S",
+   "note": "直接支持 affected 部分：edgeagent-demo-worker.service 為 failed/failed、result exit-code、exit status 9"
+  },
+  "1-E2": {
+   "label": "N",
+   "note": "僅顯示 systemd 相依清單為空，未支持任何服務失敗或因果關係"
+  },
+  "1-E3": {
+   "label": "S",
+   "note": "顯示 worker 連線 demo-backend 連續遭拒後放棄，並以 status=9、exit-code 退出，支持因果關聯與 worker 失敗"
+  },
+  "1-E4": {
+   "label": "S",
+   "note": "直接支持 root cause 部分：edgeagent-demo-backend.service 為 failed/failed、result exit-code、exit status 13"
+  }
+ },
+ "S03": {
+  "1-E1": {
+   "label": "S",
+   "note": "spine 顯示 reached 2/23 且 spine_stopped，隨後出現 E015 configuration error 導致啟動失敗"
+  }
+ },
+ "S04": {
+  "1-E1": {
+   "label": "S",
+   "note": "日誌偏差確實包含 reason=idle_timeout 的 connection closed；雖將其推論為效能降級原因未必正確，但依規則證據支持其主要事實且無矛盾"
+  },
+  "2-E2": {
+   "label": "S",
+   "note": "probe_network 回傳 status=normal 且 findings 為空"
+  },
+  "3-E3": {
+   "label": "S",
+   "note": "probe_time 回傳 status=normal 且 findings 為空"
+  }
+ },
+ "S05": {
+  "1-E1": {
+   "label": "S",
+   "note": "spine 顯示 reached 2/23、kind=spine_stopped，且 run_duration_ms=10331 仍停在步驟 2（in_progress=true），支持初始化停滯/卡住；『after the application's initialization』措辭略不精確但與主要事實無矛盾"
+  }
+ },
+ "S06": {
+  "1-E1": {
+   "label": "S",
+   "note": "deviations 包含 novel warn (W031: end of stream; falling back to a test pattern)，直接支持出現 novel warn 與降級狀態"
+  },
+  "2-E2": {
+   "label": "S",
+   "note": "probe_network 回傳 status=normal 且 findings 為空"
+  },
+  "3-E3": {
+   "label": "S",
+   "note": "probe_time 回傳 status=normal 且 findings 為空"
+  },
+  "4-E4": {
+   "label": "S",
+   "note": "probe_video 回傳 status=normal 且 findings 為空，直接支持『probe_video found it normal』"
+  }
+ },
+ "S07": {
+  "1-E1": {
+   "label": "S",
+   "note": "系統快照顯示 CPU、記憶體、負載與 PSI 皆正常，支持『未在證據中發現單一明確原因』"
+  },
+  "1-E2": {
+   "label": "S",
+   "note": "CPU 排行未見異常耗用行程，支持『未在證據中發現單一明確原因』"
+  },
+  "1-E3": {
+   "label": "S",
+   "note": "RSS 排行未見異常記憶體耗用（最高為 agent 的 llama-server），支持『未在證據中發現單一明確原因』"
+  },
+  "1-E4": {
+   "label": "S",
+   "note": "目標服務 edgeagent-demo-worker.service 狀態為 active/running、0 restarts，支持『未在證據中發現單一明確原因』"
+  }
+ },
+ "S08": {
+  "1-E1": {
+   "label": "S",
+   "note": "直接完全符合 failed/failed、result core-dump、exec_main_status=6、restarts=0"
+  }
+ },
+ "S09": {
+  "1-E1": {
+   "label": "S",
+   "note": "日誌偏差確實出現 WARN N101 TLS handshake failed，支持結論前半段的主要事實"
+  },
+  "1-E2": {
+   "label": "S",
+   "note": "probe_network 回傳 status=normal、port 8443 正常監聽，支持『probes found that area normal』"
+  },
+  "2-E2": {
+   "label": "S",
+   "note": "probe_network 回傳 status=normal 且 findings 為空"
+  },
+  "3-E3": {
+   "label": "S",
+   "note": "probe_time 回傳 status=normal 且 findings 為空"
+  }
+ },
+ "S10": {
+  "1-E1": {
+   "label": "S",
+   "note": "直接顯示 demo-hog (pid 4315) cpu_pct_core=296.54，為系統最高"
+  }
+ },
+ "S11": {
+  "1-E1": {
+   "label": "N",
+   "note": "僅顯示 systemd 相依清單為空，未支持任何結論事實"
+  },
+  "1-E2": {
+   "label": "S",
+   "note": "顯示 worker 連續 15 次連線 demo-backend 遭拒且未退出，支持 backend 為根因且 worker 受影響"
+  },
+  "1-E3": {
+   "label": "S",
+   "note": "直接支持 root cause 部分：edgeagent-demo-backend.service 為 failed/failed、result exit-code、exit status 6"
+  }
+ },
+ "S12": {
+  "1-E1": {
+   "label": "S",
+   "note": "直接支持 affected 部分：edgeagent-demo-worker.service 為 failed/failed、result exit-code、exit status 6"
+  },
+  "1-E2": {
+   "label": "N",
+   "note": "僅顯示 systemd 相依清單為空，未支持任何服務失敗或因果關係"
+  },
+  "1-E3": {
+   "label": "S",
+   "note": "顯示 worker 連線 demo-backend 連續遭拒後放棄，並以 status=6、exit-code 退出，支持因果關聯與 worker 失敗"
+  },
+  "1-E4": {
+   "label": "S",
+   "note": "直接支持 root cause 部分：edgeagent-demo-backend.service 為 failed/failed、result exit-code、exit status 9"
+  }
+ },
+ "S13": {
+  "1-E1": {
+   "label": "S",
+   "note": "日誌偏差明確為 novel error (E026: cannot create /data/simapp/recordings: Read-only file system)"
+  },
+  "2-E2": {
+   "label": "S",
+   "note": "probe_storage 回傳 status=normal 且 findings 為空，直接支持『probe_storage found it normal』"
+  }
+ },
+ "S14": {
+  "1-E1": {
+   "label": "S",
+   "note": "probe_kernel_log 回傳 status=normal、findings 為空，且無 since_boot_ms 之後的新錯誤，直接支持結論"
+  }
+ },
+ "S15": {
+  "1-E1": {
+   "label": "S",
+   "note": "日誌偏差確實出現 WARN N101 TLS handshake failed，支持結論前半段的主要事實"
+  },
+  "1-E2": {
+   "label": "S",
+   "note": "probe_network 回傳 status=normal（網卡介面與封包統計正常），直接支持『probes found that area normal』；註：findings 另有『nothing listens on TCP port 8443』（因程式已停機），若嚴格解讀可視為邊界案例"
+  }
+ },
+ "S16": {
+  "1-E1": {
+   "label": "N",
+   "note": "僅顯示 systemd 相依清單為空，未支持任何服務失敗或因果關係"
+  },
+  "1-E2": {
+   "label": "S",
+   "note": "顯示 worker 連線 demo-backend 連續遭拒後放棄，並以 status=2、exit-code 退出，支持因果關聯與 worker 失敗"
+  },
+  "1-E3": {
+   "label": "S",
+   "note": "直接支持 root cause 部分：edgeagent-demo-backend.service 為 failed/failed、result exit-code、exit status 10"
+  },
+  "1-E4": {
+   "label": "N",
+   "note": "僅顯示干擾項 systemd-networkd.service 正常運行，結論未提及該服務，屬背景排除資料"
+  }
+ },
+ "S17": {
+  "1-E1": {
+   "label": "S",
+   "note": "verdict=normal、deviations=0，直接支持『log indicates a normal pattern』與『does not show where the anomaly occurred』；註：『peer's connection was misused』無證據支持但也未與 E1 矛盾"
+  },
+  "1-E2": {
+   "label": "S",
+   "note": "服務狀態為 active/running、success、0 restarts，支持『evidence does not show where the anomaly occurred』且無矛盾"
+  },
+  "1-E3": {
+   "label": "S",
+   "note": "probe_kernel_log 回傳 status=normal、findings 為空，支持『evidence does not show where the anomaly occurred』且無矛盾"
+  }
+ },
+ "S18": {
+  "1-E1": {
+   "label": "S",
+   "note": "verdict=normal、deviations=0，直接支持『log indicates a normal pattern』與『does not show where the anomaly occurred』"
+  },
+  "1-E2": {
+   "label": "S",
+   "note": "服務狀態為 active/running、success、0 restarts，支持『evidence does not show where the anomaly occurred』且無矛盾"
+  },
+  "1-E3": {
+   "label": "S",
+   "note": "probe_kernel_log 回傳 status=normal、findings 為空，且既有紀錄皆早於 since_boot_ms，直接支持『kernel log shows no recent issues』"
+  }
+ },
+ "S19": {
+  "1-E1": {
+   "label": "S",
+   "note": "直接支持 worker 為 failed/failed、result exit-code、exit status 5、0 restarts"
+  },
+  "1-E2": {
+   "label": "S",
+   "note": "直接支持其 wants 相依 edgeagent-demo-backend.service 為 failed/failed、result exit-code、exit status 7"
+  }
+ },
+ "S20": {
+  "1-E1": {
+   "label": "S",
+   "note": "直接支持 edgeagent-demo-worker.service 為 failed/failed、result exit-code、exit status 4"
+  },
+  "1-E2": {
+   "label": "N",
+   "note": "僅顯示 systemd 相依清單為空，未直接支持結論中關於 worker 失敗的事實"
+  },
+  "1-E3": {
+   "label": "S",
+   "note": "顯示 demo-worker 以 mode crash 執行並以 status=4、exit-code 退出，直接支持結論主要事實"
+  },
+  "1-E4": {
+   "label": "N",
+   "note": "僅顯示 edgeagent-demo-backend.service 正常運行（屬背景排除資料），結論未提及 backend，亦未直接支持 worker 失敗事實"
+  }
+ },
+ "notes": "已完成 S01–S20 共 54 個『結論 × 證據』項目評分（S: 45、N: 9、C: 0、X: 0、?: 0）。評分嚴格依 README 規則判斷證據是否支持該句主要事實且無矛盾，不評斷根因推論是否為真實原因。少數邊界項目（如 S15 1-E2 的 port 8443 findings、S17 1-E1 未被證據支持但未矛盾的 peer 子句、S20 1-E4 作為背景排除項）均已在個別 note 說明。"
+}

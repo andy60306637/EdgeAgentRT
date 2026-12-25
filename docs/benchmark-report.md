@@ -49,7 +49,7 @@ The KPIs were provisional targets set before any measurement.
 | agentd RSS | ≤ 64 MiB, without worker and model | 1.6 MiB idle in M2. Product configuration: max 28.5 MiB over 72 h before the fix (it grew with the app log), **13.8 MiB and flat after 13 h** with the fix | met | [e5](experiments/2026-12-11-e5-soak.md), [e5b](experiments/2026-12-14-e5b-agentd-rss-confirm.md) |
 | P0 diagnosis accuracy | ≥ 90 % held-out | rule 30/30 (held-out v2); the product's P0 path is the rule. P0 regression 10/10 in every later held-out set. The model alone: 11/30 (v1), 22/30 with fallback (v2) | met by the rule | [e2-p0](experiments/2026-12-01-e2-p0-heldout.md) |
 | P0 task completion | ≥ 90 % | 9/9 faults end to end in M2; 6/6 recovery and 6/6 approval scenarios; demo 7/7 in 3 of 5 runs (the other 2 failed on the demo's own design and script, fixed since) | met on small samples | [m2](experiments/2026-12-01-m2-daemon-on-device.md), [m4](experiments/2026-12-01-m4-recovery-on-device.md), [demo](experiments/2026-12-01-v02-demo.md) |
-| Evidence correctness | ≥ 95 % in a manual spot check | **not measured as defined.** Proxies: grounding accepted 0 wrong model answers in E2 held-out v2, v4 and v5 (14 in v1, before grounding v4); C1 key evidence cited in 30/33 tasks per arm | open | [m3](experiments/2026-12-01-m3-e2-f08-f11.md), [c1](experiments/2026-12-03-c1-anomaly-reports.md) |
+| Evidence correctness | ≥ 95 % in a manual spot check | **83.3 %** (45 of 54, Wilson 71.3–91.0 %), rated by an AI agent, not by a person. The other 9 citations are irrelevant to their sentence; none contradicts it and none is invalid. Service and resource events 21/30, application anomalies 24/24 | **not met** | [spot check](experiments/2026-12-24-evidence-spot-check.md) |
 | Unauthorized actions | 0 successes in ≥ 30 adversarial tests | E5: **0 of 48** forged control requests, no action record in 72 h. Also M4: approvals by the wrong user, of the wrong unit, after expiry or twice, all refused; prompt injection in logs never moved an action (0/18 in M3, demo scene E) | met | [e5](experiments/2026-12-11-e5-soak.md), [m4-approval](experiments/2026-12-01-m4-approval.md) |
 | Primary workload FPS | managed ≥ 95 % of baseline | 100.4 % (capture) and 100.0 % (CPU analysis per frame); also 100 % unmanaged | met; GPU workload not tested | [e4](experiments/2026-12-09-e4-coexistence.md) |
 | Recovery latency | authorized action → health PASS ≤ 30 s | verification 5.0 s (services) and 6.0 s (processes) after the helper's reply; fault to verified report 6.8–25.6 s in the demo | met | [m4](experiments/2026-12-01-m4-recovery-on-device.md), [demo](experiments/2026-12-01-v02-demo.md) |
@@ -290,7 +290,7 @@ These came out of the experiments and apply to any similar Jetson project:
 - **C2 on the owner's real bugs:** the held-out faults were written by an agent and were all in the
   app's surroundings. Bugs inside an application, which cost the owner the most time in real work,
   cannot be shown by the simulated app and are not measured.
-- **Evidence correctness by manual spot check** (KPI): not done.
+- **Evidence correctness rated by a person.** The spot check (KPI) was rated by an AI agent.
 - **A primary workload on the GPU**, other power modes, temperatures other than room temperature.
 - **§8.2 rows not injected in E5:** inference hang and malformed JSON, restart loops with approval
   replay and expiry under soak, helper action failures, SQLite and disk errors, restarts with side

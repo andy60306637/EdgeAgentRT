@@ -1,0 +1,25 @@
+{
+ "faults_dir": "/home/andy/c2-heldout",
+ "faults_sha256": "a34a4fa60930bb10fec632f2c13ca41be2e4188485cb2ae9e0187bf213d4d91b",
+ "seed": 20261225,
+ "runs": 1,
+ "controls": 0,
+ "tasks": [
+  {
+   "id": "H09-r1",
+   "kind": "fault",
+   "fault": "H09"
+  },
+  {
+   "id": "H03-r1",
+   "kind": "fault",
+   "fault": "H03"
+  },
+  {
+   "id": "H02-r1",
+   "kind": "fault",
+   "fault": "H02"
+  }
+ ],
+ "note": "Second injection of the three faults whose P1 run used a log baseline without a peer; approved by the owner 2026-12-25, once each"
+}

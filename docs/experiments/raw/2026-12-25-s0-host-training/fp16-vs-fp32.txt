@@ -1,0 +1,2 @@
+4096x4096 matmul, 10 repeats: float32 2.87 TFLOP/s, float16 0.57 TFLOP/s (GPU at 1920 MHz, no throttling)
+Training step, 0.5B, batch 2 x 571 tokens: fp16 weights 3.33 s; 4-bit + fp16 compute 3.36 s; 4-bit + fp32 compute 0.75 s

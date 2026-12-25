@@ -1,0 +1,4 @@
+A encoder alone, position init 0.02 accuracy: [0.13, 0.1, 0.12, 0.13, 0.12, 0.12] (50 steps each)
+A encoder alone, position init 1.0 accuracy: [0.29, 0.97, 1.0, 1.0, 1.0, 1.0]
+B free soft tokens through the frozen LLM, lr 0.001 accuracy: [0.89, 1.0, 1.0, 1.0] (20 steps each)
+B free soft tokens through the frozen LLM, lr 0.01 accuracy: [0.92, 1.0, 1.0, 1.0]

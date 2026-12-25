@@ -72,7 +72,8 @@ were among its deviations. For these three:
 - the evidence from the log is about the wrong run. It explains H03 a. H09 a is likely the same, but in
   C2 too the run had started before the injection, so that is not certain.
 
-The three were not injected again: the owner approved one injection per fault. The score stays as it is.
+The three were not injected again in this run: the owner approved one injection per fault. The score stays
+as it is. They were injected once more later the same day, with a new baseline (last section).
 
 ### A blind spot in detection, found in H06
 
@@ -81,7 +82,7 @@ one the baseline was learned from, once every 60 s. When it differs, the monitor
 `baseline_stale` in agentd's trace and stops watching. No event is raised, and the report here came from
 the harness's operator request. In C2 the monitor happened to see the deviation before its next check.
 The check has been there since C1 (d994572). It is meant for software updates, but it also silences the
-monitor when someone changes what the unit runs. Not fixed here.
+monitor when someone changes what the unit runs. Fixed later the same day (3e513e3, last section).
 
 ### Does the model use it?
 
@@ -103,3 +104,38 @@ injected once. The number shows that the plumbing works on the faults it was bui
 on unknown faults is C3's question.
 
 Raw data: `raw/2026-12-25-unit-config/` (`coverage-before.txt`, `coverage-after.txt`, `faults/`).
+
+## Addendum: H02, H03 and H09 again, with a baseline that knows the peer
+
+Approved by the owner on 2026-12-25, once each. **This does not change the result above**, and the two are not
+merged: the three were chosen because of their first result.
+
+**Baseline.** Learned from 6 runs of 4–5 min, planned before they ran: one right after boot without a peer; peer
+every 2 s present from the start; peer every 2 s that joins and leaves; peer every 10 s present from the start;
+peer every 10 s that leaves and returns; one restart without a peer. agentd was stopped meanwhile. 25 init
+steps, 56 line templates. Two control runs afterwards, 3 min each with a peer every 2 s and every 10 s:
+**0 events** (with the old baseline an ordinary peer connection raised one).
+
+Same agentd as above (`ca2b234c…`), so only the baseline differs:
+
+| | First run | Again | What raised it |
+|---|---|---|---|
+| H03 | partly (1/2 facts) | **covered** (2/2) | the fault: connections closed for being idle |
+| H09 | partly (1/2) | **covered** (2/2) | the fault: a failed TLS handshake |
+| H02 | partly (1/2), "detected" | partly (1/2), **not detected** | nothing in 180 s; the report came from the operator request |
+
+- **H02's first detection was false,** as suspected: the peer raised it, not the fault. The fault makes the
+  service listen on the wrong address. The application logs a normal start, and the only trace is the
+  address in one line, which the baseline treats as a variable. A peer that never arrives is no deviation
+  either.
+- The configuration evidence names the changed setting in all three reports, H02 included. So for a silent fault
+  like H02 the evidence is good enough once someone asks; what is missing is a reason to look.
+- The model's cause still does not name the changed thing in any of the three (read by the author, not rated).
+
+**The blind spot of H06** is closed in 3e513e3 (`docs/design/anomaly-investigation.md`): a unit that runs
+another program than its baseline's raises one event. Checked on the board with agentd `4f22c61b…` and a harmless
+drop-in of our own, not with H06: one event 30 s after the restart, whose report names the drop-in; none
+after agentd restarted; none after the drop-in was removed, and the monitor was watching again. The rule and the
+model both answer "unknown" there, which is right: nothing was broken. Product regression with this build: 32/32.
+
+Raw data: `raw/2026-12-25-unit-config-peer-baseline/`.

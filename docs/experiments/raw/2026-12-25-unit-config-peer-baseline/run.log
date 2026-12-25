@@ -1,0 +1,17 @@
+learned edgeagent-simapp.service from 6 runs: 25 init steps, 56 line templates -> /var/lib/edgeagent/baselines/edgeagent-simapp.service.json
+  /etc/edgeagent-simapp/app.conf: ok, 20 settings
+  /etc/edgeagent-simapp/log4cplus.properties: absent
+  /etc/edgeagent-simapp/tls: ok (metadata only)
+  /etc/edgeagent-simapp/tls/server.crt: unreadable (metadata only)
+  /etc/edgeagent-simapp/tls/server.key: unreadable (metadata only)
+configuration snapshot of edgeagent-simapp.service: 2 configuration file(s), 3 private file(s), 4 unit(s) -> /var/lib/edgeagent/baselines/edgeagent-simapp.service.config.json
+edgeagent-ctl: 7 run(s) in 2 boot(s) since 2026-12-25 14:45:44
+
+23:20:01 control, peer every 2 s: 0 event(s); peer [{'t_wall': 1798211799.828, 'event': 'connect', 'reason': None}, {'t_wall': 1798211799.87, 'event': 'registered', 'reason': None}, {'t_wall': 1798211811.886, 'event': 'error', 'reason': 'closed'}, {'t_wall': 1798211811.894, 'event': 'connect', 'reason': None}, {'t_wall': 1798211811.936, 'event': 'registered', 'reason': None}]
+23:23:32 control, peer every 10 s: 0 event(s); peer [{'t_wall': 1798212001.449, 'event': 'connect', 'reason': None}, {'t_wall': 1798212001.492, 'event': 'registered', 'reason': None}, {'t_wall': 1798212021.514, 'event': 'error', 'reason': 'closed'}, {'t_wall': 1798212021.524, 'event': 'connect', 'reason': None}, {'t_wall': 1798212021.566, 'event': 'registered', 'reason': None}]
+23:23:46 H09-r1
+23:29:53   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-my34uw25-1; {"mode": "fixed", "source": "model", "category": "misleading_log", "side": "local_app", "rule_category": "misleading_log", "counters": {"tool_calls": 7, "worker_exchanges": 1}}
+23:29:53 H03-r1
+23:36:00   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-my34uw25-4; {"mode": "fixed", "source": "model", "category": "app_degraded", "side": "local_app", "rule_category": "app_degraded", "counters": {"tool_calls": 7, "worker_exchanges": 1}}
+23:36:00 H02-r1
+23:45:24   events: []; detected False; report task-my34uw25-6; {"mode": "fixed", "source": "model", "category": "unknown", "side": "unknown", "rule_category": "unknown", "counters": {"tool_calls": 4, "worker_exchanges": 1}}

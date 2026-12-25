@@ -1,0 +1,5 @@
+{"k": "run", "boot": "8681a0d7", "wall": 1798235634.7120967, "mono_ms": 11310762, "plan": "/root/s1/fixcheck.jsonl", "skipped": 0}
+{"k": "start", "id": "f1", "mono_ms": 11311112, "family": "mislead", "label": "fine", "culprit": null, "disk_free_gib": 22, "mem_available_mib": 2339, "temp_c": 50}
+{"k": "onset", "id": "f1", "ready_ms": 11328591, "onset_ms": 11372768, "made_ms": 11372769}
+{"k": "end", "id": "f1", "end_ms": 11392777, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 234960, "app_says": ["2026-12-25 20:14:56.674 [net-accept] inject hang thread=net after_s=285", "2026-12-25 21:16:16.622 [fault] inject leak after_s=190 rate_mib_s=1 max_mib=53", "2026-12-25 21:54:56.771 [fault] inject mislead after_s=60 area=network"]}
+{"k": "stop", "why": "all done", "wall": 1798235782.5561843, "mono_ms": 11458606, "normal": []}

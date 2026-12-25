@@ -41,6 +41,7 @@ stopped, clock not synchronised).
 | the fault always starts at the same place in the window | the end of the window is drawn between 30 s and 10 min after the onset |
 | time since boot | episodes run at different ages of the boot; age is not a feature |
 | agentd's reaction (model loading) follows every fault | half of the episodes run with agentd's monitors as they are, half with the model disabled |
+| agentd's own log lines and the model service's start tell that agentd has already noticed (pilot: 20 lines become 56–789) | the log and state values of agentd, the model service and the helper are masked, in training and in use |
 | slot number | slots 2–15 are shuffled in training |
 
 A check before training: a simple classifier on the unit names, the slot order and the number of services alone must
@@ -66,6 +67,6 @@ stay at chance.
 1. Recorder on the board, normal data (started 2026-12-26).
 2. The episode runner on the board with its plan, a dry run, then a pilot of 10 episodes in daytime.
 3. From the pilot: is 5 s fine enough (the same faults at 1 s), and is each fault visible in the windows at all? A fault that
-   leaves no trace in the features is reported as such, not trained on.
-4. The full runs at night, after the owner's yes. About 12 minutes an episode, so some 40 a night: 10 nights.
+   leaves no trace in the features is reported as such, not trained on. **Done 2026-12-26: 5 s is enough, 9 of 9 visible.**
+4. The full runs at night (owner's yes 2026-12-26), the first one alone. About 12 minutes an episode, so some 40 a night: 10 nights.
 5. Descriptions, shortcut check, splits, manifest.

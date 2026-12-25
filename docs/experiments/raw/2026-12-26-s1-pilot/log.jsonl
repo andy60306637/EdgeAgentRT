@@ -1,0 +1,32 @@
+{"k": "run", "boot": "8681a0d7", "wall": 1798228394.156402, "mono_ms": 4070207, "plan": "/root/s1/pilot.jsonl", "skipped": 0}
+{"k": "start", "id": "p001", "mono_ms": 4070519, "family": "dead_dependency", "label": "fault", "culprit": "geo-cache.service", "disk_free_gib": 22, "mem_available_mib": 2553, "temp_c": 50}
+{"k": "onset", "id": "p001", "ready_ms": 4088011, "onset_ms": 4352011, "made_ms": 4352024}
+{"k": "end", "id": "p001", "end_ms": 4712032, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 238716}
+{"k": "start", "id": "p002", "mono_ms": 4760109, "family": "app_hang", "label": "fault", "culprit": "edgeagent-simapp.service", "disk_free_gib": 22, "mem_available_mib": 2540, "temp_c": 50}
+{"k": "onset", "id": "p002", "ready_ms": 4777348, "onset_ms": 5062348, "made_ms": 5062348}
+{"k": "end", "id": "p002", "end_ms": 5422356, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 240196}
+{"k": "start", "id": "p003", "mono_ms": 5470583, "family": "net_down", "label": "fault", "culprit": "system", "disk_free_gib": 22, "mem_available_mib": 1195, "temp_c": 53}
+{"k": "onset", "id": "p003", "ready_ms": 5488302, "onset_ms": 5711302, "made_ms": 5724396}
+{"k": "end", "id": "p003", "end_ms": 6084404, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 229312}
+{"k": "start", "id": "p004", "mono_ms": 6131609, "family": "crash_loop", "label": "fault", "culprit": "fleet-agent.service", "disk_free_gib": 22, "mem_available_mib": 2496, "temp_c": 49}
+{"k": "onset", "id": "p004", "ready_ms": 6148820, "onset_ms": 6447820, "made_ms": 6447820}
+{"k": "end", "id": "p004", "end_ms": 6807829, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 235068}
+{"k": "start", "id": "p005", "mono_ms": 6856368, "family": "io_hog", "label": "fault", "culprit": "door-control.service", "disk_free_gib": 22, "mem_available_mib": 2497, "temp_c": 50}
+{"k": "onset", "id": "p005", "ready_ms": 6873617, "onset_ms": 7109617, "made_ms": 7109617}
+{"k": "end", "id": "p005", "end_ms": 7469625, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 243000}
+{"k": "start", "id": "p006", "mono_ms": 7518719, "family": "camera_down", "label": "fault", "culprit": "nvargus-daemon.service", "disk_free_gib": 22, "mem_available_mib": 2492, "temp_c": 49}
+{"k": "onset", "id": "p006", "ready_ms": 7535944, "onset_ms": 7800944, "made_ms": 7801095}
+{"k": "end", "id": "p006", "end_ms": 8161103, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 158216}
+{"k": "start", "id": "p007", "mono_ms": 8215834, "family": "cpu_hog", "label": "fault", "culprit": "door-control.service", "disk_free_gib": 22, "mem_available_mib": 2608, "temp_c": 48}
+{"k": "onset", "id": "p007", "ready_ms": 8233136, "onset_ms": 8453136, "made_ms": 8453136}
+{"k": "end", "id": "p007", "end_ms": 8813144, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 215124}
+{"k": "start", "id": "p008", "mono_ms": 8861234, "family": "app_leak", "label": "fault", "culprit": "edgeagent-simapp.service", "disk_free_gib": 22, "mem_available_mib": 2557, "temp_c": 50}
+{"k": "onset", "id": "p008", "ready_ms": 8878429, "onset_ms": 9068429, "made_ms": 9068429}
+{"k": "end", "id": "p008", "end_ms": 9428437, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 217468}
+{"k": "start", "id": "p009", "mono_ms": 9476956, "family": "file_copy", "label": "fine", "culprit": null, "disk_free_gib": 22, "mem_available_mib": 2572, "temp_c": 50}
+{"k": "onset", "id": "p009", "ready_ms": 9494190, "onset_ms": 9774190, "made_ms": 9774190}
+{"k": "end", "id": "p009", "end_ms": 10134199, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 223048}
+{"k": "start", "id": "p010", "mono_ms": 10182324, "family": "mem_leak", "label": "fault", "culprit": "geo-cache.service", "disk_free_gib": 22, "mem_available_mib": 2592, "temp_c": 49}
+{"k": "onset", "id": "p010", "ready_ms": 10199522, "onset_ms": 10474522, "made_ms": 10474523}
+{"k": "end", "id": "p010", "end_ms": 10834531, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 225844}
+{"k": "stop", "why": "all done", "wall": 1798235223.7887175, "mono_ms": 10899839, "normal": []}

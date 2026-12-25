@@ -5,6 +5,7 @@ For each episode of episodes.py: the values its family should move, from one min
 until the onset, against the minutes after the onset.
   levels: the median of each minute after the onset; |difference| / max(1.4826 * MAD before, floor) of the largest one
   counts: the sum of each minute; (largest after - largest before) / sqrt(largest before + 1)
+  failures (a service that failed): one more than before is enough, they do not happen by themselves
 An episode is visible when one of its values reaches 5. The same is done for the units that nothing was done to: that
 is how often the rule fires by itself. Stdlib only.
 """
@@ -19,7 +20,8 @@ APP = "edgeagent-simapp.service"
 CAMERA = "nvargus-daemon.service"
 Z = 5
 # the smallest spread worth calling noise, in the feature's own unit
-FLOOR = {"cpu_cores": 0.01, "anon_mib": 0.25, "tasks": 0.2, "present": 0.1, "disk_write_mib_s": 0.2, "disk_busy": 0.01, "mem_available_mib": 5,
+FLOOR = {"cpu_cores": 0.01, "anon_mib": 2.5,  # the kernel joins small pages to 2 MiB ones: steps of 2-4 MiB in idle services
+         "tasks": 0.2, "present": 0.1, "disk_write_mib_s": 0.2, "disk_busy": 0.01, "mem_available_mib": 5,
          "stall_io": 0.005, "net_rx_kib_s": 0.5}
 UNIT_ALL = ("cpu_cores", "anon_mib", "tasks", "present", "warnings", "new_templates", "failures")
 EXPECT = {
@@ -68,6 +70,8 @@ def score(before, after, feature, per):
         spread = max(1.4826 * statistics.median(abs(v - mid) for v in flat), FLOOR[feature])
         return max((statistics.median(x) - mid for x in a), key=abs) / spread
     most = max(map(sum, b))
+    if feature == "failures":
+        return float(Z * (max(map(sum, a)) - most))
     return (max(map(sum, a)) - most) / (most + 1) ** 0.5
 
 
@@ -96,7 +100,7 @@ def main():
         s = next(v for k, v in sessions.items() if k.startswith(e["boot"]) or e["boot"].startswith(k))
         per = 60000 // s.step
         first, onset, end = (e["ready_ms"] + 60000) // s.step, e["onset_ms"] // s.step, e["end_ms"] // s.step
-        before, after = range(first, onset), range(onset + 1, end)
+        before, after = range(first, onset), range(onset, end)
         holes = sum(x not in s.samples for x in range(first, end))
         known = s.templates(e["mono_ms"] // s.step, onset)
         units = plan[i]["units"]
@@ -109,6 +113,8 @@ def main():
         got = {f"{w}.{f}": z(who[w], f) for w, f in EXPECT.get(e["family"], [])}
         ok = any(v is not None and abs(v) >= Z for v in got.values())
         idle = [u["name"] for u in units if u["name"] != actor]
+        if e["family"] == "dead_dependency":  # the actor's client: it does suffer
+            idle.remove(units[(plan[i]["actor"] + 1) % len(units)]["name"])
         by = {f"{n.split('.')[0]}.{f}": z(n, f) for n in idle for f in UNIT_ALL}
         loud = {k: round(v, 1) for k, v in by.items() if v is not None and abs(v) >= Z}
         tried += len(idle)

@@ -31,6 +31,7 @@ FLAGS = "/run/episodes"
 WORKER = "/root/s1/episode-worker"
 SCRATCH = "/var/lib/episodes"
 POST_S = 360
+BLOCK = 40
 NAMES = ("metrics-export", "log-shipper", "ota-client", "cloud-sync", "status-led", "report-gen", "media-index", "cert-renew", "usage-stats",
          "geo-cache", "print-queue", "sensor-hub", "door-control", "backup-agent", "config-sync", "fleet-agent", "mqtt-bridge", "thumbnailer",
          "energy-meter", "asset-scan")
@@ -89,10 +90,13 @@ def make_plan(seed, which, count, prefix):
     rng = random.Random(seed)
     if which == "pilot":
         kinds = PILOT[:]
-    else:  # three faults to one harmless episode, families in equal numbers
-        n_fine = count // 4
-        kinds = [FAULTS[i % len(FAULTS)] for i in range(count - n_fine)] + [FINE[i % len(FINE)] for i in range(n_fine)]
-    rng.shuffle(kinds)
+        rng.shuffle(kinds)
+    else:  # about a night each: 30 faults and 10 harmless ones, so that every night has every family
+        kinds = []
+        for b in range(count // BLOCK):
+            block = [FAULTS[(30 * b + i) % len(FAULTS)] for i in range(30)] + [FINE[(10 * b + i) % len(FINE)] for i in range(10)]
+            rng.shuffle(block)
+            kinds += block
     out = []
     for i, k in enumerate(kinds):
         names = rng.sample(NAMES, rng.choice([2, 3]))
@@ -209,6 +213,15 @@ def limits():
     return {"disk_free_gib": free, "mem_available_mib": mem, "temp_c": max(temps)}
 
 
+def injected(e):
+    """The application's own record of when it did what the scenario asked: the check of onset_ms (wall time, UTC)."""
+    try:
+        lines = [l.strip() for l in open("/run/edgeagent-simapp/faults.log") if " inject " in l]
+    except OSError:
+        return None
+    return lines[-3:] if e["family"].startswith("app_") or e["family"] == "mislead" else None
+
+
 def camera_rss_kib():
     try:
         pid = sh(f"systemctl show {CAMERA} -p MainPID --value", check=False)
@@ -281,8 +294,10 @@ def episode(e, put, telemetry, step_ms):
     if not app_ready(restart_app(), 60):
         raise RuntimeError("the application did not start")
     ready = mono_ms()
-    time.sleep(e["pre_s"])
-    onset = mono_ms()
+    # The application counts after_s from its own start, not from when it was ready; so does every other onset.
+    started = int(sh(f"systemctl show {APP} -p ExecMainStartTimestampMonotonic --value")) // 1000
+    onset = started + e["pre_s"] * 1000
+    time.sleep(max(0, onset - mono_ms()) / 1000)
     begin(e)
     put({"k": "onset", "id": e["id"], "ready_ms": ready, "onset_ms": onset, "made_ms": mono_ms()})
     end = time.time() + e["post_s"]
@@ -339,7 +354,7 @@ def run(a):
                 sh(f"systemctl restart {CAMERA}; sleep 7", check=False)
                 app_ready(restart_app(), 60)
             put({"k": "end", "id": e["id"], "end_ms": r[1] if r else undone, "error": error, "oom_kills": oom_kills() - kills, "normal": state_errors(),
-                 "camera_rss_kib": rss})
+                 "camera_rss_kib": rss, "app_says": injected(e)})
     except Abort as x:
         why = f"aborted: {x}"
     finally:

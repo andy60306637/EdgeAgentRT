@@ -1,0 +1,11 @@
+p001 dead_dependency visible      missing steps   0  unit.failures=5.0 unit.present=-10.0
+p002 app_hang        visible      missing steps   0  app.cpu_cores=0.1 app.anon_mib=0.9 app.tasks=0.0 app.present=0.0 app.warnings=0.0 app.new_templates=3.0 app.failures=10.0
+p003 net_down        visible      missing steps   0  app.cpu_cores=-0.4 app.anon_mib=-1.0 app.tasks=-10.0 app.present=0.0 app.warnings=0.0 app.new_templates=83.0 app.failures=60.0
+p004 crash_loop      visible      missing steps   0  unit.failures=65.0
+p005 io_hog          visible      missing steps   0  system.disk_write_mib_s=5.5 system.disk_busy=0.9
+p006 camera_down     visible      missing steps   0  camera.present=-10.0 app.warnings=0.0 app.failures=10.0
+p007 cpu_hog         visible      missing steps   0  unit.cpu_cores=17.8
+p008 app_leak        visible      missing steps   0  app.anon_mib=10.1
+p009 file_copy       fine         missing steps   0  
+p010 mem_leak        visible      missing steps   0  unit.anon_mib=6.0
+visible: 9 of 9 faults; bystander units that fire: 0 of 12; step 5000 ms

@@ -1,0 +1,14 @@
+0 simapp: Fri 2026-12-25 18:47:52 UTC, CPU 164 s
+a64855678ec7
+e7a41c1da942
+1 normal restart after a long run, 85 s: tasks 0, "configs":{"edgeagent-simapp.service":{"start_ms":1347575,"reported":""}}}
+edgeagent-simapp.service: Consumed 2min 47.579s CPU time.
+2 started with a changed unit: config events 1 after 53 s, app active
+"data":{"config_changed":{"snapshot_learned_at":"2026-12-25T15:16:05Z","differences":["edgeagent-simapp.service: 1 setting differs from the snapshot (added file cw-test.conf)"],"total":1}},"version":1,"event_id":"ev-1516705-1","correlation_id":"corr-1516705-1","observed_at":"2026-12-25T19:10:40.654Z","monotonic_ms":1516705,"priority":"normal"},"workflow":"investigation","kind":"task_started","task_id":"task-my3d4fzt-1","correlation_id":"corr-1516705-1","t_ms":0,"mono_ms":1516706}
+3 set back, 75 s: tasks 0, "configs":{"edgeagent-simapp.service":{"start_ms":1534829,"reported":""}}}, app active
+agentd active 0
+edgeagent-simapp.service active 0
+nvargus-daemon active 0
+/proc/2125/status:VmRSS:	    9008 kB
+/proc/764/status:VmRSS:	  221136 kB
+0

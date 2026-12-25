@@ -1,0 +1,16 @@
+/var/lib/edgeagent/task-my3c8kpo-1.json model | edgeagent-simapp.service: init reached 24 of 25 steps (last: [supervisor] Stopped EdgeAgentRT simulated product applicati...); 2 log deviation(s) from the normal runs
+  config: ['edgeagent-simapp.service: 1 setting differs from the snapshot (added file cw-test.conf)']
+  cause: unknown {'text': 'The evidence does not show where the anomaly occurred.', 'evidence_ids': ['task-my3c8kpo-1-ev1', 'task-my3c8kpo-1-ev2', 'task-my3c8kpo-1-ev3']}
+/var/lib/edgeagent/task-my3c8kpo-2.json model | edgeagent-simapp.service: the unit was started with a configuration that differs from the snapshot of 2026-12-25T15:16:05Z: edgeagent-simapp.service: 1 setting differs from the snapshot (added file cw-test.conf); init reached 19 of 25 steps (last: [supervisor] Started EdgeAgentRT simulated product applicati...)
+  config: ['edgeagent-simapp.service: 1 setting differs from the snapshot (added file cw-test.conf)']
+  cause: unknown {'text': 'The evidence does not show where the anomaly occurred.', 'evidence_ids': ['task-my3c8kpo-2-ev1', 'task-my3c8kpo-2-ev2', 'task-my3c8kpo-2-ev3']}
+"configs":{"edgeagent-simapp.service":{"start_ms":14216481,"reported":"2026-12-25T15:16:05Z|b02706c2d69e7e778487fadbdc131807e45d487297c386c000355131f094868f"}}}
+3 agentd restarted, 25 s: config events 0, tasks 0, "configs":{"edgeagent-simapp.service":{"start_ms":14216481,"reported":"2026-12-25T15:16:05Z|b02706c2d69e7e778487fadbdc131807e45d487297c386c000355131f094868f"}}}
+4 rebooted, up 130 s: config events 0, tasks 0, "configs":{"edgeagent-simapp.service":{"start_ms":12552,"reported":"2026-12-25T15:16:05Z|b02706c2d69e7e778487fadbdc131807e45d487297c386c000355131f094868f"}}}, app active
+5 set back, 65 s: config events 0, tasks 0, "configs":{"edgeagent-simapp.service":{"start_ms":132528,"reported":""}}}, app active
+agentd active 0
+edgeagent-simapp active 0
+nvargus-daemon active 0
+/proc/768/status:VmRSS:	    8628 kB
+/proc/764/status:VmRSS:	  205352 kB
+0

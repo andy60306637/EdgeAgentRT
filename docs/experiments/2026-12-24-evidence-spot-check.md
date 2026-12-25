@@ -123,7 +123,10 @@ down here only after the scoring. So:
 
 - this is an **AI-rated** spot check. It does not replace a manual one, and nothing here measures how
   well this rater agrees with a person;
-- which model rated, and whether it could see more than the sheet, is not recorded;
+- the rater was **Google Gemini**, and it worked only in the rating folder outside the repository and did not
+  see this repository (told by the owner on 2026-12-26; the version is not recorded). So it did not
+  see this plan, the tool's source or the case labels. What it had besides the sheet in that folder is
+  not logged;
 - the labels, the sample, the pass mark and the scorer are the registered ones. The ratings were scored
   as received and not changed (`ratings.json`, SHA-256 `c2ec61df…`).
 

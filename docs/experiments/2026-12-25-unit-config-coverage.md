@@ -139,3 +139,28 @@ after agentd restarted; none after the drop-in was removed, and the monitor was 
 model both answer "unknown" there, which is right: nothing was broken. Product regression with this build: 32/32.
 
 Raw data: `raw/2026-12-25-unit-config-peer-baseline/`.
+
+## Addendum: a silent fault like H02 is now noticed
+
+Owner's choice on 2026-12-26: compare the configuration with the snapshot at each start of the unit and raise an event
+on a difference (76935e5, `docs/design/anomaly-investigation.md`). **H02 itself was not injected again**, so the numbers
+above stay as they are. Checked on the board with a harmless drop-in of our own (`cw-test.conf`, one environment
+variable), which leaves the application and its log normal:
+
+| | agentd `36d24223…` | final build `a6485567…` |
+|---|---|---|
+| The snapshot's configuration | 0 events | 0 events |
+| Started with the changed unit | 1 event after 28 s; the summary names `cw-test.conf` | 1 event after 53 s |
+| agentd restarted | no new event | not repeated |
+| Board rebooted, difference still there | no new event | not repeated |
+| Set back | 0 events, armed again | 0 events, armed again |
+| Product regression (F08–F11 of held-out v5) | not run | 32/32 |
+
+The model answers "unknown", which is right: nothing was broken.
+
+**A false alarm found on the way.** Stopping the application normally after about 3 h raised an event. systemd wrote
+"Consumed 23min 33.938s CPU time", and the baseline, learned from runs of a few minutes, only knows the
+form "21.5s". Any application that uses more than a minute of CPU would have hit it. With the final build a normal
+stop after 2 min 47 s of CPU time raised nothing.
+
+Raw data: `raw/2026-12-26-config-watch/`.

@@ -1,0 +1,22 @@
+boot 8681a0d7, step 5000 ms: 17 of 17 steps (0.02 h), journal read for 11 steps, 48 services known
+  last window, system: 255 values, 12 holes, 0 NaN, infinite or negative
+  last window, entity: 2720 values, 96 holes, 0 NaN, infinite or negative
+  last window, log: 1088 values, 384 holes, 0 NaN, infinite or negative
+  last window, state: 816 values, 288 holes, 0 NaN, infinite or negative
+  last window, relation: 512 values, 0 holes, 0 NaN, infinite or negative
+    cpu_busy               0.060 ..      0.076
+    cpu_iowait             0.000 ..      0.000
+    mem_available_mib   2555.488 ..   2559.422
+    stall_cpu              0.008 ..      0.009
+    stall_memory           0.000 ..      0.000
+    stall_io               0.000 ..      0.000
+    disk_read_mib_s        0.000 ..      0.000
+    disk_write_mib_s       0.000 ..      0.216
+    disk_busy              0.000 ..      0.003
+    net_rx_kib_s           0.000 ..      1.256
+    net_tx_kib_s           0.000 ..      0.939
+    net_errors_s           0.000 ..      0.000
+    tcp_resets_s           0.000 ..      0.000
+    temp_max_c            50.093 ..     50.718
+    processes            218.000 ..    222.000
+  size: 0.04 MiB in 1 file(s), 40 MiB a day

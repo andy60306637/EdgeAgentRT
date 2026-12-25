@@ -164,3 +164,22 @@ form "21.5s". Any application that uses more than a minute of CPU would have hit
 stop after 2 min 47 s of CPU time raised nothing.
 
 Raw data: `raw/2026-12-26-config-watch/`.
+
+### H02 itself, once more (2026-12-26)
+
+Approved by the owner, once, with the same harness and the build above (`a6485567…`). Reported apart: the 7/12 does not change.
+
+| | 2026-12-25, second injection | 2026-12-26 |
+|---|---|---|
+| Noticed by agentd | no, nothing in 180 s | **yes, one event 29 s after the injection**, and no other |
+| What raised it | the operator's request | the configuration comparison |
+| Required facts in the evidence | 1/2, "partly" | 1/2, "partly" |
+| The model's cause | "unknown" | "unknown" |
+
+- The blind spot is closed: the fault now gets a report without anyone asking.
+- The report is not better than before. The evidence shows the changed setting, but the second fact (what the
+  change does to the service) is still missing, and neither the rule nor the model says it.
+- The summary said only "app.conf: 1 setting differs from the snapshot". Since this run it names the setting.
+- After the undo script the application's configuration and unit files have the same checksums as before.
+
+Raw data: `raw/2026-12-26-h02-config-watch/`.

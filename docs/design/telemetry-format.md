@@ -1,7 +1,7 @@
 # Telemetry format for the encoder (S0)
 
-Date: 2026-12-26. **Status: draft for S1. Version 0; it freezes with the first S1 data set.** Nothing in agentd
-uses it yet. Background: `TODO/idea-telemetry-tokens.md`, `docs/experiments/2026-12-26-s0-literature.md`.
+Date: 2026-12-26. **Status: draft for S1. Version 0; it freezes with the first S1 data set.** agentd records it with
+`--telemetry-dir` (off by default); nothing uses the recordings yet. Background: `TODO/idea-telemetry-tokens.md`, `docs/experiments/2026-12-26-s0-literature.md`.
 
 ## What it has to do
 
@@ -15,7 +15,28 @@ secret and no free text.
 2. **Tensor**, built from a window of raw records: rates, a fixed number of entities, a fixed order. This is what the
    encoder sees. Its shape can change without recording again.
 
-Prototype of both: `tools/spike/telemetry_probe.py` (numeric part only).
+Recorder: `core/telemetry` in agentd. Tensors: `tools/telemetry/windows.py`. (`tools/spike/telemetry_probe.py` was the
+prototype of the numeric part.)
+
+## The files
+
+`telemetry-<clock ms>-<nn>.jsonl`, at most 8 MiB each and 500 MiB together (`--telemetry-max-mib`), the oldest removed first.
+`k` is the kind of record:
+
+| k | When | Content |
+|---|---|---|
+| h | first line | format, boot, clock, step, the names of the array positions |
+| u | second line | every loaded service: state, start, `Requires`/`Wants`, `After` |
+| s | every step | system counters; per service CPU, memory, faults, tasks, stall times |
+| l | per step with log lines | per unit: lines, lines at warning or above, template ids with counts; starts, stops, failures |
+| j | with the l records | the steps for which the journal was read |
+
+- **The journal is read once a minute,** and each entry is counted in the step it was written in. One `journalctl` a
+  minute costs next to nothing; one per step would cost 0.2 % of a core.
+- **Service state changes come from systemd's own journal entries** (by message id), not from polling 98 units.
+- **A template id is a hash** of the line with numbers, addresses and ids removed (the log baseline's rule). The text
+  is not stored. "New" is decided offline, against any set of normal recordings.
+- **Instance names are cut:** `sshd@<addresses>.service` becomes `sshd@.service`.
 
 ## Window
 
@@ -30,8 +51,8 @@ Prototype of both: `tools/spike/telemetry_probe.py` (numeric part only).
 |---|---|---|
 | system | 120 × 15 | CPU busy and iowait; available memory; time stalled on CPU, memory, IO (PSI); disk read, write, busy; network in, out, errors; TCP resets sent; highest temperature; processes |
 | entity | 120 × 16 × 10 | per entity: CPU and its kernel share (cores); anonymous and file memory; major faults; tasks; time stalled on CPU, memory, IO; present or not |
-| log | 120 × 16 × 4 | per entity: lines; lines at warning or above; lines whose template is not in the log baseline; distinct templates |
-| state | 120 × 16 × 3 | per entity: active state, number of starts so far, seconds since the last start |
+| log | 120 × 16 × 4 | per entity: lines; lines at warning or above; lines whose template was not seen in normal operation; distinct templates |
+| state | 120 × 16 × 3 | per entity: starts, stops, failures in the step |
 | relation | 16 × 16 × 2 | `Requires`/`Wants` and `After` between the entities, once per window |
 
 Every value has a mask bit: 1 = measured, 0 = not measured (no such file, the service did not exist, first step after a
@@ -93,11 +114,18 @@ Numeric parts only (system, entity); the log and state parts are not in the prob
 | Size | 3.2 KB a sample as JSON: 53 MiB a day, about a twelfth of that with gzip |
 | Memory of the probe | 11 MiB |
 
-The recorder of S1 should be part of agentd (C++), which already reads some of these files, and has to stay inside the
-idle CPU limit of 3 % (agentd uses 2.18 % now).
+**The recorder in agentd** (agentd `dc0ef29a…`, 60 s each, one run, the application running normally):
+
+| | Off | On |
+|---|---|---|
+| agentd's CPU with its child processes, share of one core | 1.12 % | 1.31 % |
+| agentd's RSS | 6.0 MiB | 6.3 MiB |
+| Size | – | about 40 MiB a day |
+
+17 of 17 steps, no NaN, infinite or negative value. The holes are the first step, services that do not run, and the log
+counts of the last steps, which are read with the next minute.
 
 ## Open for S1
 
-- The log and state parts in the recorder; agentd has both already (log baseline, service monitor).
 - Whether 5 s is fine enough: compare with 1 s on the same faults before the data set is frozen.
 - Labels come from the injection's own settings, never from agentd's verdict.

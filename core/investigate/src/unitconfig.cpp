@@ -848,7 +848,11 @@ Json unitConfigEvidence(const std::string& unit, const ConfigSnapshot& snapshot,
                 } else {
                     Json ch = changesOf(list(*w, "settings"), list(f, "settings"), false);
                     const size_t n = ch.items().size();
-                    if (n && wasStatus == "ok") say(name + ": " + plural(n, "setting differs", "settings differ") + " from the snapshot");
+                    if (n && wasStatus == "ok") {
+                        std::string keys;  // by name: this sentence is all an event or a summary shows
+                        for (size_t i = 0; i < std::min<size_t>(n, 3); ++i) keys += (i ? ", " : "") + clean(sval(ch.items()[i], "key"), 60);
+                        say(name + ": " + plural(n, "setting differs", "settings differ") + " from the snapshot (" + keys + (n > 3 ? ", ..." : "") + ")");
+                    }
                     if (!n && wasStatus == "ok" && list(out, "notes").empty())
                         say(name + ": differs from the snapshot, but no setting does (comments or layout)", false);
                     if (n) out.set("changes", capped(std::move(ch), out, "changes_total"));

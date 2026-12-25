@@ -1,0 +1,9 @@
+recorder off: agentd 112 / 100 % of a core, RSS 6156 kB
+recorder on: agentd 131 / 100 % of a core, RSS 6436 kB
+active
+active
+NRestarts=0
+drwxr-x---    2 edgeagen edgeagen      4096 Dec 25 19:31 .
+drwxr-x---    5 edgeagen edgeagen      4096 Dec 25 19:31 ..
+-rw-r-----    1 edgeagen edgeagen     37550 Dec 25 19:32 telemetry-1798227098950-00.jsonl
+FINISHED

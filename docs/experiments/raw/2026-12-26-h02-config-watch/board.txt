@@ -1,0 +1,4 @@
+2026-12-26T03:21:14 ExecStart={ path=/usr/bin/agentd ; argv[]=/usr/bin/agentd --daemon --report-dir /var/lib/edgeagent --event-fifo /run/edgeagent/events.fifo --recovery-policy /etc/edgeagentrt/recovery-policy.json --helper-socket /run/edgeagent-helper/helper.sock --audit-log /var/lib/edgeagent/audit.jsonl --control-socket /run/edgeagent/control.sock --worker python3 -m ai_worker serve --fd 3 --llm-url http://127.0.0.1:8080 --model-managed --apps-dir /etc/edgeagentrt/apps.d --capture-dir /var/lib/edgeagent-capture --history-db /var/lib/edgeagent/history.db ; ignore_errors=no ; start_time=[Fri 2026-12-25 19:18:36 UTC] ; stop_time=[n/a] ; pid=5039 ; code=(null) ; status=0/0 }
+a64855678ec79c0bd54d8d3d295ab4573431585ea48d0e28b5034b9cddb3edda  /usr/bin/agentd
+e7a41c1da942abfae0d3cc4d61b945c6223aeab3dc2a142baeb2e6f174c1afb0  /usr/bin/edgeagent-ctl
+c9f51645c48e305a4c1fe7dff359a6476d85539b8cbbda86c9b6712d81c765d7 planner.py

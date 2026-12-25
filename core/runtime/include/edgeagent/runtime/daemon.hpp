@@ -10,6 +10,8 @@
 //                     raises app_anomaly (producer; only with --apps-dir and an application)
 //   connections thread  C1: after this host sends TCP resets, traces the applications' service
 //                     ports from the capture files and raises peer_connection_anomaly (producer)
+//   telemetry thread  S1: records raw system and per-service counters and log counts to files; raises
+//                     nothing (only with --telemetry-dir)
 //   intake thread     reads JSON-line events from a FIFO (--event-fifo; producer)
 //   control thread    serves operator requests on --control-socket: list, approve, deny
 //                     (ADR-22). Only root may decide, never agentd's own uid. A grant only
@@ -59,6 +61,10 @@ struct DaemonConfig {
     std::string eventFifo;  // "" = no intake thread
     std::string controlSocket;  // "" = no control thread (approvals are reported, never acted on)
     int64_t healthIntervalMs = 10000;
+    // S1: the telemetry recorder (docs/design/telemetry-format.md). Empty: off.
+    std::string telemetryDir;
+    int64_t telemetryMaxBytes = 500LL << 20;
+    int64_t telemetryStepMs = 5000;
     int maxTasks = 0;  // stop after this many tasks (0 = never); for tests
 };
 

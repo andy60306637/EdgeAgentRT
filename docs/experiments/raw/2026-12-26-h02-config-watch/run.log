@@ -1,0 +1,2 @@
+03:21:21 H02-r1
+03:27:26   events: [('app_anomaly', 'app_monitor')]; detected True; report task-my3dipw2-1; {"mode": "fixed", "source": "model", "category": "unknown", "side": "unknown", "rule_category": "unknown", "counters": {"tool_calls": 4, "worker_exchanges": 1}}

@@ -152,6 +152,8 @@ add_test(NAME netcap.conntrace COMMAND test_conntrace)
 edgeagent_unit_test(test_logbase test_logbase.cpp)
 add_test(NAME logbase.core COMMAND test_logbase)
 edgeagent_unit_test(test_investigate test_investigate.cpp)
+edgeagent_unit_test(test_telemetry test_telemetry.cpp)
+add_test(NAME telemetry.records COMMAND test_telemetry)
 edgeagent_unit_test(test_history test_history.cpp)
 add_test(NAME history.store COMMAND test_history)
 edgeagent_unit_test(test_unitconfig test_unitconfig.cpp)
@@ -162,6 +164,9 @@ if(EDGEAGENT_PYTHON3)
     add_test(NAME investigate.program_watch COMMAND ${EDGEAGENT_PYTHON3} ${PROJECT_SOURCE_DIR}/tests/integration/program_watch.py
              $<TARGET_FILE:agentd> ${PROJECT_SOURCE_DIR}/tests/integration/fake_systemctl.sh
              ${PROJECT_SOURCE_DIR}/tests/integration/fake_journalctl_json.py ${PROJECT_SOURCE_DIR})
+    add_test(NAME telemetry.recorder COMMAND ${EDGEAGENT_PYTHON3} ${PROJECT_SOURCE_DIR}/tests/integration/telemetry_recorder.py
+             $<TARGET_FILE:agentd> ${PROJECT_SOURCE_DIR}/tests/integration/fake_systemctl.sh
+             ${PROJECT_SOURCE_DIR}/tests/integration/fake_journalctl_json.py)
     add_test(NAME investigate.config_watch COMMAND ${EDGEAGENT_PYTHON3} ${PROJECT_SOURCE_DIR}/tests/integration/config_watch.py
              $<TARGET_FILE:agentd> $<TARGET_FILE:edgeagent-ctl> ${PROJECT_SOURCE_DIR}/tests/integration/fake_systemctl.sh
              ${PROJECT_SOURCE_DIR}/tests/integration/fake_journalctl_json.py ${PROJECT_SOURCE_DIR})

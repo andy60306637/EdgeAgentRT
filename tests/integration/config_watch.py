@@ -77,7 +77,7 @@ def main():
     check(got == [], f"changed, but the unit was not started with it: nothing raised ({got})")
     start_unit()
     got = daemon(14)
-    check(len(got) == 1 and "app.conf: 1 setting differs from the snapshot" in got[0]["summary"], f"started with it: raised once ({got})")
+    check(len(got) == 1 and "app.conf: 1 setting differs from the snapshot (listen)" in got[0]["summary"], f"started with it: raised once ({got})")
     got = daemon(13)
     check(got == [], f"agentd restarted: not raised again ({got})")
     state_file = f"{d}/reports/app-monitor-state.json"

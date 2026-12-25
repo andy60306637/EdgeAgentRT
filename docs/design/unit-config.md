@@ -204,7 +204,7 @@ and `learned_at`.
   "snapshot": {"status": "ok", "learned_at": "2026-12-21T15:59:00Z"},
   "checked": {"config": 2, "private_files": 3, "units": 3},
   "findings": [
-    "app.conf: 2 settings differ from the snapshot",
+    "app.conf: 2 settings differ from the snapshot (workers, stall_s)",
     "edgeagent-simapp.service: a drop-in added since the snapshot sets MemoryMax",
     "systemd refused to start the unit again: start limit reached"
   ],

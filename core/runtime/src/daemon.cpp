@@ -27,6 +27,7 @@
 #include "edgeagent/netcap/capture_dir.hpp"
 #include "edgeagent/ipc/frame.hpp"
 #include "edgeagent/resource/snapshot.hpp"
+#include "edgeagent/telemetry/telemetry.hpp"
 #include "edgeagent/runtime/detectors.hpp"
 #include "edgeagent/runtime/health.hpp"
 #include "edgeagent/runtime/notify.hpp"
@@ -385,6 +386,89 @@ void appsThread(Shared& s) {
         }
     }
     s.health.finished("apps", monotonicMs());
+}
+
+// ---- telemetry thread (S1) --------------------------------------------------------
+
+// Records raw counters every step and the journal's counts once a minute (one journalctl a minute costs
+// next to nothing, and the entries carry their own times). It only reads and writes its own files; what fails is
+// traced once and left out.
+void telemetryThread(Shared& s) {
+    const DaemonConfig& c = s.config;
+    const int64_t step = c.telemetryStepMs;
+    const int64_t journalMs = std::min<int64_t>(12 * step, 60000);
+    constexpr int64_t kCommandMs = 5000;
+    constexpr size_t kEntries = 2000;
+    constexpr size_t kBytes = kEntries * 4096;
+    const int64_t budget = 2 * step + 2 * kCommandMs + 5000;
+    const std::string boot = netcap::currentBootPrefix(c.agent.procRoot);
+    telemetry::Roots roots;
+    roots.proc = c.agent.procRoot;
+    telemetry::Writer writer(c.telemetryDir, c.telemetryMaxBytes);
+    telemetry::LogCounts logs(step);
+    std::string lastError;
+    auto report = [&](const std::string& error) {
+        if (error != lastError && !error.empty()) s.trace("telemetry_error", Json::object().set("error", Json::string(error)));
+        lastError = error;
+    };
+    auto run = [&](const std::vector<std::string>& argv, std::string& out, std::string& error) {
+        tools::CommandResult r = tools::runCapture(argv, monotonicMs() + kCommandMs, &s.stop, kBytes);
+        if (r.cancelled) return false;
+        if (!r.error.empty() || r.timed_out || !r.exited || r.exit_code != 0) {
+            error = argv[0] + (r.timed_out ? " timed out" : " failed");
+            return false;
+        }
+        out = std::move(r.out);
+        return true;
+    };
+    int64_t readFrom = -1;  // the journal is counted from here on
+    int64_t next = (monotonicMs() / step + 1) * step;
+    int64_t nextJournal = next;
+    for (;;) {
+        s.health.beat("telemetry", "recording", budget, monotonicMs());
+        if (!s.stop.sleepUntil(next)) break;
+        const int64_t now = monotonicMs();
+        const int64_t wall = resource::systemClock().realtime_ms;
+        next = (now / step + 1) * step;
+        std::string error;
+        std::string out;
+        auto put = [&](const Json& r) {
+            if (error.empty()) writer.write(r, wall, error);
+        };
+        if (writer.needsHeader()) {
+            put(telemetry::headerRecord(boot, wall, now, step));
+            std::string unitError;
+            if (run(telemetry::unitArgv(c.agent.systemctl), out, unitError)) put(telemetry::unitRecord(out, now));
+            else if (!unitError.empty()) report(unitError);
+        }
+        put(telemetry::sampleRecord(roots, now));
+        if (now >= nextJournal) {
+            nextJournal = now + std::max(journalMs, step);
+            std::vector<std::string> argv = {c.agent.journalctl, "-b", "-o", "json", "--no-pager", "-q",
+                                             "--output-fields=MESSAGE,PRIORITY,_PID,_SYSTEMD_UNIT,UNIT,MESSAGE_ID"};
+            const bool first = logs.cursor().empty();  // only to learn where the journal ends now
+            argv.push_back("-n");
+            argv.push_back(first ? "1" : "+" + std::to_string(kEntries));
+            if (!first) argv.push_back("--after-cursor=" + logs.cursor());
+            if (run(argv, out, error)) {
+                const size_t n = logs.ingest(out, !first);
+                const bool behind = !first && (n >= kEntries || out.size() >= kBytes);
+                const int64_t upTo = (behind ? std::min(now, logs.lastMs()) : now) / step * step;
+                if (behind) nextJournal = now;  // catch up at the next step
+                if (first) {
+                    if (!logs.cursor().empty()) readFrom = (now / step + 1) * step;
+                } else if (upTo > readFrom) {
+                    for (const Json& r : logs.take(upTo)) put(r);
+                    put(Json::object().set("k", Json::string("j")).set("from", Json::integer(readFrom)).set("to", Json::integer(upTo)));
+                    readFrom = upTo;
+                }
+            }
+            if (error.empty()) writer.flush(error);
+        }
+        if (s.stop.cancelled()) break;
+        report(error);
+    }
+    s.health.finished("telemetry", monotonicMs());
 }
 
 // ---- connection monitor thread (C1, F14) -----------------------------------------
@@ -825,6 +909,9 @@ int runDaemon(const DaemonConfig& config, Tracer& tracer, const sigset_t& stopSi
         services = std::thread(servicesThread, std::ref(s), std::move(units));
     }
 
+    std::thread telemetry;
+    if (!config.telemetryDir.empty()) telemetry = std::thread(telemetryThread, std::ref(s));
+
     std::thread apps;
     std::thread connections;
     const auto& inv = config.agent.investigation;
@@ -930,6 +1017,7 @@ int runDaemon(const DaemonConfig& config, Tracer& tracer, const sigset_t& stopSi
     if (monitor.joinable()) monitor.join();
     if (apps.joinable()) apps.join();
     if (connections.joinable()) connections.join();
+    if (telemetry.joinable()) telemetry.join();
     scheduler.join();
     const std::size_t discarded = s.queue.drain();
     if (wfd >= 0) close(wfd);

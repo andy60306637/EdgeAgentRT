@@ -43,6 +43,8 @@
 //                         earlier tasks of the same event type and resource ("history")
 //   --retention-days N (30)  --history-max-mib N (100)  --reports-max-mib N (100): applied to the
 //                         history and to the report files in --report-dir, at start and hourly
+//   --telemetry-dir DIR   S1: record raw telemetry there (docs/design/telemetry-format.md; default: off)
+//   --telemetry-max-mib N (500)  --telemetry-step-ms N (5000)
 //   --investigation-open-steps N  C2 open mode: after the fixed workflow the model may request up to
 //                         N (0-8) more read-only tools and answer "other" (default 0: the C1 workflow)
 //   --investigation-deadline-ms N  deadline of an investigation task (default: --task-deadline-ms)
@@ -119,6 +121,7 @@ void printUsage(const char* prog) {
         "          [--apps-dir DIR] [--capture-dir DIR] [--assessment model|rule]\n"
         "          [--investigation-open-steps N] [--investigation-deadline-ms N]\n"
         "          [--history-db FILE] [--retention-days N] [--history-max-mib N] [--reports-max-mib N]\n"
+        "          [--telemetry-dir DIR] [--telemetry-max-mib N] [--telemetry-step-ms N]\n"
         "       %s --version | --help\n",
         prog, prog);
 }
@@ -342,6 +345,12 @@ int main(int argc, char** argv) {
             d.retention.maxDbBytes = num("--history-max-mib", 1, 100000) << 20;
         } else if (a == "--reports-max-mib") {
             d.retention.maxReportBytes = num("--reports-max-mib", 1, 100000) << 20;
+        } else if (a == "--telemetry-dir") {
+            d.telemetryDir = next("--telemetry-dir");
+        } else if (a == "--telemetry-max-mib") {
+            d.telemetryMaxBytes = static_cast<int64_t>(num("--telemetry-max-mib", 1, 100000)) << 20;
+        } else if (a == "--telemetry-step-ms") {
+            d.telemetryStepMs = num("--telemetry-step-ms", 100, 60000);
         } else if (a == "--investigation-open-steps") {
             openSteps = static_cast<int>(num("--investigation-open-steps", 0, 8));
         } else if (a == "--investigation-deadline-ms") {

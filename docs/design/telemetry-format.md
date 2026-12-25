@@ -122,7 +122,7 @@ Numeric parts only (system, entity); the log and state parts are not in the prob
 | agentd's RSS | 6.0 MiB | 6.3 MiB |
 | Size | – | about 40 MiB a day |
 
-17 of 17 steps, no NaN, infinite or negative value. The holes are the first step, services that do not run, and the log
+Product regression with this build: 32/32. 17 of 17 steps, no NaN, infinite or negative value. The holes are the first step, services that do not run, and the log
 counts of the last steps, which are read with the next minute.
 
 ## Open for S1

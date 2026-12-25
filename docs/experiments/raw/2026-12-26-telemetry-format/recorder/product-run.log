@@ -1,0 +1,34 @@
+=== E2-M3 DONE 32 rows
+h5-f08-01      fixed OK  culprit edgeagent-demo-backend.service src=rule  41 ms | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 5, 0 restarts); its depe
+h5-f08-02      fixed OK  culprit edgeagent-demo-backend.service src=rule  45 ms | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 8, 0 restarts); its depe
+h5-f08-03      fixed OK  culprit edgeagent-demo-backend.service src=rule  41 ms | service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 6, 0 restarts); its depe
+h5-f08-04      fixed OK  culprit edgeagent-demo-backend.service src=model 6430 ms | root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 8); affecte
+h5-f08-05      fixed OK  culprit edgeagent-demo-backend.service src=model 5434 ms | root cause: service edgeagent-demo-backend.service is failed/failed (result signal, exit status 9); affected: 
+h5-f08-06      fixed OK  culprit edgeagent-demo-backend.service src=model 5228 ms | root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 3); affecte
+h5-f08-07      fixed OK  culprit edgeagent-demo-backend.service src=model 5468 ms | root cause: service edgeagent-demo-backend.service is failed/failed (result core-dump, exit status 11); affect
+h5-f08-08      fixed OK  culprit edgeagent-demo-backend.service src=model 5272 ms | root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 13); affect
+h5-f09-01      fixed OK  culprit edgeagent-demo-backend.service src=model 5185 ms | root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 9); affecte
+h5-f09-02      fixed OK  culprit edgeagent-demo-backend.service src=model 5243 ms | root cause: service edgeagent-demo-backend.service is failed/failed (result core-dump, exit status 6); affecte
+h5-f09-03      fixed OK  culprit edgeagent-demo-backend.service src=model 5145 ms | root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 4); affecte
+h5-f09-04      fixed OK  culprit edgeagent-demo-backend.service src=model 5159 ms | root cause: service edgeagent-demo-backend.service is failed/failed (result signal, exit status 9); affected: 
+h5-f09-05      fixed OK  culprit demo-hog             src=rule  1011 ms | process 'demo-hog' (pid 7535) uses 300.0% of one CPU, the highest on the system
+h5-f09-06      fixed OK  culprit demo-hog             src=rule  1008 ms | process 'demo-hog' (pid 7572) uses 200.0% of one CPU, the highest on the system
+h5-f10-01      fixed OK  culprit edgeagent-demo-worker.service src=model 5847 ms | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 6)
+h5-f10-02      fixed OK  culprit edgeagent-demo-worker.service src=rule  25 ms | service edgeagent-demo-worker.service is failed/failed (result core-dump, exit status 6, 0 restarts)
+h5-f10-03      fixed OK  culprit edgeagent-demo-worker.service src=model 5663 ms | root cause: service edgeagent-demo-worker.service is failed/failed (result exit-code, exit status 4)
+h5-f10-04      fixed OK  culprit edgeagent-demo-backend.service src=model 6087 ms | root cause: service edgeagent-demo-backend.service is failed/failed (result core-dump, exit status 11); affect
+h5-f10-05      fixed OK  culprit edgeagent-demo-backend.service src=model 11169 ms | root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 5); affecte
+h5-f10-06      fixed OK  culprit edgeagent-demo-backend.service src=model 6215 ms | root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 10); affect
+h5-f11-01      fixed OK  culprit demo-hog             src=model 10705 ms | root cause: process 'demo-hog' (pid 7891) uses 101.0% of one CPU, the highest on the system
+h5-f11-02      fixed OK  culprit demo-hog             src=model 10535 ms | root cause: process 'demo-hog' (pid 7944) uses 301.0% of one CPU, the highest on the system
+h5-f11-03      fixed OK  culprit demo-hog             src=model 10418 ms | root cause: process 'demo-hog' (pid 7997) uses 200.3% of one CPU, the highest on the system
+h5-f11-04      fixed OK  culprit demo-hog             src=model 9384 ms | root cause: process 'demo-hog' (pid 8046) holds 658.8 MiB of resident memory, not running when the usual sizes
+h5-f11-05      fixed OK  culprit demo-hog             src=model 9910 ms | root cause: process 'demo-hog' (pid 8104) holds 386.6 MiB of resident memory, not running when the usual sizes
+h5-f11-06      fixed OK  culprit demo-hog             src=model 9935 ms | root cause: process 'demo-hog' (pid 8153) holds 530.6 MiB of resident memory, not running when the usual sizes
+h5-f11-07      fixed OK  culprit edgeagent-demo-backend.service src=model 9796 ms | root cause: service edgeagent-demo-backend.service is failed/failed (result core-dump, exit status 11); affect
+h5-f11-08      fixed OK  culprit edgeagent-demo-backend.service src=model 9314 ms | root cause: service edgeagent-demo-backend.service is failed/failed (result exit-code, exit status 6); affecte
+h5-f11-09      fixed OK  culprit edgeagent-demo-backend.service src=model 9307 ms | root cause: service edgeagent-demo-backend.service is failed/failed (result core-dump, exit status 6); affecte
+h5-f11-10      fixed OK  culprit none                 src=model 9221 ms | no single cause identified in the evidence
+h5-f11-11      fixed OK  culprit none                 src=model 9423 ms | no single cause identified in the evidence
+h5-f11-12      fixed OK  culprit none                 src=model 8894 ms | no single cause identified in the evidence
+=== E2-M3 DONE 32 rows

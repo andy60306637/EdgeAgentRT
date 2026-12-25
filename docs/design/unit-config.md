@@ -1,6 +1,6 @@
 # Configuration evidence: `get_unit_config` (P1)
 
-Date: 2026-12-25. **Status: approved by the owner (2026-12-25), being implemented.**
+Date: 2026-12-25. **Status: approved by the owner and implemented (2026-12-25).**
 
 **Owner decisions (2026-12-25):**
 
@@ -266,8 +266,21 @@ snapshot and the request to the worker. **It must appear in none of them.**
 
 **Regression:** C1 and C2 replays give identical rule assessments; product 32/32 on the board.
 
-**Cost on the board** (targets, not measured yet): the call takes at most 300 ms, and agentd stays
-under its 96 MiB limit.
+**Cost on the board** (targets): the call takes at most 300 ms, and agentd stays under its 96 MiB limit.
+
+**Checked on the board (2026-12-25, agentd `ca2b234c…`; raw data in
+`docs/experiments/raw/2026-12-25-unit-config/`):**
+
+| Check | Result |
+|---|---|
+| Leak test (`leak/p1-leak.sh`): 4 markers at learn, 4 others at the change | 0 markers in the report, the journal, the history database, the snapshot, `show-config` and the captured traffic to the model. All 4 changes were reported as changed |
+| Learning a configuration that does not work | refused: the service was not active |
+| Normal state | "no difference from the snapshot" |
+| Cost | median 116 ms and at most 170 ms over 49 calls; agentd's highest RSS was 19.4 MiB |
+| Product regression (F08–F11 of held-out v5) | 32/32 |
+
+The leak test ran on the build before the one listed. The two differ only in the note for values that
+look the same, a problem this test found.
 
 **Evidence coverage on C2's 12 faults (a development number):**
 
@@ -278,6 +291,10 @@ under its 96 MiB limit.
   gives the real starting point, in place of 2/12.
 - C2's recorded evidence has no configuration in it, so the new number needs the 12 faults to be
   injected again on the board, once each.
+
+**Result:** 7/12 covered and 22/28 required facts, from 0/24 and 22/56
+(`docs/experiments/2026-12-25-unit-config-coverage.md`, with a flaw in the setup and a blind spot in
+detection that the run found).
 
 What the design should reach, estimated from C2's public table and to be checked, not a result:
 

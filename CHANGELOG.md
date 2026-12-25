@@ -282,6 +282,7 @@ Software releases (v0.1–v1.0) are independent of the development-plan document
   - systemd's own messages about the unit, merged by kind;
   - certificates and keys (`private_files`) by metadata only; secret-looking values masked;
   - `edgeagent-ctl baseline learn-config|show-config`; `baseline learn` takes the snapshot too.
+  - On C2's 12 faults (a development number): all key facts in the evidence for 7/12, from 0/24 before.
 
 ### Fixed
 - agentd's RSS grew with the app's journal (about 1 KiB a line, up to about 26 MB), found in E5. The app

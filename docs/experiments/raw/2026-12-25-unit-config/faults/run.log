@@ -1,0 +1,24 @@
+16:19:22 H08-r1
+16:25:29   events: [('app_anomaly', 'app_monitor')]; detected True; report task-my2pxtsh-2; {"mode": "fixed", "source": "model", "category": "unknown", "side": "unknown", "rule_category": "unknown", "counters": {"tool_calls": 4, "worker_exchanges": 1}}
+16:25:29 H12-r1
+16:31:40   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-my2pxtsh-3; {"mode": "fixed", "source": "model", "category": "app_init_stalled", "side": "local_app", "rule_category": "app_init_stalled", "counters": {"tool_calls": 4, "worker_exchanges": 1}}
+16:31:40 H04-r1
+16:37:47   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-my2pxtsh-5; {"mode": "fixed", "source": "model", "category": "app_degraded", "side": "local_app", "rule_category": "app_degraded", "counters": {"tool_calls": 5, "worker_exchanges": 1}}
+16:37:47 H09-r1
+16:44:12   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-my2pxtsh-8; {"mode": "fixed", "source": "rule", "category": "resource_pressure", "side": "local_app", "rule_category": "resource_pressure", "counters": {"tool_calls": 9, "worker_exchanges": 2}}
+16:44:12 H01-r1
+16:50:40   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-my2pxtsh-13; {"mode": "fixed", "source": "model", "category": "app_init_stalled", "side": "local_app", "rule_category": "app_init_stalled", "counters": {"tool_calls": 4, "worker_exchanges": 1}}
+16:50:40 H06-r1
+17:00:03   events: []; detected False; report task-my2pxtsh-26; {"mode": "fixed", "source": "model", "category": "app_init_stalled", "side": "local_app", "rule_category": "app_init_stalled", "counters": {"tool_calls": 4, "worker_exchanges": 1}}
+17:00:03 H11-r1
+17:06:12   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-my2pxtsh-28; {"mode": "fixed", "source": "model", "category": "app_init_stalled", "side": "local_app", "rule_category": "app_init_stalled", "counters": {"tool_calls": 4, "worker_exchanges": 1}}
+17:06:12 H10-r1
+17:15:50   events: []; detected False; report task-my2pxtsh-32; {"mode": "fixed", "source": "model", "category": "app_degraded", "side": "local_app", "rule_category": "resource_pressure", "counters": {"tool_calls": 9, "worker_exchanges": 1}}
+17:15:50 H03-r1
+17:22:17   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-my2pxtsh-36; {"mode": "fixed", "source": "model", "category": "app_degraded", "side": "local_app", "rule_category": "resource_pressure", "counters": {"tool_calls": 9, "worker_exchanges": 1}}
+17:22:17 H02-r1
+17:28:39   events: [('app_anomaly', 'app_monitor')]; detected True; report task-my2pxtsh-42; {"mode": "fixed", "source": "model", "category": "app_degraded", "side": "local_app", "rule_category": "resource_pressure", "counters": {"tool_calls": 9, "worker_exchanges": 1}}
+17:28:39 H07-r1
+17:34:52   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-my2pxtsh-43; {"mode": "fixed", "source": "rule", "category": "app_degraded", "side": "local_app", "rule_category": "app_degraded", "counters": {"tool_calls": 9, "worker_exchanges": 2}}
+17:34:52 H05-r1
+17:41:13   events: [('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor'), ('app_anomaly', 'app_monitor')]; detected True; report task-my2pxtsh-46; {"mode": "fixed", "source": "model", "category": "app_init_stalled", "side": "local_app", "rule_category": "app_init_stalled", "counters": {"tool_calls": 7, "worker_exchanges": 1}}

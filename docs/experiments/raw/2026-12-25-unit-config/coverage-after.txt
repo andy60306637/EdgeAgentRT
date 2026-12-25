@@ -1,0 +1,14 @@
+checklist a13e252bdebf4fb56c1ec0454debc5471935b80a0ffa10779ff309b424bbfd92
+H01-r1   covered  a+ b+            
+H02-r1   partly   a- b+            
+H03-r1   partly   a- b+            
+H04-r1   covered  a+ b+ c+         (d+)
+H05-r1   covered  a+ b+ c+         
+H06-r1   covered  a+ b+            (c+)
+H07-r1   covered  a+ b+            (c+)
+H08-r1   covered  a+ b+            (c+)
+H09-r1   partly   a- b+            
+H10-r1   missing  a- b-            
+H11-r1   covered  a+ b+            (c-)
+H12-r1   partly   a+ b- c+ d+      
+{'covered': 7, 'partly': 4, 'missing': 1} required facts found: 22/28

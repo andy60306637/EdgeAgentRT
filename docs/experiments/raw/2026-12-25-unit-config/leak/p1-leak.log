@@ -1,0 +1,36 @@
+private_files = /etc/edgeagent-simapp/p1-test.pem, /etc/edgeagent-simapp/tls, /etc/edgeagent-simapp/tls/server.crt, /etc/edgeagent-simapp/tls/server.key
+activating
+edgeagent-ctl: the service is activating, not active
+  /etc/edgeagent-simapp/app.conf: ok, 22 settings
+  /etc/edgeagent-simapp/log4cplus.properties: absent
+  /etc/edgeagent-simapp/p1-test.pem: ok (metadata only)
+  /etc/edgeagent-simapp/tls: ok (metadata only)
+  /etc/edgeagent-simapp/tls/server.crt: unreadable (metadata only)
+  /etc/edgeagent-simapp/tls/server.key: unreadable (metadata only)
+configuration snapshot of edgeagent-simapp.service: 2 configuration file(s), 4 private file(s), 4 unit(s) -> /var/lib/edgeagent/baselines/edgeagent-simapp.service.config.json
+learn rc 0
+activating
+{"status":"ok","code":"queued","detail":"investigation queued as op-317756377-5","event_id":"op-317756377-5"}
+
+report /var/lib/edgeagent/task-my2plyj0-1.json
+VmHWM:	   19892 kB
+VmRSS:	   16444 kB
+MemoryCurrent=29335552
+MemoryPeak=[not set]
+== files with a marker (the last must be found: control)
+report.json size 16195 markers 
+journal.json size 325720 markers 
+show.txt size 2434 markers 
+snap.json size 16417 markers 
+history.db size 40960 markers 
+history.db-wal size 32992 markers 
+llm.bin size 152622 markers 
+inv.json size 110 markers 
+control: app.conf 2
+/root/p1-leak/llm.bin:4
+/root/p1-leak/report.json:1
+/root/p1-leak/snap.json:1
+restored
+active
+active
+configuration snapshot of edgeagent-simapp.service: 2 configuration file(s), 3 private file(s), 4 unit(s) -> /var/lib/edgeagent/baselines/edgeagent-simapp.service.config.json

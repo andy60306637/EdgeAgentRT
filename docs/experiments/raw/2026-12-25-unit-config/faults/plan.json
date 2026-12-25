@@ -1,0 +1,70 @@
+{
+ "faults_dir": "/home/andy/c2-heldout",
+ "faults_sha256": "a34a4fa60930bb10fec632f2c13ca41be2e4188485cb2ae9e0187bf213d4d91b",
+ "seed": 20261225,
+ "runs": 1,
+ "controls": 0,
+ "tasks": [
+  {
+   "id": "H08-r1",
+   "kind": "fault",
+   "fault": "H08"
+  },
+  {
+   "id": "H12-r1",
+   "kind": "fault",
+   "fault": "H12"
+  },
+  {
+   "id": "H04-r1",
+   "kind": "fault",
+   "fault": "H04"
+  },
+  {
+   "id": "H09-r1",
+   "kind": "fault",
+   "fault": "H09"
+  },
+  {
+   "id": "H01-r1",
+   "kind": "fault",
+   "fault": "H01"
+  },
+  {
+   "id": "H06-r1",
+   "kind": "fault",
+   "fault": "H06"
+  },
+  {
+   "id": "H11-r1",
+   "kind": "fault",
+   "fault": "H11"
+  },
+  {
+   "id": "H10-r1",
+   "kind": "fault",
+   "fault": "H10"
+  },
+  {
+   "id": "H03-r1",
+   "kind": "fault",
+   "fault": "H03"
+  },
+  {
+   "id": "H02-r1",
+   "kind": "fault",
+   "fault": "H02"
+  },
+  {
+   "id": "H07-r1",
+   "kind": "fault",
+   "fault": "H07"
+  },
+  {
+   "id": "H05-r1",
+   "kind": "fault",
+   "fault": "H05"
+  }
+ ],
+ "note": "H05 moved to the end: its undo recreates the private directory, which the snapshot then sees as replaced"
+}

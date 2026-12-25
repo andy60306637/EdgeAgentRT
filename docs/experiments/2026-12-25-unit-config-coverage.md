@@ -1,7 +1,7 @@
 # Evidence coverage with `get_unit_config` (P1)
 
-Date: 2026-12-25. Design: `docs/design/unit-config.md`. **Status: checklist frozen, starting point measured;
-the tool is not written yet.**
+Date: 2026-12-25. Design: `docs/design/unit-config.md`. **Status: done.** The checklist was
+frozen before the code was written (38d3317).
 
 **This is a development number, not a conclusion.** The 12 faults are C2's. Whoever wrote the checklist
 and the design had read their labels.
@@ -36,3 +36,70 @@ and the design had read their labels.
 
 One pattern was corrected before the freeze: H11's first fact asked for at least 9 missing init
 steps, and one run has 5. The missing lines are in the evidence of both runs.
+
+## Result: the same faults with `get_unit_config`
+
+2026-12-25, agentd `ca2b234c…` (cf2fa86), the fixed workflow, one injection per fault. All 12 injections
+and undos succeeded. As scored with the frozen checklist:
+
+| | Covered | Partly | Missing | Required facts found |
+|---|---|---|---|---|
+| Before (C2, 24 tasks) | 0/24 | 20/24 | 4/24 | 22/56 (39 %) |
+| **After (12 tasks)** | **7/12** | 4/12 | 1/12 (H10) | **22/28 (79 %)** |
+
+Covered: H01, H04, H05, H06, H07, H08, H11. In 11 of the 12 faults the evidence now names the thing that
+was changed: the setting, the drop-in, the added unit, the dangling link, the new file. H10 is the
+exception, as expected: the peer's behaviour is not configuration.
+
+What was not found:
+
+| Fact | Why |
+|---|---|
+| H02 a, the service listens on 10.99.0.2 only | `listen_address` missing from the file is found (b). The address the service then used is not in the evidence |
+| H03 a, H09 a, the effect in the application's log | C2 had both in 2/2 runs. Not found here because of the test setup (below) |
+| H10 a, b | outside this tool |
+| H12 b, systemd stopped retrying | the investigation started seconds after the first failure, before the start limit was reached |
+
+### A flaw in the setup: the log baseline had no peer in it
+
+simapp's log baseline was learned again on 2026-12-21 from 4 runs **without a peer**. An ordinary peer
+connection is therefore a "novel" line, which was not so in C2. In H02, H03 and H09, which run with a
+peer, the investigated run had started about 112 s before the injection mark, and peer connection lines
+were among its deviations. For these three:
+
+- "detected" does not show that the fault was detected;
+- the configuration facts are valid, because the comparison looks at the files as they are now;
+- the evidence from the log is about the wrong run. It explains H03 a. H09 a is likely the same, but in
+  C2 too the run had started before the injection, so that is not certain.
+
+The three were not injected again: the owner approved one injection per fault. The score stays as it is.
+
+### A blind spot in detection, found in H06
+
+The drop-in in H06 changes `ExecStart`. The application monitor compares the unit's executable with the
+one the baseline was learned from, once every 60 s. When it differs, the monitor reports
+`baseline_stale` in agentd's trace and stops watching. No event is raised, and the report here came from
+the harness's operator request. In C2 the monitor happened to see the deviation before its next check.
+The check has been there since C1 (d994572). It is meant for software updates, but it also silences the
+monitor when someone changes what the unit runs. Not fixed here.
+
+### Does the model use it?
+
+Not rated, only read by the author of the tool, who knows the faults. The cause names the decisive change
+in 0 of 12 reports (H01 and H12 quote the parse error, which is the symptom); only H08 cites the configuration
+evidence, and it answers "unknown". Two reports name it in `next_checks` (the byte order
+mark in H01, `log4cplus.properties` in H11). The facts reach the engineer through the report's `config`
+section, not through the model's sentence. That fits the plan for P2 (the model orders and summarises).
+
+### Cost
+
+49 calls in the 12 task windows: median 116 ms, highest 170 ms (target 300 ms). The largest assessment
+request was 6,477 bytes. agentd's highest RSS was 19.4 MiB, with no restart and no OOM kill.
+
+### What this does not show
+
+The checklist, the tool and the design were written by someone who knew these 12 faults, and each was
+injected once. The number shows that the plumbing works on the faults it was built for. Whether it helps
+on unknown faults is C3's question.
+
+Raw data: `raw/2026-12-25-unit-config/` (`coverage-before.txt`, `coverage-after.txt`, `faults/`).

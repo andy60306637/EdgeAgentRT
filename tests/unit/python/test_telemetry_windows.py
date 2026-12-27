@@ -47,7 +47,7 @@ class Windows(unittest.TestCase):
             {"k": "j", "from": 10000, "to": 13000}])
         w = s.window(14000, APP, known={APP: {"a"}}, steps=4)
         self.assertEqual([t[0] for t in w["log"]], [[0, 0, 0, 0], [3, 1, 1, 2], [0, 0, 0, 0], [None] * 4])
-        self.assertEqual([t[0] for t in w["state"]], [[0, 0, 0], [0, 0, 1], [0, 0, 0], [None] * 3])
+        self.assertEqual([t[0] for t in w["state"]], [[0, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 0], [None] * 4])
         self.assertEqual(w["relation"][0][w["entities"].index("big.service")], [1, 0])
         self.assertIsNone(s.window(14000, APP, steps=4)["log"][1][0][2])  # nothing to compare with: not "0 new"
 

@@ -5,6 +5,8 @@ For each episode of episodes.py: the values its family should move, from one min
 until the onset, against the minutes after the onset.
   levels: the median of each minute after the onset; |difference| / max(1.4826 * MAD before, floor) of the largest one
   counts: the sum of each minute; (largest after - largest before) / sqrt(largest before + 1)
+  new_templates counts messages never seen in normal running: before any onset, or when a harmless episode was undone (a restart)
+  starting: the longest start after the onset, against the longest normal one; one step more is enough
   failures (a service that failed): one more than before is enough, they do not happen by themselves
 An episode is visible when one of its values reaches 5. The same is done for the units that nothing was done to: that
 is how often the rule fires by itself. Stdlib only.
@@ -28,9 +30,29 @@ EXPECT = {
     "cpu_hog": [("unit", "cpu_cores")], "mem_leak": [("unit", "anon_mib")], "io_hog": [("system", "disk_write_mib_s"), ("system", "disk_busy")],
     "crash_loop": [("unit", "failures")], "dead_dependency": [("unit", "failures"), ("unit", "present")],
     "app_leak": [("app", "anon_mib")], "app_hang": [("app", f) for f in UNIT_ALL], "app_crash": [("app", "failures")],
-    "app_slow": [("app", f) for f in UNIT_ALL], "net_down": [("app", f) for f in UNIT_ALL], "volume_full": [("app", f) for f in UNIT_ALL],
+    "app_slow": [("app", "starting"), ("app", "new_templates")], "net_down": [("app", f) for f in UNIT_ALL], "volume_full": [("app", f) for f in UNIT_ALL],
     "camera_down": [("camera", "present"), ("app", "warnings"), ("app", "failures")],
 }
+
+
+def normal(ep, step):
+    """Slots of normal running: from each episode's start to its onset, and through the undoing of a harmless one."""
+    e = sorted(ep.values(), key=lambda x: x["mono_ms"])
+    out = []
+    for x, nxt in zip(e, e[1:] + [None]):
+        if "onset_ms" in x:
+            out.append((x["id"], x["mono_ms"] // step, x["onset_ms"] // step))
+        if x["label"] == "fine" and nxt and "end_ms" in x:
+            out.append((x["id"], x["end_ms"] // step, nxt["mono_ms"] // step))
+    return out
+
+
+def longest_start(session, name, slots):
+    best = run = 0
+    for s in slots:
+        run = run + 1 if session.starting(name, s) else 0
+        best = max(best, run)
+    return best
 
 
 def series(session, slots, name, feature, known):
@@ -43,7 +65,7 @@ def series(session, slots, name, feature, known):
             v = session._entity(p, c, name)[windows.ENTITY.index(feature)]
         else:
             u = session.logs.get(s, {}).get(name, {"n": 0, "w": 0, "tmpl": {}, "state": {}})
-            if not any(a <= s < b for a, b in session.read):
+            if not session.journal_read(s):
                 v = None
             elif feature == "warnings":
                 v = u["w"]
@@ -90,9 +112,10 @@ def main():
             boot = r["boot"]
         elif r["k"] in ("start", "onset", "end"):
             if r["k"] == "start":
-                ep[r["id"]] = {"boot": boot}
+                ep[r["id"]] = {"boot": boot, "id": r["id"]}
             ep[r["id"]].update({k: v for k, v in r.items() if k != "k"})
     seen = faults = fired = tried = 0
+    unread_all = [0, 0]
     for i, e in ep.items():
         if "onset_ms" not in e or "end_ms" not in e or e.get("error"):
             print(f"{i} {e['family']}: not finished: {e.get('error')}")
@@ -102,12 +125,22 @@ def main():
         first, onset, end = (e["ready_ms"] + 60000) // s.step, e["onset_ms"] // s.step, e["end_ms"] // s.step
         before, after = range(first, onset), range(onset, end)
         holes = sum(x not in s.samples for x in range(first, end))
-        known = s.templates(e["mono_ms"] // s.step, onset)
+        same = {k: v for k, v in ep.items() if v["boot"] == e["boot"]}
+        unread = sum(not s.journal_read(x) for x in range(first, end))
+        unread_all[0] += unread
+        unread_all[1] += end - first
+        known, usual = {}, 0
+        for _, lo, hi in normal(same, s.step):
+            for unit, t in s.templates(lo, hi).items():
+                known.setdefault(unit, set()).update(t)
+            usual = max(usual, longest_start(s, APP, range(lo, hi)))
         units = plan[i]["units"]
         actor = units[plan[i]["actor"]]["name"]
         who = {"unit": actor, "app": APP, "camera": CAMERA, "system": "system"}
 
         def z(name, f):
+            if f == "starting":
+                return float(Z * max(0, longest_start(s, name, after) - usual))
             return score(series(s, before, name, f, known), series(s, after, name, f, known), f, per)
 
         got = {f"{w}.{f}": z(who[w], f) for w, f in EXPECT.get(e["family"], [])}
@@ -122,9 +155,9 @@ def main():
         if e["label"] == "fault":
             faults += 1
             seen += ok
-        print(f"{i} {e['family']:16}{'visible' if ok else 'fine' if e['label'] == 'fine' else 'NOT VISIBLE':12} missing steps {holes:3}  "
+        print(f"{i} {e['family']:16}{'visible' if ok else 'fine' if e['label'] == 'fine' else 'NOT VISIBLE':12} missing steps {holes:3}, log {unread:3}  "
               + " ".join(f"{k}={'-' if v is None else format(v, '.1f')}" for k, v in got.items()) + (f"   bystanders: {loud}" if loud else ""))
-    print(f"visible: {seen} of {faults} faults; bystander units that fire: {fired} of {tried}; step {next(iter(sessions.values())).step} ms")
+    print(f"visible: {seen} of {faults} faults; bystander units that fire: {fired} of {tried}; steps without log {unread_all[0]} of {unread_all[1]}; step {next(iter(sessions.values())).step} ms")
     return 0
 
 

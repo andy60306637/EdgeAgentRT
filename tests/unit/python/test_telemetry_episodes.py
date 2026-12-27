@@ -49,5 +49,23 @@ class Score(unittest.TestCase):
         self.assertIsNone(visible.score([None] * 48, [1] * 48, "failures", 12))
 
 
+class Starting(unittest.TestCase):
+    def session(self, read):
+        s = visible.windows.Session({"boot": "b", "step_ms": 1000, "wall_ms": 0, "t": 0})
+        for t, state in ((2000, {"starting": 1}), (6000, {"started": 1}), (8000, {"starting": 1, "started": 1})):
+            s.add({"k": "l", "t": t, "units": {"a": {"n": 1, "state": state}}})
+        for a, b in read:
+            s.add({"k": "j", "from": a, "to": b})
+        return s
+
+    def test_the_steps_between_starting_and_started(self):
+        s = self.session([(0, 10000)])
+        self.assertEqual([s.starting("a", x) for x in range(9)], [0, 0, 1, 1, 1, 1, 0, 0, 0])
+        self.assertEqual(visible.longest_start(s, "a", range(9)), 4)
+
+    def test_a_start_whose_end_was_not_read_is_not_a_long_one(self):
+        self.assertEqual(visible.longest_start(self.session([(0, 4000), (6000, 10000)]), "a", range(9)), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

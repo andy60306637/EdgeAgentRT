@@ -20,7 +20,7 @@ SYSTEM = ("cpu_busy", "cpu_iowait", "mem_available_mib", "stall_cpu", "stall_mem
           "disk_busy", "net_rx_kib_s", "net_tx_kib_s", "net_errors_s", "tcp_resets_s", "temp_max_c", "processes")
 ENTITY = ("cpu_cores", "cpu_system_cores", "anon_mib", "file_mib", "majfault_s", "tasks", "stall_cpu", "stall_memory", "stall_io", "present")
 LOG = ("lines", "warnings", "new_templates", "templates")
-STATE = ("starts", "stops", "failures")
+STATE = ("starts", "stops", "failures", "starting")
 STATES = {"starting": None, "started": 0, "stopping": None, "stopped": 1, "not_started": 2, "failed": 2, "restart": 2}
 
 
@@ -44,6 +44,7 @@ class Session:
         self.boot, self.step = header["boot"], header["step_ms"]
         self.wall_offset = header["wall_ms"] - header["t"]
         self.samples, self.logs, self.read, self.units = {}, {}, [], {}
+        self._starting, self._read, self._slots = {}, [], set()
 
     def add(self, r):
         slot = r.get("t", 0) // self.step
@@ -85,8 +86,30 @@ class Session:
         names = [app, AGENT] + [k for k in u.get("needs", []) + u.get("after", []) if k in size] + rest
         return list(dict.fromkeys(names))[:ENTITIES]
 
+    def journal_read(self, slot):
+        if len(self._read) != len(self.read):
+            self._read = list(self.read)
+            self._slots = {x for a, b in self.read for x in range(a, b)}
+        return slot in self._slots
+
+    def starting(self, name, slot):
+        """1 while the service is between "starting" and what came of it: a slow start has no line of its own."""
+        if name not in self._starting:
+            busy, on = set(), None
+            for s in sorted(self.logs):
+                st = self.logs[s].get(name, {"state": {}})["state"]
+                if on is not None and not all(self.journal_read(x) for x in range(on, s)):
+                    on = None  # how it ended was not read
+                if on is not None and any(k in st for k in ("started", "failed", "not_started", "stopped")):
+                    busy.update(range(on, s))
+                    on = None
+                if "starting" in st and "started" not in st:
+                    on = s
+            self._starting[name] = busy
+        return int(slot in self._starting[name])
+
     def window(self, end_ms, app, known=None, steps=STEPS):
-        """{"entities", "system"[T][S], "entity"[T][E][F], "log"[T][E][L], "state"[T][E][3], "relation"[E][E][2]}"""
+        """{"entities", "system"[T][S], "entity"[T][E][F], "log"[T][E][L], "state"[T][E][4], "relation"[E][E][2]}"""
         last = end_ms // self.step
         slots = list(range(last - steps, last))
         names = self.pick(slots, app)
@@ -95,13 +118,13 @@ class Session:
             p, c = self.samples.get(s - 1), self.samples.get(s)
             out["system"].append(self._system(p, c))
             out["entity"].append([self._entity(p, c, n) for n in names])
-            read = any(a <= s < b for a, b in self.read)
+            read = self.journal_read(s)
             log, state = [], []
             for n in names:
                 u = self.logs.get(s, {}).get(n, {"n": 0, "w": 0, "tmpl": {}, "state": {}})
                 new = None if known is None else sum(c for t, c in u["tmpl"].items() if t not in known.get(n, ()))
                 log.append([u["n"], u["w"], new, len(u["tmpl"])] if read else [None] * len(LOG))
-                st = [0, 0, 0]
+                st = [0, 0, 0, self.starting(n, s)]
                 for k, count in u["state"].items():
                     if STATES.get(k) is not None:
                         st[STATES[k]] += count

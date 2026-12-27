@@ -52,7 +52,7 @@ prototype of the numeric part.)
 | system | 120 × 15 | CPU busy and iowait; available memory; time stalled on CPU, memory, IO (PSI); disk read, write, busy; network in, out, errors; TCP resets sent; highest temperature; processes |
 | entity | 120 × 16 × 10 | per entity: CPU and its kernel share (cores); anonymous and file memory; major faults; tasks; time stalled on CPU, memory, IO; present or not |
 | log | 120 × 16 × 4 | per entity: lines; lines at warning or above; lines whose template was not seen in normal operation; distinct templates |
-| state | 120 × 16 × 3 | per entity: starts, stops, failures in the step |
+| state | 120 × 16 × 4 | per entity: starts, stops, failures in the step; 1 while it is starting (a slow start has no other trace) |
 | relation | 16 × 16 × 2 | `Requires`/`Wants` and `After` between the entities, once per window |
 
 Every value has a mask bit: 1 = measured, 0 = not measured (no such file, the service did not exist, first step after a

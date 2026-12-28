@@ -1,0 +1,45 @@
+n044 log_export      fine         missing steps   0, log   0  
+n045 app_crash       visible      missing steps   0, log   0  app.failures=165.0
+n046 new_service     fine         missing steps   0, log   0  
+n047 volume_full     visible      missing steps   0, log   1  app.cpu_cores=-0.1 app.anon_mib=1.7 app.tasks=0.0 app.present=0.0 app.warnings=0.0 app.new_templates=6.0 app.failures=0.0
+n048 mem_leak        visible      missing steps   0, log   0  unit.anon_mib=226.9
+n049 net_down        visible      missing steps   0, log   0  app.cpu_cores=0.6 app.anon_mib=-2.2 app.tasks=-10.0 app.present=0.0 app.warnings=0.0 app.new_templates=45.0 app.failures=60.0
+n050 app_restart     fine         missing steps   0, log   0  
+n051 cpu_hog         visible      missing steps   0, log   0  unit.cpu_cores=61.8
+n052 mislead         fine         missing steps   0, log   0  
+n053 mem_step        fine         missing steps   0, log   0  
+n054 camera_down     visible      missing steps   0, log   0  camera.present=-10.0 app.warnings=0.0 app.failures=10.0
+n055 net_down        visible      missing steps   0, log   0  app.cpu_cores=0.8 app.anon_mib=-1.0 app.tasks=-10.0 app.present=0.0 app.warnings=0.0 app.new_templates=43.0 app.failures=55.0
+n056 volume_full     visible      missing steps   0, log   0  app.cpu_cores=-0.3 app.anon_mib=2.6 app.tasks=0.0 app.present=0.0 app.warnings=0.0 app.new_templates=6.0 app.failures=0.0
+n057 mem_leak        visible      missing steps   0, log   0  unit.anon_mib=192.4
+n058 cpu_burst       fine         missing steps   0, log   0  
+n059 io_hog          visible      missing steps   0, log   0  system.disk_write_mib_s=18.0 system.disk_busy=1.0
+n060 net_down        visible      missing steps   0, log   0  app.cpu_cores=0.3 app.anon_mib=-1.0 app.tasks=-10.0 app.present=0.0 app.warnings=0.0 app.new_templates=45.0 app.failures=60.0
+n061 volume_full     visible      missing steps   0, log   0  app.cpu_cores=0.3 app.anon_mib=-1.6 app.tasks=0.0 app.present=0.0 app.warnings=0.0 app.new_templates=6.0 app.failures=0.0
+n062 app_slow        visible      missing steps   0, log   0  app.starting=5.0 app.new_templates=0.0
+n063 app_hang        visible      missing steps   0, log   0  app.cpu_cores=-0.5 app.anon_mib=-0.8 app.tasks=0.0 app.present=0.0 app.warnings=0.0 app.new_templates=2.0 app.failures=10.0
+n064 app_leak        visible      missing steps   0, log   0  app.anon_mib=25.4
+n065 app_hang        visible      missing steps   0, log   0  app.cpu_cores=0.1 app.anon_mib=2.6 app.tasks=0.0 app.present=0.0 app.warnings=0.0 app.new_templates=2.0 app.failures=10.0
+n066 camera_down     visible      missing steps   0, log   0  camera.present=-10.0 app.warnings=0.0 app.failures=10.0
+n067 file_copy       fine         missing steps   0, log   1  
+n068 crash_loop      visible      missing steps   0, log   0  unit.failures=30.0
+n069 app_slow        NOT VISIBLE  missing steps   0, log   0  app.starting=0.0 app.new_templates=0.0
+n070 app_crash       visible      missing steps   0, log   0  app.failures=160.0
+n071 file_copy       fine         missing steps   0, log   0  
+n072 app_slow        visible      missing steps   0, log   0  app.starting=5.0 app.new_templates=0.0
+n073 camera_down     visible      missing steps   0, log   0  camera.present=-10.0 app.warnings=0.0 app.failures=10.0
+n074 app_leak        visible      missing steps   0, log   0  app.anon_mib=40.7
+n075 app_crash       visible      missing steps   0, log   0  app.failures=165.0
+n076 cpu_hog         visible      missing steps   0, log   0  unit.cpu_cores=374.9
+n077 crash_loop      visible      missing steps   0, log   0  unit.failures=20.0
+n078 quiet           fine         missing steps   0, log   0  
+n079 io_hog          visible      missing steps   0, log   0  system.disk_write_mib_s=10.9 system.disk_busy=1.2
+n080 mem_step        fine         missing steps   0, log   0  
+n081 camera_down     visible      missing steps   0, log   0  camera.present=-10.0 app.warnings=0.0 app.failures=10.0
+n082 mem_step        fine         missing steps   0, log   0  
+n083 dead_dependency visible      missing steps   0, log   0  unit.failures=5.0 unit.present=-10.0
+n084 io_hog          visible      missing steps   0, log   0  system.disk_write_mib_s=11.5 system.disk_busy=1.0
+n085 crash_loop      visible      missing steps   0, log   2  unit.failures=50.0
+n086 new_service     fine         missing steps   0, log   1  
+n087 app_slow        visible      missing steps   0, log   0  app.starting=5.0 app.new_templates=0.0
+visible: 31 of 32 faults; bystander units that fire: 0 of 65; steps without log 5 of 4608; step 5000 ms

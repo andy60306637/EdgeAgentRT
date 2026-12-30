@@ -1,0 +1,131 @@
+{"k": "run", "boot": "8681a0d7", "wall": 1798552800.6518002, "mono_ms": 328476702, "plan": "/root/s1/nights.jsonl", "skipped": 130}
+{"k": "start", "id": "n131", "mono_ms": 328477031, "family": "mem_leak", "label": "fault", "culprit": "fleet-agent.service", "disk_free_gib": 21, "mem_available_mib": 2495, "temp_c": 50}
+{"k": "onset", "id": "n131", "ready_ms": 328499254, "onset_ms": 328720437, "made_ms": 328720438}
+{"k": "end", "id": "n131", "end_ms": 329080446, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 248116, "app_says": null}
+{"k": "start", "id": "n132", "mono_ms": 329128634, "family": "camera_down", "label": "fault", "culprit": "nvargus-daemon.service", "disk_free_gib": 21, "mem_available_mib": 2502, "temp_c": 50}
+{"k": "onset", "id": "n132", "ready_ms": 329146181, "onset_ms": 329408371, "made_ms": 329408525}
+{"k": "end", "id": "n132", "end_ms": 329768534, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 166800, "app_says": null}
+{"k": "start", "id": "n133", "mono_ms": 329823591, "family": "net_down", "label": "fault", "culprit": "system", "disk_free_gib": 21, "mem_available_mib": 2615, "temp_c": 49}
+{"k": "onset", "id": "n133", "ready_ms": 329840906, "onset_ms": 330115084, "made_ms": 330128066}
+{"k": "end", "id": "n133", "end_ms": 330488074, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 229276, "app_says": null}
+{"k": "start", "id": "n134", "mono_ms": 330535119, "family": "camera_down", "label": "fault", "culprit": "nvargus-daemon.service", "disk_free_gib": 21, "mem_available_mib": 1109, "temp_c": 56}
+{"k": "onset", "id": "n134", "ready_ms": 330552836, "onset_ms": 330765022, "made_ms": 330765202}
+{"k": "end", "id": "n134", "end_ms": 331125208, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 163116, "app_says": null}
+{"k": "start", "id": "n135", "mono_ms": 331180298, "family": "net_down", "label": "fault", "culprit": "system", "disk_free_gib": 21, "mem_available_mib": 2565, "temp_c": 48}
+{"k": "onset", "id": "n135", "ready_ms": 331197607, "onset_ms": 331364792, "made_ms": 331377712}
+{"k": "end", "id": "n135", "end_ms": 331737721, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 235376, "app_says": null}
+{"k": "start", "id": "n136", "mono_ms": 331784848, "family": "dead_dependency", "label": "fault", "culprit": "log-shipper.service", "disk_free_gib": 21, "mem_available_mib": 2432, "temp_c": 49}
+{"k": "onset", "id": "n136", "ready_ms": 331802247, "onset_ms": 332050411, "made_ms": 332050426}
+{"k": "end", "id": "n136", "end_ms": 332410435, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 246716, "app_says": null}
+{"k": "start", "id": "n137", "mono_ms": 332458684, "family": "mem_step", "label": "fine", "culprit": null, "disk_free_gib": 21, "mem_available_mib": 2421, "temp_c": 50}
+{"k": "onset", "id": "n137", "ready_ms": 332476139, "onset_ms": 332711320, "made_ms": 332711321}
+{"k": "end", "id": "n137", "end_ms": 333071329, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 240864, "app_says": null}
+{"k": "start", "id": "n138", "mono_ms": 333119470, "family": "cpu_burst", "label": "fine", "culprit": null, "disk_free_gib": 21, "mem_available_mib": 2573, "temp_c": 50}
+{"k": "onset", "id": "n138", "ready_ms": 333136817, "onset_ms": 333364995, "made_ms": 333364995}
+{"k": "end", "id": "n138", "end_ms": 333725005, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 246332, "app_says": null}
+{"k": "start", "id": "n139", "mono_ms": 333773083, "family": "mislead", "label": "fine", "culprit": null, "disk_free_gib": 21, "mem_available_mib": 2448, "temp_c": 50}
+{"k": "onset", "id": "n139", "ready_ms": 333790290, "onset_ms": 334071479, "made_ms": 334071479}
+{"k": "end", "id": "n139", "end_ms": 334431487, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 246316, "app_says": ["2026-12-28 21:31:41.207 [video] inject hang thread=video after_s=246", "2026-12-28 21:36:37.116 [video] inject hang thread=video after_s=246", "2026-12-29 15:33:15.489 [fault] inject mislead after_s=297 area=video"]}
+{"k": "start", "id": "n140", "mono_ms": 334479764, "family": "cpu_hog", "label": "fault", "culprit": "mqtt-bridge.service", "disk_free_gib": 21, "mem_available_mib": 2510, "temp_c": 50}
+{"k": "onset", "id": "n140", "ready_ms": 334496989, "onset_ms": 334740177, "made_ms": 334740178}
+{"k": "end", "id": "n140", "end_ms": 335100186, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 248780, "app_says": null}
+{"k": "start", "id": "n141", "mono_ms": 335148082, "family": "app_slow", "label": "fault", "culprit": "edgeagent-simapp.service", "disk_free_gib": 21, "mem_available_mib": 2517, "temp_c": 50}
+{"k": "onset", "id": "n141", "ready_ms": 335165325, "onset_ms": 335415512, "made_ms": 335444139}
+{"k": "end", "id": "n141", "end_ms": 335804145, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 251032, "app_says": ["2026-12-28 21:36:37.116 [video] inject hang thread=video after_s=246", "2026-12-29 15:33:15.489 [fault] inject mislead after_s=297 area=video", "2026-12-29 15:55:41.119 [init] inject slow stage=listen delay_ms=11872"]}
+{"k": "start", "id": "n142", "mono_ms": 335852910, "family": "volume_full", "label": "fault", "culprit": "system", "disk_free_gib": 21, "mem_available_mib": 2504, "temp_c": 50}
+{"k": "onset", "id": "n142", "ready_ms": 335870107, "onset_ms": 336066295, "made_ms": 336083959}
+{"k": "end", "id": "n142", "end_ms": 336443967, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 251608, "app_says": null}
+{"k": "start", "id": "n143", "mono_ms": 336492032, "family": "quiet", "label": "fine", "culprit": null, "disk_free_gib": 21, "mem_available_mib": 2497, "temp_c": 50}
+{"k": "onset", "id": "n143", "ready_ms": 336509228, "onset_ms": 336695412, "made_ms": 336695412}
+{"k": "end", "id": "n143", "end_ms": 337055420, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 246636, "app_says": null}
+{"k": "start", "id": "n144", "mono_ms": 337103503, "family": "log_export", "label": "fine", "culprit": null, "disk_free_gib": 21, "mem_available_mib": 2507, "temp_c": 50}
+{"k": "onset", "id": "n144", "ready_ms": 337120627, "onset_ms": 337345798, "made_ms": 337366882}
+{"k": "end", "id": "n144", "end_ms": 337726891, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 257144, "app_says": null}
+{"k": "start", "id": "n145", "mono_ms": 337798835, "family": "app_slow", "label": "fault", "culprit": "edgeagent-simapp.service", "disk_free_gib": 21, "mem_available_mib": 1253, "temp_c": 53}
+{"k": "onset", "id": "n145", "ready_ms": 337817433, "onset_ms": 337988616, "made_ms": 338023997}
+{"k": "end", "id": "n145", "end_ms": 338384005, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 211160, "app_says": ["2026-12-29 15:33:15.489 [fault] inject mislead after_s=297 area=video", "2026-12-29 15:55:41.119 [init] inject slow stage=listen delay_ms=11872", "2026-12-29 16:38:33.682 [init] inject slow stage=storage delay_ms=18503"]}
+{"k": "start", "id": "n146", "mono_ms": 338431999, "family": "quiet", "label": "fine", "culprit": null, "disk_free_gib": 21, "mem_available_mib": 2556, "temp_c": 50}
+{"k": "onset", "id": "n146", "ready_ms": 338449253, "onset_ms": 338640433, "made_ms": 338640434}
+{"k": "end", "id": "n146", "end_ms": 339000442, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 221176, "app_says": null}
+{"k": "start", "id": "n147", "mono_ms": 339048554, "family": "io_hog", "label": "fault", "culprit": "ota-client.service", "disk_free_gib": 21, "mem_available_mib": 2547, "temp_c": 50}
+{"k": "onset", "id": "n147", "ready_ms": 339066008, "onset_ms": 339255191, "made_ms": 339255191}
+{"k": "end", "id": "n147", "end_ms": 339615200, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 232808, "app_says": null}
+{"k": "start", "id": "n148", "mono_ms": 339663671, "family": "net_down", "label": "fault", "culprit": "system", "disk_free_gib": 21, "mem_available_mib": 2698, "temp_c": 50}
+{"k": "onset", "id": "n148", "ready_ms": 339681113, "onset_ms": 339875298, "made_ms": 339888193}
+{"k": "end", "id": "n148", "end_ms": 340248199, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 221464, "app_says": null}
+{"k": "start", "id": "n149", "mono_ms": 340295455, "family": "app_restart", "label": "fine", "culprit": null, "disk_free_gib": 21, "mem_available_mib": 1098, "temp_c": 56}
+{"k": "onset", "id": "n149", "ready_ms": 340313177, "onset_ms": 340555362, "made_ms": 340572220}
+{"k": "end", "id": "n149", "end_ms": 340932228, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 228460, "app_says": ["2026-12-29 15:33:15.489 [fault] inject mislead after_s=297 area=video", "2026-12-29 15:55:41.119 [init] inject slow stage=listen delay_ms=11872", "2026-12-29 16:38:33.682 [init] inject slow stage=storage delay_ms=18503"]}
+{"k": "start", "id": "n150", "mono_ms": 340980299, "family": "new_service", "label": "fine", "culprit": null, "disk_free_gib": 21, "mem_available_mib": 2488, "temp_c": 50}
+{"k": "onset", "id": "n150", "ready_ms": 340997822, "onset_ms": 341183008, "made_ms": 341183022}
+{"k": "end", "id": "n150", "end_ms": 341543030, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 245952, "app_says": null}
+{"k": "start", "id": "n151", "mono_ms": 341591472, "family": "app_leak", "label": "fault", "culprit": "edgeagent-simapp.service", "disk_free_gib": 21, "mem_available_mib": 2485, "temp_c": 50}
+{"k": "onset", "id": "n151", "ready_ms": 341609047, "onset_ms": 341858226, "made_ms": 341858226}
+{"k": "end", "id": "n151", "end_ms": 342218235, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 249976, "app_says": ["2026-12-29 15:55:41.119 [init] inject slow stage=listen delay_ms=11872", "2026-12-29 16:38:33.682 [init] inject slow stage=storage delay_ms=18503", "2026-12-29 17:43:02.243 [fault] inject leak after_s=265 rate_mib_s=1 max_mib=45"]}
+{"k": "start", "id": "n152", "mono_ms": 342266684, "family": "file_copy", "label": "fine", "culprit": null, "disk_free_gib": 21, "mem_available_mib": 2472, "temp_c": 50}
+{"k": "onset", "id": "n152", "ready_ms": 342284123, "onset_ms": 342541313, "made_ms": 342541313}
+{"k": "end", "id": "n152", "end_ms": 342901322, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 245388, "app_says": null}
+{"k": "start", "id": "n153", "mono_ms": 342949320, "family": "app_crash", "label": "fault", "culprit": "edgeagent-simapp.service", "disk_free_gib": 21, "mem_available_mib": 2644, "temp_c": 50}
+{"k": "onset", "id": "n153", "ready_ms": 342966844, "onset_ms": 343168005, "made_ms": 343169078}
+{"k": "end", "id": "n153", "end_ms": 343529086, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 241888, "app_says": ["2026-12-29 18:10:39.049 [init] inject crash stage=device signal=abrt", "2026-12-29 18:10:44.288 [init] inject crash stage=device signal=abrt", "2026-12-29 18:10:49.532 [init] inject crash stage=device signal=abrt"]}
+{"k": "start", "id": "n154", "mono_ms": 343576357, "family": "io_hog", "label": "fault", "culprit": "log-shipper.service", "disk_free_gib": 21, "mem_available_mib": 1176, "temp_c": 55}
+{"k": "onset", "id": "n154", "ready_ms": 343593981, "onset_ms": 343871168, "made_ms": 343871168}
+{"k": "end", "id": "n154", "end_ms": 344231177, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 249600, "app_says": null}
+{"k": "start", "id": "n155", "mono_ms": 344279613, "family": "crash_loop", "label": "fault", "culprit": "config-sync.service", "disk_free_gib": 21, "mem_available_mib": 2588, "temp_c": 50}
+{"k": "onset", "id": "n155", "ready_ms": 344296817, "onset_ms": 344560005, "made_ms": 344560006}
+{"k": "end", "id": "n155", "end_ms": 344920014, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 246264, "app_says": null}
+{"k": "start", "id": "n156", "mono_ms": 344967915, "family": "dead_dependency", "label": "fault", "culprit": "metrics-export.service", "disk_free_gib": 21, "mem_available_mib": 2589, "temp_c": 49}
+{"k": "onset", "id": "n156", "ready_ms": 344985099, "onset_ms": 345258276, "made_ms": 345258293}
+{"k": "end", "id": "n156", "end_ms": 345618301, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 250880, "app_says": null}
+{"k": "start", "id": "n157", "mono_ms": 345666224, "family": "app_leak", "label": "fault", "culprit": "edgeagent-simapp.service", "disk_free_gib": 21, "mem_available_mib": 2580, "temp_c": 49}
+{"k": "onset", "id": "n157", "ready_ms": 345683414, "onset_ms": 345952599, "made_ms": 345952599}
+{"k": "end", "id": "n157", "end_ms": 346312608, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 245904, "app_says": ["2026-12-29 18:10:44.288 [init] inject crash stage=device signal=abrt", "2026-12-29 18:10:49.532 [init] inject crash stage=device signal=abrt", "2026-12-29 18:51:16.611 [fault] inject leak after_s=285 rate_mib_s=1 max_mib=52"]}
+{"k": "start", "id": "n158", "mono_ms": 346361102, "family": "camera_down", "label": "fault", "culprit": "nvargus-daemon.service", "disk_free_gib": 21, "mem_available_mib": 2517, "temp_c": 49}
+{"k": "onset", "id": "n158", "ready_ms": 346378649, "onset_ms": 346567833, "made_ms": 346567999}
+{"k": "end", "id": "n158", "end_ms": 346928005, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 164200, "app_says": null}
+{"k": "start", "id": "n159", "mono_ms": 346982986, "family": "cpu_hog", "label": "fault", "culprit": "print-queue.service", "disk_free_gib": 21, "mem_available_mib": 2606, "temp_c": 48}
+{"k": "onset", "id": "n159", "ready_ms": 347000313, "onset_ms": 347187498, "made_ms": 347187498}
+{"k": "end", "id": "n159", "end_ms": 347547505, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 221404, "app_says": null}
+{"k": "start", "id": "n160", "mono_ms": 347595630, "family": "app_hang", "label": "fault", "culprit": "edgeagent-simapp.service", "disk_free_gib": 21, "mem_available_mib": 2554, "temp_c": 49}
+{"k": "onset", "id": "n160", "ready_ms": 347613178, "onset_ms": 347845370, "made_ms": 347845370}
+{"k": "end", "id": "n160", "end_ms": 348205379, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 221652, "app_says": ["2026-12-29 18:51:16.611 [fault] inject leak after_s=285 rate_mib_s=1 max_mib=52", "2026-12-29 19:22:49.406 [health] inject hang thread=health after_s=248", "2026-12-29 19:27:45.323 [health] inject hang thread=health after_s=248"]}
+{"k": "start", "id": "n161", "mono_ms": 348254336, "family": "app_restart", "label": "fine", "culprit": null, "disk_free_gib": 21, "mem_available_mib": 2529, "temp_c": 49}
+{"k": "onset", "id": "n161", "ready_ms": 348271844, "onset_ms": 348492031, "made_ms": 348508902}
+{"k": "end", "id": "n161", "end_ms": 348868911, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 227048, "app_says": ["2026-12-29 18:51:16.611 [fault] inject leak after_s=285 rate_mib_s=1 max_mib=52", "2026-12-29 19:22:49.406 [health] inject hang thread=health after_s=248", "2026-12-29 19:27:45.323 [health] inject hang thread=health after_s=248"]}
+{"k": "start", "id": "n162", "mono_ms": 348916974, "family": "io_hog", "label": "fault", "culprit": "ota-client.service", "disk_free_gib": 21, "mem_available_mib": 2518, "temp_c": 49}
+{"k": "onset", "id": "n162", "ready_ms": 348934296, "onset_ms": 349186483, "made_ms": 349186484}
+{"k": "end", "id": "n162", "end_ms": 349546492, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 224040, "app_says": null}
+{"k": "start", "id": "n163", "mono_ms": 349595063, "family": "camera_down", "label": "fault", "culprit": "nvargus-daemon.service", "disk_free_gib": 21, "mem_available_mib": 2691, "temp_c": 49}
+{"k": "onset", "id": "n163", "ready_ms": 349612646, "onset_ms": 349819826, "made_ms": 349819997}
+{"k": "end", "id": "n163", "end_ms": 350180007, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 161380, "app_says": null}
+{"k": "start", "id": "n164", "mono_ms": 350234480, "family": "app_leak", "label": "fault", "culprit": "edgeagent-simapp.service", "disk_free_gib": 21, "mem_available_mib": 2750, "temp_c": 48}
+{"k": "onset", "id": "n164", "ready_ms": 350251833, "onset_ms": 350453010, "made_ms": 350453010}
+{"k": "end", "id": "n164", "end_ms": 350813018, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 224508, "app_says": ["2026-12-29 19:22:49.406 [health] inject hang thread=health after_s=248", "2026-12-29 19:27:45.323 [health] inject hang thread=health after_s=248", "2026-12-29 20:06:17.025 [fault] inject leak after_s=217 rate_mib_s=1 max_mib=143"]}
+{"k": "start", "id": "n165", "mono_ms": 350861581, "family": "mislead", "label": "fine", "culprit": null, "disk_free_gib": 21, "mem_available_mib": 2656, "temp_c": 49}
+{"k": "onset", "id": "n165", "ready_ms": 350879039, "onset_ms": 351149231, "made_ms": 351149231}
+{"k": "end", "id": "n165", "end_ms": 351509240, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 225004, "app_says": ["2026-12-29 19:27:45.323 [health] inject hang thread=health after_s=248", "2026-12-29 20:06:17.025 [fault] inject leak after_s=217 rate_mib_s=1 max_mib=143", "2026-12-29 20:17:53.239 [fault] inject mislead after_s=286 area=network"]}
+{"k": "start", "id": "n166", "mono_ms": 351557624, "family": "net_down", "label": "fault", "culprit": "system", "disk_free_gib": 21, "mem_available_mib": 2647, "temp_c": 49}
+{"k": "onset", "id": "n166", "ready_ms": 351574800, "onset_ms": 351758986, "made_ms": 351771877}
+{"k": "end", "id": "n166", "end_ms": 352131887, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 240104, "app_says": null}
+{"k": "start", "id": "n167", "mono_ms": 352179115, "family": "camera_down", "label": "fault", "culprit": "nvargus-daemon.service", "disk_free_gib": 21, "mem_available_mib": 2505, "temp_c": 48}
+{"k": "onset", "id": "n167", "ready_ms": 352196497, "onset_ms": 352448690, "made_ms": 352448849}
+{"k": "end", "id": "n167", "end_ms": 352808858, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 161140, "app_says": null}
+{"k": "start", "id": "n168", "mono_ms": 352863534, "family": "volume_full", "label": "fault", "culprit": "system", "disk_free_gib": 21, "mem_available_mib": 2602, "temp_c": 48}
+{"k": "onset", "id": "n168", "ready_ms": 352880870, "onset_ms": 353073061, "made_ms": 353090692}
+{"k": "end", "id": "n168", "end_ms": 353450699, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 219048, "app_says": null}
+{"k": "start", "id": "n169", "mono_ms": 353499089, "family": "crash_loop", "label": "fault", "culprit": "fleet-agent.service", "disk_free_gib": 21, "mem_available_mib": 2556, "temp_c": 49}
+{"k": "onset", "id": "n169", "ready_ms": 353516550, "onset_ms": 353692737, "made_ms": 353692737}
+{"k": "end", "id": "n169", "end_ms": 354052745, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 222888, "app_says": null}
+{"k": "start", "id": "n170", "mono_ms": 354102873, "family": "app_crash", "label": "fault", "culprit": "edgeagent-simapp.service", "disk_free_gib": 21, "mem_available_mib": 2543, "temp_c": 49}
+{"k": "onset", "id": "n170", "ready_ms": 354120335, "onset_ms": 354393522, "made_ms": 354395256}
+{"k": "end", "id": "n170", "end_ms": 354755262, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 215428, "app_says": ["2026-12-29 21:17:46.817 [init] inject crash stage=network signal=segv", "2026-12-29 21:17:52.557 [init] inject crash stage=network signal=segv", "2026-12-29 21:17:58.302 [init] inject crash stage=network signal=segv"]}
+{"k": "start", "id": "n171", "mono_ms": 354802479, "family": "app_crash", "label": "fault", "culprit": "edgeagent-simapp.service", "disk_free_gib": 21, "mem_available_mib": 2318, "temp_c": 48}
+{"k": "onset", "id": "n171", "ready_ms": 354819975, "onset_ms": 355016159, "made_ms": 355017883}
+{"k": "end", "id": "n171", "end_ms": 355377891, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 208880, "app_says": ["2026-12-29 21:28:09.069 [init] inject crash stage=listen signal=abrt", "2026-12-29 21:28:14.843 [init] inject crash stage=listen signal=abrt", "2026-12-29 21:28:20.587 [init] inject crash stage=listen signal=abrt"]}
+{"k": "start", "id": "n172", "mono_ms": 355425104, "family": "dead_dependency", "label": "fault", "culprit": "config-sync.service", "disk_free_gib": 21, "mem_available_mib": 988, "temp_c": 54}
+{"k": "onset", "id": "n172", "ready_ms": 355442819, "onset_ms": 355687996, "made_ms": 355688010}
+{"k": "end", "id": "n172", "end_ms": 356048018, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 238832, "app_says": null}
+{"k": "start", "id": "n173", "mono_ms": 356096249, "family": "io_hog", "label": "fault", "culprit": "usage-stats.service", "disk_free_gib": 21, "mem_available_mib": 2509, "temp_c": 49}
+{"k": "onset", "id": "n173", "ready_ms": 356113764, "onset_ms": 356380949, "made_ms": 356380949}
+{"k": "end", "id": "n173", "end_ms": 356740954, "error": null, "oom_kills": 0, "normal": [], "camera_rss_kib": 232484, "app_says": null}
+{"k": "stop", "why": "out of time", "wall": 1798581130.5855045, "mono_ms": 356806636, "normal": []}

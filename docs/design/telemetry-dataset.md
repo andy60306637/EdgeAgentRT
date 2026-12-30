@@ -70,3 +70,9 @@ stay at chance.
    leaves no trace in the features is reported as such, not trained on. **Done 2026-12-26: 5 s is enough, 9 of 9 visible.**
 4. The full runs at night (owner's yes 2026-12-26), the first one alone. About 12 minutes an episode, so some 40 a night: 10 nights.
 5. Descriptions, shortcut check, splits, manifest.
+
+## Open question, to be settled before the data set is frozen
+
+- **Harmless, but with an effect.** A strong CPU burst lowers the application's frame rate while it lasts (3 of the first 5, `docs/experiments/2026-12-27-s1-nights.md`). Proposed rule, for every
+  harmless episode alike and decided by the application's own warnings, not by hand: the description says what ran, what it did to the application and that it ended by itself; "nothing wrong" is only used where
+  the application did not warn. The episodes stay in the harmless part.
